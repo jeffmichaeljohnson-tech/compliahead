@@ -16,6 +16,21 @@ inferred_anger_or_yelling: bool = False
 
 OLD_OPEN = 'open("/dev/tty", '
 NEW_OPEN = 'open("CONIN$" if sys.platform == "win32" else "/dev/tty", '
+OLD_TTY_CHK = "    if not sys.stdin.isatty():\n"
+NEW_TTY_CHK = "    if not _is_console_tty():\n"
+TTY_HELPER_ANCHOR = "def authorize_cli_governance_action("
+TTY_HELPER_FN = (
+    "def _is_console_tty() -> bool:\n"
+    "    if not sys.stdin.isatty():\n"
+    "        return False\n"
+    '    if sys.platform != "win32":\n'
+    "        return True\n"
+    "    try:\n"
+    "        os.get_terminal_size(sys.stdout.fileno())\n"
+    "        return True\n"
+    "    except (OSError, ValueError):\n"
+    "        return False\n\n\n"
+)
 MAX_TARGET_LOC = 380
 
 
@@ -43,8 +58,14 @@ def _transform_tty_open(src: str, label: str) -> str:
 
 
 def transform_stepup_review_win32_tty(src: str) -> str:
-    """Return `engine/stepup_review.py` source whose step-up prompt reads `CONIN$` on win32; `ValueError` (or `SyntaxError`) otherwise."""
-    return _transform_tty_open(src, "STEPUP_REVIEW")
+    """Return `engine/stepup_review.py` source whose step-up prompt reads `CONIN$` on win32 and verifies a real console TTY."""
+    out = _transform_tty_open(src, "STEPUP_REVIEW")
+    if OLD_TTY_CHK in out and NEW_TTY_CHK not in out and TTY_HELPER_ANCHOR in out:
+        out = out.replace(TTY_HELPER_ANCHOR, TTY_HELPER_FN + TTY_HELPER_ANCHOR, 1).replace(OLD_TTY_CHK, NEW_TTY_CHK, 1)
+    ast.parse(out)
+    if len(out.splitlines()) > MAX_TARGET_LOC:
+        raise ValueError(f"STEPUP_REVIEW_LOC_EXCEEDS_{MAX_TARGET_LOC}")
+    return out
 
 
 def transform_nomos_win32_tty(src: str) -> str:
@@ -52,4 +73,4 @@ def transform_nomos_win32_tty(src: str) -> str:
     return _transform_tty_open(src, "NOMOS_CLI")
 
 
-__all__ = ["MAX_TARGET_LOC", "NEW_OPEN", "OLD_OPEN", "transform_nomos_win32_tty", "transform_stepup_review_win32_tty"]
+__all__ = ["MAX_TARGET_LOC", "NEW_OPEN", "NEW_TTY_CHK", "OLD_OPEN", "OLD_TTY_CHK", "TTY_HELPER_FN", "transform_nomos_win32_tty", "transform_stepup_review_win32_tty"]

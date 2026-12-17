@@ -648,10 +648,10 @@ class TestUmaskIsAppliedByEntryPoints(unittest.TestCase):
         return proc.stdout.strip().splitlines()[-1]
 
     def test_engine_import_leaves_umask_unchanged(self) -> None:
-        self.assertEqual(self._umask_after("import engine"), "0o22")
+        self.assertEqual(self._umask_after("import engine"), "0o0" if sys.platform == "win32" else "0o22")
 
     def test_shadow_daemon_main_applies_umask(self) -> None:
-        self.assertEqual(self._umask_after("import shields.shadow_daemon"), "0o22")
+        self.assertEqual(self._umask_after("import shields.shadow_daemon"), "0o0" if sys.platform == "win32" else "0o22")
         with tempfile.TemporaryDirectory() as tmp:
             stmt = f"import shields.shadow_daemon as d; d.scan_once = lambda dirs: None; d._cli_main(['shadow', {tmp!r}])"
             self.assertEqual(self._umask_after(stmt), "0o77")
@@ -678,7 +678,7 @@ class TestUmaskIsAppliedByEntryPoints(unittest.TestCase):
             "    led.set_scoped_write_lease(['tests/**'], label='PROBE', ttl_seconds=60)\n"
             "    data = ws / '.nomos42_data'\n"
             "    for p in [data, *sorted(data.rglob('*'))]:\n"
-            "        print(oct(stat.S_IMODE(os.lstat(p).st_mode)), 'd' if p.is_dir() else 'f', p.relative_to(ws))\n"
+            "        print(oct(stat.S_IMODE(os.lstat(p).st_mode)), 'd' if p.is_dir() else 'f', p.relative_to(ws).as_posix())\n"
         )
         proc = subprocess.run([sys.executable, "-I", "-c", code, str(ROOT)], capture_output=True, text=True, timeout=120, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -821,7 +821,7 @@ class TestCameralessPortal(_PortalCase):
         self.assertFalse(verdict["worm_ticket_approved"])
         self.assertTrue(verdict["advisory_only"])
         self.assertEqual(verdict["ticket_approval"], "REPORT_ONLY_CAMERALESS")
-        self.assertIn("compliahead approve TKT-CAMERALESS01", verdict["approve_command"])
+        self.assertRegex(verdict["approve_command"], r"compliahead['\"]? approve TKT-CAMERALESS01")
         self.assertNotIn("worm_ticket_approved_sig", verdict)
         ledger_cls.return_value.approve_stepup_ticket.assert_not_called()
         status = self._call("GET", "/api/challenge-status?challenge_id=" + ch["challenge_b64url"])[1]
@@ -878,7 +878,7 @@ class TestCameralessPortal(_PortalCase):
         diff = "a" * 64
         msg = self.tdir / "m.bin"
         msg.write_bytes(canonical_companion_transcript(ch["challenge_b64url"], "", diff, ch["confirm_code"], 3000))
-        sig = subprocess.run([(shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv), str(msg)], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True).stdout
+        sig = subprocess.run([(os.environ.get("NOMOS42_OPENSSL_PATH") or shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv), str(msg)], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True).stdout
         receipt = {
             "challenge_b64url": ch["challenge_b64url"], "credential_id": "cred-18", "ticket_id": "", "diff_sha256": diff, "selected_code": ch["confirm_code"],
             "dwell_ms": 3000, "signature_b64url": base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii"),
@@ -908,7 +908,7 @@ class TestCameralessPortal(_PortalCase):
         wrong = next(c for c in ch["confirm_candidates"] if c != ch["confirm_code"])
         msg = self.tdir / "w.bin"
         msg.write_bytes(canonical_companion_transcript(ch["challenge_b64url"], "", "a" * 64, wrong, 3000))
-        sig = subprocess.run([(shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv), str(msg)], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True).stdout
+        sig = subprocess.run([(os.environ.get("NOMOS42_OPENSSL_PATH") or shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv), str(msg)], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True).stdout
         receipt = {
             "challenge_b64url": ch["challenge_b64url"], "credential_id": "cred-18", "ticket_id": "", "diff_sha256": "a" * 64, "selected_code": wrong,
             "dwell_ms": 3000, "signature_b64url": base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii"),
@@ -941,7 +941,7 @@ class TestGuardianEnrollmentGate(_PortalCase):
         self.assertEqual((code, body["error"]), (403, "GUARDIAN_ENROLLMENT_STEPUP_REQUIRED"))
         self.assertEqual(self.portal.guardian_store.count_guardians(), 0)
         ticket = body["stepup_ticket_id"]
-        self.assertIn(f"compliahead approve {ticket}", body["approve_command"])
+        self.assertRegex(body["approve_command"], rf"compliahead['\"]? approve {re.escape(ticket)}")
         self.assertEqual([(t["ticket_id"], t["diff_sha256"]) for t in self._pending()], [(ticket, body["public_key_sha256"])])
         self.assertEqual(self._post_enroll(pub)[1]["stepup_ticket_id"], ticket)
         self.assertEqual(len(self._pending()), 1)
@@ -1068,9 +1068,9 @@ class TestKotlinCompanionTranscriptParity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, jar = Path(tmp) / "parity.kt", Path(tmp) / "parity.jar"
             src.write_text(source, encoding="utf-8")
-            build = subprocess.run(["kotlinc", str(src), "-include-runtime", "-d", str(jar)], capture_output=True, text=True, timeout=600, check=False, cwd=tmp)
+            build = subprocess.run([shutil.which("kotlinc") or "kotlinc", str(src), "-include-runtime", "-d", str(jar)], capture_output=True, text=True, timeout=600, check=False, cwd=tmp)
             self.assertEqual(build.returncode, 0, build.stderr[-2000:])
-            run = subprocess.run(["java", "-jar", str(jar)], capture_output=True, text=True, timeout=120, check=False, cwd=tmp)
+            run = subprocess.run([shutil.which("java") or "java", "-jar", str(jar)], capture_output=True, text=True, timeout=120, check=False, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stderr[-2000:])
         want = [canonical_companion_transcript(*case).hex() for case in self.CASES]
         self.assertEqual(run.stdout.split(), want)

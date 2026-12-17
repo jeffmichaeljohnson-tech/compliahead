@@ -138,6 +138,18 @@ def _is_ticket_approved_for_target(ledger: Any, ticket_id: str, diff_sha256: str
     return bool(row and hmac.compare_digest(str(row[0]).strip().casefold(), semantic_target.strip().casefold()))
 
 
+def _is_console_tty() -> bool:
+    if not _is_console_tty():
+        return False
+    if sys.platform != "win32":
+        return True
+    try:
+        os.get_terminal_size(sys.stdout.fileno())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def authorize_cli_governance_action(ledger: Any, action_summary: str, diff_sha256: str, semantic_target: str, ticket_id: str = "") -> str:
     clean_tkt = ticket_id.strip()
     if clean_tkt:

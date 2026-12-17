@@ -215,12 +215,14 @@ class TestIdeCliResolutionAndStaticErrorResilience(unittest.TestCase):
                 shutil.copyfile(src, mod)
                 dir_early = base / "bin_early"
                 dir_late = base / "bin_late"
-                legacy_bin = self._exec(dir_early / "nomos")
-                primary_bin = self._exec(dir_late / "compliahead")
+                suf = ".exe" if sys.platform == "win32" else ""
+                legacy_bin = self._exec(dir_early / f"nomos{suf}")
+                primary_bin = self._exec(dir_late / f"compliahead{suf}")
 
                 def run_js(js_expr: str, extra_env: dict[str, str]) -> object:
                     code = f"const m = require({json.dumps(str(mod))}); process.stdout.write(JSON.stringify({js_expr}));"
-                    proc = subprocess.run([str(NODE_BIN), "-e", code], capture_output=True, text=True, timeout=20, check=False, env={"HOME": str(base), **extra_env})
+                    win_env = {k: os.environ[k] for k in ("SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC") if k in os.environ}
+                    proc = subprocess.run([str(NODE_BIN), "-e", code], capture_output=True, text=True, timeout=20, check=False, env={**win_env, "HOME": str(base), **extra_env})
                     self.assertEqual(proc.returncode, 0, proc.stderr)
                     return json.loads(proc.stdout)
 
@@ -343,9 +345,9 @@ class TestCompanionVerifyDeepLinksSwiftAndKotlin(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, jar = Path(tmp) / "deeplink.kt", Path(tmp) / "deeplink.jar"
             src.write_text(src_code, encoding="utf-8")
-            build = subprocess.run(["kotlinc", str(src), "-include-runtime", "-d", str(jar)], capture_output=True, text=True, timeout=600, check=False, cwd=tmp)
+            build = subprocess.run([shutil.which("kotlinc") or "kotlinc", str(src), "-include-runtime", "-d", str(jar)], capture_output=True, text=True, timeout=600, check=False, cwd=tmp)
             self.assertEqual(build.returncode, 0, build.stderr[-2000:])
-            run = subprocess.run(["java", "-jar", str(jar)], capture_output=True, text=True, timeout=120, check=False, cwd=tmp)
+            run = subprocess.run([shutil.which("java") or "java", "-jar", str(jar)], capture_output=True, text=True, timeout=120, check=False, cwd=tmp)
         self.assertEqual((run.returncode, run.stdout.strip()), (0, "KOTLIN_LINK_OK"), run.stderr)
 
 

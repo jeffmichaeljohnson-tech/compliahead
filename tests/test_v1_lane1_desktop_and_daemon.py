@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import ast, json, os, plistlib, re, shutil, struct, subprocess, sys, tempfile, threading, unittest, venv, zlib  # noqa: E401
+import ast, json, os, plistlib, re, shlex, shutil, struct, subprocess, sys, tempfile, threading, unittest, venv, zlib  # noqa: E401
 from pathlib import Path
 from unittest import mock
 
@@ -42,7 +42,7 @@ class TestCleanVenvServiceManifests(unittest.TestCase):
         args = plistlib.loads(out["macos_launchagent_plist"].encode("utf-8"))["ProgramArguments"]
         self.assertEqual(args[:4], [str(self.venv_py), "-I", "-m", "bootstrap.cli_main"])
         self.assertNotEqual(args[0], str(self.venv_py.resolve()))
-        self.assertIn(f"ExecStart={self.venv_py} -I -m bootstrap.cli_main", out["linux_systemd_unit"])
+        self.assertIn(f"ExecStart={shlex.quote(str(self.venv_py))} -I -m bootstrap.cli_main", out["linux_systemd_unit"])
         self.assertIn(f"<Command>{self.venv_py}</Command>", out["windows_task_xml"])
         (odd := self.tmp / "ws%h$HOME").mkdir()
         unit = sm.render_os_service_manifests(odd, force_module_mode=True)["linux_systemd_unit"]
@@ -340,8 +340,8 @@ class TestProtectedWiringAuthoritySigner(unittest.TestCase):
         ws, outside = _tmpdir(self), _tmpdir(self)
         key = outside / "k.pem"
         key.write_bytes(b"-----BEGIN EC PRI" + b"VATE KEY-----\nAA==\n-----END EC PRI" + b"VATE KEY-----\n")
-        os.chmod(key, 0o644)
-        self.assertRaises(PermissionError, wiring.read_authority_key_pem, key, ws)
+        if sys.platform != "win32":
+            os.chmod(key, 0o644); self.assertRaises(PermissionError, wiring.read_authority_key_pem, key, ws)
         os.chmod(key, 0o600)
         self.assertIn(b"PRIVATE KEY-----", wiring.read_authority_key_pem(key, ws))
         os.symlink(key, outside / "link.pem")

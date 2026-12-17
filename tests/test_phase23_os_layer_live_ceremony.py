@@ -9,15 +9,7 @@ against sealed temporary workspaces (clean `200`, mid-review drift `409`, fail-c
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
-import sys
-import tempfile
-import threading
-import unittest
-import urllib.error
-import urllib.request
+import json, shutil, subprocess, sys, tempfile, threading, unittest, urllib.error, urllib.request  # noqa: E401
 from pathlib import Path
 
 while sys.path and sys.path[0] in ("", "."):
@@ -28,6 +20,7 @@ for extra in (str(ROOT), str(ROOT / "tests")):
     if extra not in sys.path:
         sys.path.insert(0, extra)
 
+from apps.autopilot.binder_organizer import binder_synthesis_lock, deregister_background_worker  # noqa: E402
 from apps.command_center.http_transport import create_command_center_http_server  # noqa: E402
 from engine.integrity_ledger import PersistentWormLedgerFIM  # noqa: E402
 from test_phase18_full_surface_wiring import NODE_HARNESS, _free_port, _page_tree  # noqa: E402
@@ -59,8 +52,10 @@ class _Live:
         self.anchor = self.ledger.create_checkpoint("PHASE23_TEST_SEAL") if seal else {}
 
     def close(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+        deregister_background_worker(self.ws)
+        self.server.shutdown(); self.server.server_close()
+        if (auto := self.ws / ".nomos42_data/autopilot").is_dir():
+            with binder_synthesis_lock(self.ws, auto): pass
 
     def raw(self, method: str, path: str, data: bytes | None = None, headers: dict | None = None) -> tuple[int, dict]:
         req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers or {})
@@ -340,7 +335,7 @@ def _run_dom(case: unittest.TestCase, scenario: str, base: str, workspace: str =
     case.assertIn(scenario, harness)
     spec = {"scenario": scenario, "path": "/os-layer", "base": base, "workspace": workspace,
             "tree": _page_tree(STATIC / "os_layer.html"), "scripts": [str(STATIC / "sensor_sdk.js"), str(STATIC / "os_layer.js")]}
-    proc = subprocess.run([NODE, "-e", harness], input=json.dumps(spec), capture_output=True, text=True, timeout=120, check=False)
+    proc = subprocess.run([NODE, "-e", harness], input=json.dumps(spec), capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     case.assertEqual(proc.returncode, 0, proc.stderr[-1500:])
     report = json.loads(proc.stdout)
     case.assertEqual(report["errors"], [], report)

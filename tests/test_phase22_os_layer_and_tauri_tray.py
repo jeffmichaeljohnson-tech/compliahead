@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -45,7 +46,7 @@ def _b64url(data: bytes) -> str:
 
 def _generate_p256_keypair_and_sign(payload: bytes) -> tuple[str, bytes]:
     """Generate an ephemeral P-256 keypair via system openssl and sign payload with ES256."""
-    openssl = shutil.which("openssl") or "/usr/bin/openssl"
+    openssl = os.environ.get("NOMOS42_OPENSSL_PATH") or shutil.which("openssl") or "/usr/bin/openssl"
     with tempfile.TemporaryDirectory() as td:
         td_p = Path(td)
         priv = td_p / "priv.pem"
@@ -280,6 +281,7 @@ const vsAuto = require(path.join(root, "platforms/vscode_extension/autopilot_com
             cwd=str(ROOT / "platforms/vscode_extension"),
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=20,
             check=False,
         )

@@ -72,10 +72,10 @@ def _read_single_link_file(ws: Path, rel: str) -> bytes | None:
     The file is opened with O_NOFOLLOW and checked through the open descriptor, so it cannot be swapped between the check
     and the read. O_NONBLOCK keeps a planted FIFO from blocking the open; the descriptor check then refuses it.
     """
-    folder = ws
+    folder, is_junc = ws, getattr(os.path, "isjunction", lambda _p: False)
     for part in Path(rel).parts[:-1]:
-        if os.path.islink(folder := folder / part): return None
-    if os.path.islink(target := ws / rel): return None
+        if os.path.islink(folder := folder / part) or is_junc(folder): return None
+    if os.path.islink(target := ws / rel) or is_junc(target): return None
     try:
         fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0))
     except OSError:

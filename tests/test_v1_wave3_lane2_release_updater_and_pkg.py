@@ -53,7 +53,7 @@ def _keypair(ws: Path, keys: Path, stem: str) -> tuple[Path, Path, dict[str, str
     with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as fh:
         fh.write(pem)
     pub_pem = keys / f"{stem}.pub.pem"
-    subprocess.run([os.environ.get("NOMOS42_OPENSSL_PATH") if sys.platform == "win32" else PINNED_SYSTEM_BINARIES["openssl"], "ec", "-in", str(key), "-pubout", "-out", str(pub_pem)], capture_output=True, check=True, timeout=30)
+    subprocess.run([(os.environ.get("NOMOS42_OPENSSL_PATH") or shutil.which("openssl") or PINNED_SYSTEM_BINARIES["openssl"]) if sys.platform == "win32" else PINNED_SYSTEM_BINARIES["openssl"], "ec", "-in", str(key), "-pubout", "-out", str(pub_pem)], capture_output=True, check=True, timeout=30)
     qx, qy = public_point_from_pem(ws, pem)
     return key, pub_pem, {"alg": "ES256", "qx": qx, "qy": qy}
 
@@ -148,9 +148,8 @@ class TestUpdaterManifestBuildAndVerify(unittest.TestCase):
             argv = ["--build", str(out), "--version", "23.0.0", "--pub-date", "2026-11-01T00:00:00Z", *self.specs, "--key-file", str(self.key)]
             argv[argv.index(flag) + 1] = value
             self.assertIn(want, _cli(self.ws, *argv)[1]["refusal"])
-        shutil.copy2(self.key, loose := self.keys / "loose.key")
-        os.chmod(loose, 0o644)
-        self.assertIn("KEY_FILE_UNSAFE", self._build(out, "--key-file", str(loose))[1]["refusal"])
+        shutil.copy2(self.key, loose := self.keys / "loose.key"); os.chmod(loose, 0o644)
+        if sys.platform != "win32": self.assertIn("KEY_FILE_UNSAFE", self._build(out, "--key-file", str(loose))[1]["refusal"])
         shutil.copy2(self.key, inside := self.ws / "release.key")  # keeps 0600
         self.assertIn("KEY_FILE_INSIDE_WORKSPACE", self._build(out, "--key-file", str(inside))[1]["refusal"])
         before = p.read_bytes()

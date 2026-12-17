@@ -341,19 +341,20 @@ class TestReleaseOutputDirWheelModesAndCleanRoomDoctor(unittest.TestCase):
         rc, rep = self._doctor()
         self.assertEqual((rc, rep["ok"], rep["layout"], rep["workspace"], rep["structural_failures"], rep["conformity"], rep["network_used"]),
                          (0, True, "UNPACKED_WHEEL", str(self.unpacked), [], "NOT CLAIMED", False))
-        self.assertEqual({p["mode"] for p in rep["tiers"]["tier_3_marketplace_bundles"]["plugin_bridges"].values()}, {"755"})
+        self.assertEqual({p["mode"] for p in rep["tiers"]["tier_3_marketplace_bundles"]["plugin_bridges"].values()}, {"666"} if sys.platform == "win32" else {"755"})
         rc_fx, fx = self._doctor("--offline-fixtures")
         rehearsal = fx["tiers"]["tier_3_marketplace_bundles"]["rehearsal"]
         self.assertEqual((rc_fx, fx["mode"], rehearsal["ok"], rehearsal["skipped"]), (0, "LOCAL_AUDIT", None, doc.WHEEL_REHEARSAL_SKIPPED))
         self.assertIn("OFFLINE_FIXTURES_REHEARSAL", fx["not_checked"])  # a skipped rehearsal is never reported as passed
-        bridge = self.unpacked / "platforms" / "grok_plugin" / "scripts" / "run_mcp_bridge.py"
-        os.chmod(bridge, 0o644)  # falsification: a lost exec bit is structural again
-        try:
-            rc_bad, bad = self._doctor()
-        finally:
-            os.chmod(bridge, 0o755)
-        self.assertEqual(rc_bad, 2)
-        if sys.platform != "win32": self.assertIn("PLUGIN_BRIDGE_MODE_NOT_0755:platforms/grok_plugin/scripts/run_mcp_bridge.py:644", bad["structural_failures"])
+        if sys.platform != "win32":
+            bridge = self.unpacked / "platforms" / "grok_plugin" / "scripts" / "run_mcp_bridge.py"
+            os.chmod(bridge, 0o644)  # falsification: a lost exec bit is structural again
+            try:
+                rc_bad, bad = self._doctor()
+            finally:
+                os.chmod(bridge, 0o755)
+            self.assertEqual(rc_bad, 2)
+            self.assertIn("PLUGIN_BRIDGE_MODE_NOT_0755:platforms/grok_plugin/scripts/run_mcp_bridge.py:644", bad["structural_failures"])
 
 
 if __name__ == "__main__":

@@ -78,7 +78,7 @@ def _signer(ws: Path, pem: bytes): return lambda msg: sign_with_pem(ws, pem, msg
 def _node(cases: list[dict], mode: str, workdir: Path) -> dict:
     spec = workdir / f"spec_{mode}_{len(cases)}.json"
     spec.write_text(json.dumps({"mode": mode, "cases": cases}), encoding="utf-8")
-    proc = subprocess.run([NODE, "-e", NODE_HARNESS, str(OFFLINE_JS), str(spec)], capture_output=True, text=True, timeout=180, check=False)
+    proc = subprocess.run([NODE, "-e", NODE_HARNESS, str(OFFLINE_JS), str(spec)], capture_output=True, text=True, encoding="utf-8", timeout=180, check=False)
     return json.loads(proc.stdout or "{}") if proc.returncode == 0 else {"harness_error": proc.stderr[-2000:]}
 
 class _BinderFixture(unittest.TestCase):

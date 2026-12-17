@@ -103,15 +103,16 @@ def load_staged_transforms(staged_dir: Path = STAGED_DIR) -> dict[str, Callable[
 
 def evaluate(workspace_root: Path, transforms: dict[str, Callable[[str], str]]) -> tuple[dict[str, Any], dict[str, str]]:
     """Read-only: `(report, {rel: patched_source})`. A target that cannot be transformed reports `error`."""
-    report: dict[str, Any] = {}
-    patched: dict[str, str] = {}
+    report, patched = {}, {}
     for rel, _key, _func, _mode in TARGETS:
         try:
             before = _read_regular(workspace_root / rel)
-            after = transforms[rel](before)
-            ast.parse(after)  # valid output first, then idempotency, then the line ceiling
-            if transforms[rel](after) != after:
+            has_crlf = "\r\n" in before
+            norm_after = transforms[rel](before.replace("\r\n", "\n") if has_crlf else before)
+            ast.parse(norm_after)  # valid output first, then idempotency, then the line ceiling
+            if transforms[rel](norm_after) != norm_after:
                 raise ValueError("TRANSFORM_NOT_IDEMPOTENT")
+            after = norm_after.replace("\n", "\r\n") if has_crlf else norm_after
             post_loc = len(after.splitlines())
             if rel.startswith("engine/") and post_loc > MAX_ENGINE_LOC:
                 raise ValueError(f"ENGINE_LOC_EXCEEDS_{MAX_ENGINE_LOC}:{post_loc}")

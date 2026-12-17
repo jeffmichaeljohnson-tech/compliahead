@@ -61,17 +61,17 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
                 os.symlink(real_target, py3_minor)
             except OSError as exc:
                 self.skipTest(f"symlinks unavailable: {exc}")
-            with mock.patch.object(gate.sys, "executable", str(bare)), mock.patch.object(gate.os, "name", "posix"):
+            with mock.patch.object(gate.sys, "executable", str(bare)), mock.patch.object(gate, "_is_posix_runtime", return_value=True):
                 resolved = gate._approve_python_executable()
                 self.assertEqual(Path(resolved).name, minor_name)
                 cmd = gate.approve_command(Path("/Users/me/O'Brien Project"), "TKT-ABCD1234EF56")
                 tokens = shlex.split(cmd)
                 self.assertEqual(Path(tokens[1]).name, minor_name)
             py3_minor.unlink()
-            with mock.patch.object(gate.sys, "executable", str(bare)), mock.patch.object(gate.os, "name", "posix"):
+            with mock.patch.object(gate.sys, "executable", str(bare)), mock.patch.object(gate, "_is_posix_runtime", return_value=True):
                 self.assertEqual(gate._approve_python_executable(), str(bare))
             (bin_dir / minor_name).mkdir()
-            with mock.patch.object(gate.sys, "executable", str(bare)), mock.patch.object(gate.os, "name", "posix"):
+            with mock.patch.object(gate.sys, "executable", str(bare)), mock.patch.object(gate, "_is_posix_runtime", return_value=True):
                 self.assertEqual(gate._approve_python_executable(), str(bare))
             fw_dir = Path(tmp) / "Python.framework" / "Versions" / "3.12"
             fw_exe = fw_dir / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
@@ -82,11 +82,11 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
             (fw_bin / minor_name).write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             os.chmod(fw_exe, 0o755)
             os.chmod(fw_bin / minor_name, 0o755)
-            with mock.patch.object(gate.sys, "executable", str(fw_exe)), mock.patch.object(gate.sys, "prefix", str(fw_dir)), mock.patch.object(gate.os, "name", "posix"):
+            with mock.patch.object(gate.sys, "executable", str(fw_exe)), mock.patch.object(gate.sys, "prefix", str(fw_dir)), mock.patch.object(gate, "_is_posix_runtime", return_value=True):
                 self.assertEqual(gate._approve_python_executable(), str(fw_bin / minor_name))
-            with mock.patch.object(gate.sys, "executable", "python"), mock.patch.object(gate.os, "name", "posix"):
+            with mock.patch.object(gate.sys, "executable", "python"), mock.patch.object(gate, "_is_posix_runtime", return_value=True):
                 self.assertEqual(gate._approve_python_executable(), "python")
-            with mock.patch.object(gate.sys, "executable", r"C:\Python312\python.exe"), mock.patch.object(gate.os, "name", "nt"):
+            with mock.patch.object(gate.sys, "executable", r"C:\Python312\python.exe"), mock.patch.object(gate, "_is_posix_runtime", return_value=False):
                 self.assertEqual(gate._approve_python_executable(), r"C:\Python312\python.exe")
 
     @unittest.skipUnless(shutil.which("swift"), "swift is required")
@@ -104,7 +104,7 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
             py3_minor = bin_dir / f"python{sys.version_info.major}.{sys.version_info.minor}"
             os.symlink(real_py, bare)
             os.symlink(real_py, py3_minor)
-            with mock.patch.object(gate.sys, "executable", str(bare)), mock.patch.object(gate.os, "name", "posix"):
+            with mock.patch.object(gate.sys, "executable", str(bare)), mock.patch.object(gate, "_is_posix_runtime", return_value=True):
                 cmd_apostrophe = gate.approve_command(Path("/Users/me/O'Brien Workspace"), "TKT-998877665544")
             proc_sub = subprocess.check_output(
                 [str(bare), "-I", "-B", "-c", "import sys; sys.path.insert(0, '.'); from apps.verification.guardian_enrollment_gate import approve_command; from pathlib import Path; print(approve_command(Path('.').resolve(), 'TKT-998877665544'))"],
@@ -292,7 +292,11 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("_w10_staged_hsp", ROOT / "patches/staged/hook_shell_and_payload_w8.py")
         assert spec is not None and spec.loader is not None
         staged_hsp = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(staged_hsp)
+        sys.modules[spec.name] = staged_hsp
+        try:
+            spec.loader.exec_module(staged_hsp)
+        finally:
+            sys.modules.pop(spec.name, None)
         with (
             mock.patch.object(staged_hsp.os, "sep", "\\"),
             mock.patch.object(staged_hsp.os.path, "isabs", return_value=False),
@@ -300,6 +304,7 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
             mock.patch.object(staged_hsp.os.path, "realpath", side_effect=lambda p: p.replace("/", "\\")),
         ):
             self.assertTrue(staged_hsp._protected_target("engine\\policy_gate.py", {win_root}, win_root))
+            self.assertTrue(staged_hsp._protected_target(r"C:engine\policy_gate.py", {win_root}, win_root))
         self.assertTrue(hsp._protected_target("engine/policy_gate.py", {str(ROOT)}, str(ROOT)))
         win_dist, plan_app, plan_ent = r"C:\work\release-dist\build", r"C:\work\release-dist\build\App.app", r"C:\work\release-dist\build\ent.plist"
         with mock.patch.object(notar.os.path, "isabs", return_value=True), mock.patch.object(notar.os.path, "normpath", side_effect=lambda s: s), mock.patch.object(notar.os, "sep", "\\"):
@@ -314,6 +319,62 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
         ):
             self.assertEqual(esp._validate_argv(["/usr/bin/codesign", "--verify", plan_app], 0, win_dist), ["/usr/bin/codesign", "--verify", plan_app])
             esp._check_argv_shape(["/usr/bin/codesign", "--verify", plan_app], 0, win_dist)
+
+    def test_12_win32_exe_norm_and_stepup_review_console_tty_patch(self) -> None:
+        spec_h = importlib.util.spec_from_file_location("_w11_staged_hsp", ROOT / "patches/staged/hook_shell_and_payload_w8.py")
+        spec_t = importlib.util.spec_from_file_location("_w11_staged_tty", ROOT / "patches/staged/stepup_review_v23_win32_tty.py")
+        assert spec_h and spec_h.loader and spec_t and spec_t.loader
+        mod_h, mod_t = importlib.util.module_from_spec(spec_h), importlib.util.module_from_spec(spec_t)
+        sys.modules[spec_h.name], sys.modules[spec_t.name] = mod_h, mod_t
+        try:
+            spec_h.loader.exec_module(mod_h)
+            spec_t.loader.exec_module(mod_t)
+        finally:
+            sys.modules.pop(spec_h.name, None)
+            sys.modules.pop(spec_t.name, None)
+        with mock.patch.object(mod_h.os, "name", "nt"):
+            self.assertEqual(mod_h._norm(r"C:\Windows\System32\powershell.exe"), "powershell")
+        src = (ROOT / "engine/stepup_review.py").read_text(encoding="utf-8")
+        patched = mod_t.transform_stepup_review_win32_tty(src)
+        self.assertIn("def _is_console_tty()", patched)
+        self.assertEqual(mod_t.transform_stepup_review_win32_tty(patched), patched)
+
+    def test_13_confined_nt_eisdir_and_openssl_env_override(self) -> None:
+        import errno
+        from cloud import zk_crypto
+        from platforms.agent_ecosystems import mcp_studio_assets as msa
+
+        with tempfile.TemporaryDirectory(prefix="w11_msa_") as tmp:
+            ws = Path(tmp).resolve()
+            (ws / "dir").mkdir()
+            with (
+                mock.patch.object(msa.os, "name", "nt"),
+                mock.patch.object(msa.os, "O_NOFOLLOW", 0, create=True),
+                mock.patch.object(msa.os, "open", side_effect=OSError(errno.EISDIR, "is a dir")),
+            ):
+                with self.assertRaises(OSError) as cm:
+                    msa._open_confined(ws, ("dir",))
+                self.assertEqual(cm.exception.errno, errno.EISDIR)
+            fake_ssl = ws / "openssl.exe"
+            fake_ssl.write_text("stub", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"NOMOS42_OPENSSL_PATH": str(fake_ssl)}, clear=False):
+                with mock.patch.object(zk_crypto.sys, "platform", "darwin"):
+                    self.assertEqual(zk_crypto._openssl_bin(), zk_crypto.PINNED_OPENSSL)
+                with mock.patch.object(zk_crypto.sys, "platform", "win32"):
+                    self.assertEqual(zk_crypto._openssl_bin(), str(fake_ssl))
+
+    def test_14_signing_tty_win32_non_console_fails_closed_and_cookie_cargo_lock(self) -> None:
+        with (
+            mock.patch.object(esp.sys, "platform", "win32"),
+            mock.patch.object(esp.os, "get_terminal_size", side_effect=OSError("not a console")),
+        ):
+            with self.assertRaises(OSError):
+                esp.read_tty_confirmation("confirm: ")
+        cargo_lock = (ROOT / "apps/desktop_shell/src-tauri/Cargo.lock").read_text(encoding="utf-8")
+        m = re.search(r'name = "cookie"\nversion = "([0-9.]+)"', cargo_lock)
+        self.assertIsNotNone(m)
+        ver = tuple(int(x) for x in m.group(1).split("."))  # type: ignore[union-attr]
+        self.assertGreaterEqual(ver, (0, 18, 4))
 
 
 if __name__ == "__main__":

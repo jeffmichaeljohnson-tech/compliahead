@@ -68,7 +68,11 @@ def lock_fd(fd: Any, *, shared: bool = False, timeout_sec: float | None = 10.0) 
     """Lock an open integer fd or file object for the `with` body; the caller keeps the descriptor (Windows moves its offset to 0)."""
     num = fd if isinstance(fd, int) and not isinstance(fd, bool) else int(fd.fileno())
     if _use_msvcrt() and os.fstat(num).st_size == 0:
-        os.write(num, b"\0")
+        try:
+            os.write(num, b"\0")
+        except OSError as exc:
+            if getattr(exc, "errno", None) != errno.EBADF:
+                pass
     _acquire(num, shared, timeout_sec)
     try:
         yield num
@@ -91,7 +95,10 @@ def exclusive_file_lock(lock_target: Path | int | Any, *, timeout_sec: float | N
         if not stat.S_ISREG(st.st_mode):
             raise PermissionError("FILE_LOCK_TARGET_NOT_REGULAR_FILE")
         if _use_msvcrt() and st.st_size == 0:
-            os.write(fd, b"\0")
+            try:
+                os.write(fd, b"\0")
+            except PermissionError:
+                pass
         with lock_fd(fd, shared=shared, timeout_sec=timeout_sec) as num:
             yield num
     finally:

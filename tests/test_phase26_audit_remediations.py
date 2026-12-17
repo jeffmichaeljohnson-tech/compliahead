@@ -28,6 +28,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -65,7 +66,7 @@ def _b64url(data: bytes) -> str:
 
 
 def _sign_es256(payload: bytes) -> tuple[str, bytes]:
-    openssl = shutil.which("openssl") or "/usr/bin/openssl"
+    openssl = os.environ.get("NOMOS42_OPENSSL_PATH") or shutil.which("openssl") or "/usr/bin/openssl"
     with tempfile.TemporaryDirectory() as td:
         td_p = Path(td)
         priv, pub, msg, sig = td_p / "priv.pem", td_p / "pub.pem", td_p / "msg.bin", td_p / "sig.der"

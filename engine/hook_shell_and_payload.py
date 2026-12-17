@@ -41,8 +41,8 @@ def _tokens(text: str) -> list[tuple[str, bool]]:
             quote = "" if ch == quote else quote
             word.extend("" if not quote else ch)
         elif ch == "\\":
-            word.append(text[i + 1 : i + 2])
-            has_word, i = True, i + 1
+            nt_sep = os.name == "nt" and i + 1 < len(text) and (text[i + 1].isalnum() or text[i + 1] in "._/\\:-")
+            word.append("\\" if nt_sep else text[i + 1 : i + 2]); has_word, i = True, i + (0 if nt_sep else 1)
         elif ch in "'\"":
             quote, has_word = ch, True
         elif ch.isspace() or ch in _PUNCT:
@@ -77,7 +77,8 @@ def _commands(toks: list[tuple[str, bool]]) -> list[tuple[list[str], list[str]]]
                     words, targets = [], []
     return [c for c in [*cmds, (words, targets)] if c[0] or c[1]]
 def _norm(word: str) -> str:
-    return m.group(1) if (m := re.fullmatch(r"-[a-z]*m(\S+)", base := re.split(r"[/\\]", word)[-1].casefold())) else base
+    base = (re.sub(r"\.(?:exe|cmd|bat)$", "", b) if os.name == "nt" else b) if (b := re.split(r"[/\\]", word)[-1].casefold()) else ""
+    return m.group(1) if (m := re.fullmatch(r"-[a-z]*m(\S+)", base)) else base
 def _program(words: list[str]) -> tuple[int, bool]:
     names = [_norm(w) for w in words]
     i = next((k for k in range(len(words)) if not (_ASSIGN.match(words[k]) or names[k] in _KEYWORDS)), len(words))
@@ -122,13 +123,13 @@ def _write_targets(name: str, args: list[str], root_str: str) -> list[str]:
 
 def _protected_target(target: str, cwds: set[str], root_str: str) -> bool:
     t, prefixes = os.path.expandvars(os.path.expanduser(target)), IMMUTABLE_PROTECTED_PREFIXES + DATA_PROTECTED_PREFIXES
-    if not t or "$" in t or "`" in t or ("{" in t and "}" in t) or (not os.path.isabs(t) and "" in cwds):
+    if not t or "$" in t or "`" in t or ("{" in t and "}" in t) or (not os.path.isabs(t) and "" in cwds) or (len(t) >= 2 and t[1] == ":" and not os.path.isabs(t)):
         return bool(t)
     for base in [""] if os.path.isabs(t) else sorted(cwds):
         joined = os.path.join(base, t)
         for cand in (glob.glob(joined) if any(c in t for c in "*?[") else []) + [joined]:
-            full = os.path.realpath(cand)
-            if full.casefold() == root_str.casefold() or (full.casefold().startswith(root_str.casefold() + os.sep) and (is_immutable_protected_path(rel := full[len(root_str) + 1 :].replace("\\", "/"), prefixes) or any(p.casefold().startswith(rel.casefold().rstrip("/") + "/") for p in prefixes))):
+            full, r_pfx = os.path.realpath(cand), root_str.rstrip(os.sep).casefold()
+            if full.casefold() == root_str.casefold() or (full.casefold().startswith(r_pfx + os.sep) and (is_immutable_protected_path(rel := full[len(r_pfx) + 1 :].replace("\\", "/"), prefixes) or any(p.casefold().startswith(rel.casefold().rstrip("/") + "/") for p in prefixes))):
                 return True
     return False
 

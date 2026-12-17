@@ -367,9 +367,9 @@ class TestNativeCompanions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, jar = Path(tmp) / "qr.kt", Path(tmp) / "qr.jar"
             src.write_text(source, encoding="utf-8")
-            build = subprocess.run(["kotlinc", str(src), "-include-runtime", "-d", str(jar)], capture_output=True, text=True, timeout=600, check=False, cwd=tmp)
+            build = subprocess.run([shutil.which("kotlinc") or "kotlinc", str(src), "-include-runtime", "-d", str(jar)], capture_output=True, text=True, timeout=600, check=False, cwd=tmp)
             self.assertEqual(build.returncode, 0, build.stderr[-2000:])
-            run = subprocess.run(["java", "-jar", str(jar)], capture_output=True, text=True, timeout=120, check=False, cwd=tmp)
+            run = subprocess.run([shutil.which("java") or "java", "-jar", str(jar)], capture_output=True, text=True, timeout=120, check=False, cwd=tmp)
         self.assertEqual(run.returncode, 0, run.stderr[-2000:])
         want = ["/".join("".join(str(v) for v in row) for row in encode_iso18004_qr_matrix("q" * n)) for n in sizes]
         self.assertEqual(run.stdout.split(), [*want, "true"])

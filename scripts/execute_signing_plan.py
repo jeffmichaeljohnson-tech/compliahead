@@ -239,6 +239,7 @@ def confirmation_token(plan_sha: str) -> str:
 def read_tty_confirmation(prompt: str) -> str:
     """Read one line from the controlling terminal; raise `OSError` when there is none."""
     win = sys.platform == "win32"  # separate handles: open(tty, "r+") raises UnsupportedOperation (a tty is not seekable)
+    if win: os.get_terminal_size(sys.stdout.fileno())
     with open("CONIN$" if win else "/dev/tty", "r", encoding="utf-8") as tty, open("CONOUT$" if win else "/dev/tty", "w", encoding="utf-8") as out:
         out.write(prompt)  # prompt on the terminal itself, not a redirected stderr
         out.flush()

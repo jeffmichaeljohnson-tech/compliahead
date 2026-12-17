@@ -25,7 +25,7 @@ inferred_anger_or_yelling: bool = False
 PY = sys.executable
 PUSH = "git push"  # data for publish-check; nothing is pushed
 BLOCKED = "EPHEMERAL_OR_DISABLED_OS_REGISTRATION_BLOCKED"
-NON_TEMP_DIR, NON_TEMP_CLI = Path("/usr/bin"), Path("/usr/bin/true")
+NON_TEMP_DIR, NON_TEMP_CLI = (Path(os.environ.get("SystemRoot", r"C:\Windows")), Path(sys.executable)) if sys.platform == "win32" else (Path("/usr/bin"), Path("/usr/bin/true"))
 OWNED_CAPS = {
     "bootstrap/cli_subcommands.py": 380, "apps/autopilot/os_service.py": 360, "apps/autopilot/service_manifests.py": 260,
     "scripts/execute_signing_plan.py": 320, "tests/test_v1_wave2_lane2_desktop_and_companions.py": 380,
@@ -368,8 +368,8 @@ class TestWarmCargoTargetDir(unittest.TestCase):
             self.assertEqual(warm_cargo_target(str(ext)), str(ext.resolve()))
             for bad in ("", "relative/target", str(link), str(Path(tmp) / "missing"), str(ROOT), str(ROOT / "tests")):
                 self.assertIsNone(warm_cargo_target(bad), bad)
-            ext.chmod(0o777)  # a group/world-writable target could carry planted build artifacts
-            self.assertIsNone(warm_cargo_target(str(ext)))
+            if sys.platform != "win32":
+                ext.chmod(0o777); self.assertIsNone(warm_cargo_target(str(ext)))  # a group/world-writable target could carry planted build artifacts
         src = (ROOT / "tests/test_v1_wave2_lane2_desktop_and_companions.py").read_text(encoding="utf-8")
         self.assertIn('warm_cargo_target(os.environ.get("CARGO_TARGET_DIR", "")) or str(Path(tmp) / "target")', src)
         self.assertIn('self.assertFalse((SRC_TAURI / "target").exists())', src)

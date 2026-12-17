@@ -435,7 +435,7 @@ class TestClaudeAud24ProfileTransitionReseal(unittest.TestCase):
     def test_05_strict_preflight_refuses_mode_changes_lease_edits_and_new_files(self) -> None:
         gate, app = PolicyGate(self.ws, self.fim), self.ws / "src" / "app.py"
         mode0, text0 = os.stat(app).st_mode & 0o777, app.read_text(encoding="utf-8")
-        os.chmod(app, 0o755 if mode0 != 0o755 else 0o700)
+        os.chmod(app, 0o444 if mode0 != 0o444 else 0o600)
         self._refused(gate)
         os.chmod(app, mode0)
         self.fim.set_scoped_write_lease(["src/**"], label="lane")

@@ -233,7 +233,7 @@ def _rehearse(ws: Path) -> dict[str, Any]:
     """`category_b_domain_and_store_preflight --offline-fixtures --include-applinks` in a child `-I` process with a minimal
     environment (no signing variables); its JSON is parsed, never echoed."""
     argv = [sys.executable, "-I", str(Path(pre.__file__).resolve()), "--workspace", str(ws), "--offline-fixtures", "--include-applinks"]
-    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "LANG", "SYSTEMROOT")}
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "LANG", "SYSTEMROOT", "NOMOS42_OPENSSL_PATH")}
     code = None
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=900, check=False)

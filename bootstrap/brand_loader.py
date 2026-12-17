@@ -99,13 +99,9 @@ def resolve_portable_python() -> str:
     env_override = (os.environ.get("COMPLIAHEAD_PYTHON") or os.environ.get("NOMOS_PYTHON") or "").strip()
     if env_override:
         cand = Path(env_override)
-        if cand.is_absolute():
-            try:
-                resolved = cand.resolve(strict=True)
-                if _is_usable_python(resolved):
-                    return str(resolved)
-            except OSError:
-                pass
+        if cand.is_absolute() and cand.exists():
+            if _is_usable_python(cand):
+                return str(cand)
     if sys.executable and sys.version_info >= (3, 11) and _is_usable_python(sys.executable):
         return sys.executable
     if os.name != "nt":

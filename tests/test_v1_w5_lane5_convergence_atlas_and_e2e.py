@@ -15,6 +15,7 @@ import html.parser
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -121,7 +122,7 @@ class TestAtlasConvergenceCopy(unittest.TestCase):
                                       "CompliAhead_OS_Layer_Optical_Glass_V5.html", "CompliAhead_Organizer_Home_Optical_Glass_V1.html") if _single_link(ATLAS / n)])
 
     def test_node_syntax_check_of_the_atlas_script(self) -> None:
-        node = next((p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if Path(p).is_file()), None)
+        node = shutil.which("node") or next((p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if Path(p).is_file()), None)
         self.assertIsNotNone(node, "node is required: a skipped syntax check would be a vacuous pass")
         proc = subprocess.run([node, "--check", str(ATLAS_JS)], capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -220,7 +221,7 @@ class TestCleanRoomToolCallEndToEnd(unittest.TestCase):
             (source / d).mkdir(parents=True)
         for rel in ("keep.txt", "mode.txt"):
             (source / rel).write_text("k\n", encoding="utf-8")
-        os.chmod(source / "mode.txt", 0o600)
+        os.chmod(source / "mode.txt", 0o400)
         baseline = crs.source_tree_state(source)
         (source / "keep.txt").write_text("rewritten\n", encoding="utf-8")  # before the MCP window: only the run-wide baseline sees it
 

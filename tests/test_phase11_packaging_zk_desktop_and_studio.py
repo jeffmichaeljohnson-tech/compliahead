@@ -294,12 +294,13 @@ class TestPhase11PackagingZkDesktopAndStudio(unittest.TestCase):
                 parse_and_validate_deep_link(malicious_uri)
 
         with tempfile.TemporaryDirectory() as tmp:
-            real_dir = Path(tmp) / "real_ws"
+            base = Path(tmp).resolve()
+            real_dir = base / "real_ws"
             real_dir.mkdir()
-            sym_dir = Path(tmp) / "sym_ws"
+            sym_dir = base / "sym_ws"
             os.symlink(real_dir, sym_dir)
             with self.assertRaisesRegex(ValueError, "SYMLINK_WORKSPACE_REJECTED"):
-                parse_and_validate_deep_link(f"compliahead://bootstrap?workspace={sym_dir}")
+                parse_and_validate_deep_link(f"compliahead://bootstrap?workspace={sym_dir.as_posix()}")
 
         manifests = generate_os_protocol_manifests("/Applications/CompliAhead.app/Contents/MacOS/compliahead-desktop")
         self.assertIn("<string>compliahead</string>", manifests["macos_info_plist"])

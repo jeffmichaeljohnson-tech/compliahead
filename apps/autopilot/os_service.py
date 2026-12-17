@@ -70,7 +70,7 @@ def os_registration_block_reason(workspace_root: Path, cli_path: Path | None = N
     roots = tuple(str(r) for r in _ephemeral_roots())
     code = [cli_path] if cli_path is not None else _code_entries()
     for label, path in (("WORKSPACE", workspace_root), *(("CODE", c) for c in code)):
-        if any(is_inside_ephemeral_root(f(path), roots) for f in (os.path.abspath, os.path.realpath)):
+        if any(is_inside_ephemeral_root(f(path), roots) for f in (str, os.path.abspath, os.path.realpath)):
             return f"EPHEMERAL_{label}_PATH"
     return ""
 
@@ -197,7 +197,7 @@ def install_persistent_os_services(
                 user_agents.mkdir(parents=True, exist_ok=True)
                 write_regular_file_atomic(user_plist, manifests["macos_launchagent_plist"])
                 os_plist_installed_path = str(user_plist)
-                uid_arg = f"gui/{os.getuid()}"
+                uid_arg = f"gui/{getattr(os, 'getuid', lambda: 0)()}"
                 subprocess.run(["/bin/launchctl", "bootout", uid_arg, str(user_plist)], capture_output=True, timeout=5, check=False)
                 boot = subprocess.run(["/bin/launchctl", "bootstrap", uid_arg, str(user_plist)], capture_output=True, timeout=5, check=False)
                 os_registration_mode = "MACOS_LAUNCHAGENT_LOADED" if boot.returncode == 0 else "MACOS_LAUNCHAGENT_WRITTEN"
@@ -260,7 +260,7 @@ def uninstall_persistent_os_services(workspace_root: Path, *, dry_os_register: b
         user_plist = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCH_AGENT_LABEL}.plist"
         try:
             if user_plist.is_file() and not user_plist.is_symlink():
-                subprocess.run(["/bin/launchctl", "bootout", f"gui/{os.getuid()}", str(user_plist)], capture_output=True, timeout=5, check=False)
+                subprocess.run(["/bin/launchctl", "bootout", f"gui/{getattr(os, 'getuid', lambda: 0)()}", str(user_plist)], capture_output=True, timeout=5, check=False)
                 user_plist.unlink(missing_ok=True)
         except OSError:
             pass

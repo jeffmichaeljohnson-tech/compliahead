@@ -54,7 +54,7 @@ def _b64url(data: bytes) -> str:
 
 
 def _generate_es256_keypair(td: Path) -> tuple[Path, str]:
-    openssl = shutil.which("openssl") or "/usr/bin/openssl"
+    openssl = os.environ.get("NOMOS42_OPENSSL_PATH") or shutil.which("openssl") or "/usr/bin/openssl"
     priv, pub = td / "priv.pem", td / "pub.pem"
     subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv)], stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
     subprocess.run([openssl, "ec", "-in", str(priv), "-pubout", "-out", str(pub)], stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
@@ -62,7 +62,7 @@ def _generate_es256_keypair(td: Path) -> tuple[Path, str]:
 
 
 def _sign_webauthn_assertion(priv: Path, ch_id: str, origin: str, sign_count: int, td: Path) -> dict[str, str]:
-    openssl = shutil.which("openssl") or "/usr/bin/openssl"
+    openssl = os.environ.get("NOMOS42_OPENSSL_PATH") or shutil.which("openssl") or "/usr/bin/openssl"
     client_data = json.dumps(
         {"type": "webauthn.get", "challenge": ch_id, "origin": origin, "crossOrigin": False},
         separators=(",", ":"),
@@ -409,6 +409,7 @@ class TestPhase26RedTeamCeremonyAndShell(unittest.TestCase):
                 input=os_js,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 timeout=20,
                 check=False,
             )

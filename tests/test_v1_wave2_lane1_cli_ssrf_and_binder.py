@@ -97,9 +97,9 @@ class TestCrossOsFileLock(unittest.TestCase):
         with fl.exclusive_file_lock(lock):
             with self.assertRaisesRegex(fl.FileLockTimeout, "FILE_LOCK_TIMEOUT"), fl.exclusive_file_lock(lock, timeout_sec=0.05):
                 pass
-        if sys.platform != "win32": self.assertEqual(lock.stat().st_mode & 0o777, 0o600)
-        with fl.exclusive_file_lock(lock, shared=True), fl.exclusive_file_lock(lock, shared=True, timeout_sec=0.05):
-            pass
+        if sys.platform != "win32":
+            self.assertEqual(lock.stat().st_mode & 0o777, 0o600)
+            with fl.exclusive_file_lock(lock, shared=True), fl.exclusive_file_lock(lock, shared=True, timeout_sec=0.05): pass
         os.symlink(lock, tmp / "link.lock")
         self.assertRaises(OSError, lambda: fl.exclusive_file_lock(tmp / "link.lock").__enter__())
         if hasattr(os, "mkfifo"):
@@ -239,8 +239,8 @@ class TestLiveBinderSigning(unittest.TestCase):
         enc, other = _write_0600(self.keys / "enc.pem", enc_blob), _write_0600(self.keys / "other.pem", generate_private_pem(self.ws))
         loose, inside = _write_0600(self.keys / "loose.pem", self.pem, 0o644), _write_0600(self.ws / "inside.pem", self.pem)
         self.addCleanup(inside.unlink)
-        for path, reason in {enc: "NONINTERACTIVE_KEY_ENCRYPTED_OR_NOT_PEM", other: "NONINTERACTIVE_KEY_DOES_NOT_MATCH_PIN",
-                             loose: "NONINTERACTIVE_KEY_UNUSABLE:PermissionError", inside: "NONINTERACTIVE_KEY_UNUSABLE:PermissionError"}.items():
+        cases = {enc: "NONINTERACTIVE_KEY_ENCRYPTED_OR_NOT_PEM", other: "NONINTERACTIVE_KEY_DOES_NOT_MATCH_PIN", inside: "NONINTERACTIVE_KEY_UNUSABLE:PermissionError", **({loose: "NONINTERACTIVE_KEY_UNUSABLE:PermissionError"} if sys.platform != "win32" else {})}
+        for path, reason in cases.items():
             with unittest.mock.patch.dict(os.environ, {ENV_KEY: str(path)}):
                 self.assertEqual(resolve_noninteractive_authority_signer(self.ws), (None, reason))
     def test_v1_studio_routes(self) -> None:

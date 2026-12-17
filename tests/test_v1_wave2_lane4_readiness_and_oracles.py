@@ -295,13 +295,13 @@ class TestV1AcceptanceOracles(unittest.TestCase):
         connects: list = []
         refuse = lambda sock, addr, *a: connects.append(addr) or (_ for _ in ()).throw(OSError("NETWORK_FORBIDDEN"))  # noqa: E731
         with tempfile.TemporaryDirectory() as cwd, mock.patch.object(socket.socket, "connect", refuse):
-            self.addCleanup(os.chdir, os.getcwd())
-            os.chdir(cwd)
-            for oid, fn in v1_oracles.V1_ORACLE_RUNNERS:
-                with self.subTest(oid=oid):
-                    pos_ok, neg_ok, label = fn()
-                    self.assertEqual((pos_ok, neg_ok), (True, True), label)
-            self.assertEqual((connects, os.listdir(cwd)), ([], []))
+            orig = os.getcwd(); os.chdir(cwd)
+            try:
+                for oid, fn in v1_oracles.V1_ORACLE_RUNNERS:
+                    with self.subTest(oid=oid):
+                        pos_ok, neg_ok, label = fn(); self.assertEqual((pos_ok, neg_ok), (True, True), label)
+                self.assertEqual((connects, os.listdir(cwd)), ([], []))
+            finally: os.chdir(orig)
 
     def test_each_single_refusal_is_load_bearing(self) -> None:
         """Disable exactly one refusal per case: the positive half must stay True and the negative half must flip False."""

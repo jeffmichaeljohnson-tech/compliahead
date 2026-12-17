@@ -40,7 +40,7 @@ LOADER = r"""
 const vm = require("vm"), fs = require("fs"), path = require("path"), cp = require("child_process");
 const out = (v) => process.stdout.write(JSON.stringify(v) + "\n");
 function load(file, platform, env) {
-  const fake = { platform, env, getuid: () => process.getuid(), cwd: () => process.cwd() };
+  const fake = { platform, env, getuid: () => (typeof process.getuid === "function" ? process.getuid() : 0), cwd: () => process.cwd() };
   const mod = { exports: {} };
   const params = ["exports", "require", "module", "__filename", "__dirname", "process"];
   const fn = vm.compileFunction(fs.readFileSync(file, "utf8"), params, { filename: file });
@@ -71,8 +71,8 @@ def _plugin(tmp: str, args: list, command: str = "python3", ship: tuple[str, ...
 
 class _NodeCase(unittest.TestCase):
     def _node(self, body: str) -> object:
-        proc = subprocess.run([str(NODE), "-e", LOADER + body], capture_output=True, text=True, timeout=30, check=False,
-                              env={"PATH": "/usr/bin:/bin", "HOME": tempfile.gettempdir()})
+        env = {"PATH": "/usr/bin:/bin", "HOME": tempfile.gettempdir(), **{k: os.environ[k] for k in ("SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC") if k in os.environ}}
+        proc = subprocess.run([str(NODE), "-e", LOADER + body], capture_output=True, text=True, timeout=30, check=False, env=env)
         if proc.returncode != 0:  # explicit check: a bare `assert` is removed under `python -O`
             raise AssertionError(proc.stderr[-1500:])
         return json.loads(proc.stdout.strip().splitlines()[-1])

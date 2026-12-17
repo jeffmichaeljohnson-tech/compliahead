@@ -46,16 +46,31 @@ def _utf8_ok(text: str) -> bool:
 
 
 def _open_confined(base: Path, rel_parts: tuple[str, ...]) -> int:
-    """Open `base/<parts>` one component at a time with `O_NOFOLLOW`, so a directory swapped for a symlink after
-    the `realpath` check is refused rather than followed."""
-    nofollow, dir_flag = getattr(os, "O_NOFOLLOW", 0), getattr(os, "O_DIRECTORY", 0)
+    """Open `base/<parts>` without following symlinks or directory junctions along any component."""
+    if os.name == "nt" or not hasattr(os, "O_DIRECTORY"):
+        cur, is_junc = base, getattr(os.path, "isjunction", lambda _p: False)
+        for part in rel_parts[:-1]:
+            cur = cur / part; st = os.lstat(cur)
+            if stat.S_ISLNK(st.st_mode) or is_junc(cur): raise OSError(errno.ELOOP, "symlink or junction", str(cur))
+            if not stat.S_ISDIR(st.st_mode): raise OSError(errno.ENOTDIR, "not a directory", str(cur))
+        leaf = cur / rel_parts[-1]; lst = os.lstat(leaf)
+        if stat.S_ISLNK(lst.st_mode) or is_junc(leaf): raise OSError(errno.ELOOP, "symlink", str(leaf))
+        if stat.S_ISDIR(lst.st_mode): raise OSError(errno.EISDIR, "is a directory", str(leaf))
+        fd = os.open(leaf, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        try:
+            fst = os.fstat(fd)
+            if (fst.st_dev, fst.st_ino) != (lst.st_dev, lst.st_ino): raise OSError(errno.ELOOP, "replaced during open", str(leaf))
+        except BaseException:
+            os.close(fd); raise
+        return fd
+    nofollow, dir_flag = getattr(os, "O_NOFOLLOW", 0), os.O_DIRECTORY
     fd = os.open(base, os.O_RDONLY | dir_flag)
     try:
         for part in rel_parts[:-1]:
             nxt = os.open(part, os.O_RDONLY | dir_flag | nofollow, dir_fd=fd)
             os.close(fd)
             fd = nxt
-        return os.open(rel_parts[-1], os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0), dir_fd=fd)
+        return os.open(rel_parts[-1], os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0), dir_fd=fd)
     finally:
         os.close(fd)
 
@@ -79,7 +94,7 @@ def read_confined_json_bytes(workspace_root: Path, raw_path: Any, *, max_bytes: 
     except FileNotFoundError:
         raise ValueError("PATH_NOT_FOUND") from None
     except OSError as exc:  # a symlinked component gives ELOOP (ENOTDIR for a parent on macOS); a file used as a parent gives ENOTDIR
-        codes = {errno.ELOOP: "PATH_SYMLINK_REJECTED", errno.ENOTDIR: "PATH_COMPONENT_NOT_A_DIRECTORY"}
+        codes = {errno.ELOOP: "PATH_SYMLINK_REJECTED", errno.ENOTDIR: "PATH_COMPONENT_NOT_A_DIRECTORY", errno.EISDIR: "PATH_NOT_SINGLE_LINK_REGULAR_FILE"}
         raise ValueError(codes.get(exc.errno, f"PATH_UNREADABLE:{type(exc).__name__}")) from None
     try:  # check the descriptor before wrapping it: `os.fdopen` raises on a directory and would leak `fd`
         st = os.fstat(fd)

@@ -36,10 +36,14 @@ _UNSAFE_TTY_CHARS = re.compile(r"[^A-Za-z0-9_.:=+/-]")
 _LAUNCHER = Path(__file__).resolve().parents[2] / "compliahead"
 
 
+def _is_posix_runtime() -> bool:
+    return os.name == "posix"
+
+
 def _approve_python_executable() -> str:
     """Return `sys.executable`, preferring a sibling `python3[.Y]` on POSIX when invoked as `python` or `Python`."""
     exe = sys.executable
-    if not exe or os.name == "nt":
+    if not exe or not _is_posix_runtime():
         return exe
     p = Path(exe)
     if not p.is_absolute() or p.name.casefold() != "python":

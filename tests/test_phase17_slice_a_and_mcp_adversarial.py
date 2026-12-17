@@ -551,8 +551,8 @@ class TestImportHasNoProcessWideSideEffects(unittest.TestCase):
 
     def test_module_without_engine_dependency_leaves_umask_unchanged(self) -> None:
         code = (
-            "import importlib, os, sys; os.umask(0o022); sys.path.insert(0, sys.argv[1]); "
-            "importlib.import_module(sys.argv[2]); print(oct(os.umask(0o022)))"
+            "import importlib, os, sys; m = 0o200 if os.name == 'nt' else 0o022; os.umask(m); sys.path.insert(0, sys.argv[1]); "
+            "importlib.import_module(sys.argv[2]); print(oct(os.umask(m)))"
         )
         proc = subprocess.run(
             [sys.executable, "-I", "-c", code, str(ROOT), "apps.desktop_shell.deep_link_router"],
@@ -562,7 +562,7 @@ class TestImportHasNoProcessWideSideEffects(unittest.TestCase):
             check=False,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(proc.stdout.strip(), "0o22")
+        self.assertEqual(proc.stdout.strip(), "0o200" if sys.platform == "win32" else "0o22")
 
 
 class PortalTestCase(unittest.TestCase):

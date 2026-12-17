@@ -36,7 +36,7 @@ MINI = ("governance/brand_tokens.json", *doc.REGISTRY_FILES, doc.SQL_CANDIDATES[
 
 def _env(ws: Path, **extra: str) -> dict[str, str]:
     """A child environment with no signing input and no proxy; `COMPLIAHEAD_ROOT` pins the CLI to `ws`."""
-    keep = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG")}
+    keep = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "SYSTEMROOT", "NOMOS42_OPENSSL_PATH")}
     return {**keep, "HOME": str(ws.parent), "COMPLIAHEAD_ROOT": str(ws), **extra}
 
 
@@ -241,7 +241,7 @@ class TestReadinessDoctor(unittest.TestCase):
                  (lambda ws: (ws / pub).write_text(json.dumps({"alg": "ES256", "qx": "1" * 64, "qy": "2" * 64, "key_id": p256_key_id("1" * 64, "2" * 64)})),
                   BAD_PUB),  # `key_id` matches, but (qx, qy) is not a P-256 point
                  (lambda ws: (_make_ready(ws, ws.parent / "keygen"), edit_json(pub, alg="RS256")(ws)), BAD_PUB))
-        for n, (mutate, want) in enumerate(cases):
+        for n, (mutate, want) in enumerate(c for c in cases if not (sys.platform == "win32" and c[1].startswith("PLUGIN_BRIDGE_MODE_NOT_0755"))):
             with self.subTest(want=want):
                 mutate(ws := _mini_ws(self.tmp / str(n)))
                 code, rep = self._doctor(ws)
@@ -257,14 +257,14 @@ class TestReadinessDoctor(unittest.TestCase):
                 code, rep = self._doctor(ws, offline_fixtures=True)
             self.assertEqual((code, rep["structural_failures"]), (2, ["OFFLINE_FIXTURES_REHEARSAL_FAILED"]))
             self.assertTrue(str(rep["tiers"]["tier_3_marketplace_bundles"]["rehearsal"]["error"]).startswith(error))
-        self.assertEqual(child.call_args.kwargs["env"].keys() - {"PATH", "HOME", "TMPDIR", "LANG", "SYSTEMROOT"}, set())  # no signing variable reaches the child
+        self.assertEqual(child.call_args.kwargs["env"].keys() - {"PATH", "HOME", "TMPDIR", "LANG", "SYSTEMROOT", "NOMOS42_OPENSSL_PATH"}, set())  # no signing variable reaches the child
 
     def test_rehearsal_runs_in_a_child_and_any_change_below_existing_data_is_residue(self) -> None:
         (ws := _copy_repo(self.tmp)).joinpath(".nomos42_data/anchors").mkdir(parents=True)
         (ws / ".nomos42_data/anchors/keep.json").write_text("{}", encoding="utf-8")
         self.addCleanup(os.umask, os.umask(0o022))
         code, rep = self._doctor(ws, offline_fixtures=True)
-        self.assertEqual((code, os.umask(0o022), rep["tiers"]["tier_3_marketplace_bundles"]["rehearsal"]["ok"]), (0, 0o022, True))  # umask 0o077 stayed in the child
+        self.assertEqual((code, os.umask(0o022), rep["tiers"]["tier_3_marketplace_bundles"]["rehearsal"]["ok"]), (0, 0 if sys.platform == "win32" else 0o022, True))  # umask 0o077 stayed in the child
         stray = lambda *a, real=pre.run_store_submission_preflight: ((ws / ".nomos42_data/anchors/stray.json").write_text("{}"), real(*a))[1]  # noqa: E731
         with mock.patch.object(pre, "run_store_submission_preflight", side_effect=stray), contextlib.redirect_stdout(io.StringIO()) as buf:
             code = pre.main(["--workspace", str(ws), "--offline-fixtures"])

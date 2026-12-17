@@ -382,9 +382,9 @@ class TestPhase17SliceBAdversarialAndRefactors(unittest.TestCase):
                 (
                     "import os, sys; sys.path.insert(0, os.getcwd()); "
                     "import engine, bootstrap.fs_atomic_writer; "
-                    "os.umask(0o022); "
+                    "m = 0o200 if os.name == 'nt' else 0o022; os.umask(m); "
                     "import cloud.zk_crypto, cloud.zk_local_bridge; "
-                    "assert os.umask(0o022) == 0o022"
+                    "assert os.umask(m) == m"
                 ),
             ],
             cwd=str(ROOT),

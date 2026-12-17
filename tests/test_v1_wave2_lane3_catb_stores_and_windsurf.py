@@ -252,11 +252,13 @@ class TestGrokRuntimeDiscoveryAndCrossCwd(unittest.TestCase):
         self.assertEqual((code, resp["continue"], resp["decision"]), (2, False, "block"))
 
     def test_absolute_target_inside_root_from_outside_cwd_blocks(self) -> None:
-        bare, rel_gate, _ = str(self.tmp), os.path.relpath(ROOT / "engine/policy_gate.py", self.tmp), os.symlink(ROOT, self.tmp / "link")
-        spellings = [str(ROOT), str(ROOT).replace("/", "//", 1) + "/.", os.path.relpath(ROOT, bare), "link", *([str(ROOT).upper()] if os.path.exists(str(ROOT).upper()) else [])]
+        bare = str(self.tmp); os.symlink(ROOT, self.tmp / "link")
+        try: rel_root, rel_gate = os.path.relpath(ROOT, bare), os.path.relpath(ROOT / "engine/policy_gate.py", self.tmp)
+        except ValueError: rel_root, rel_gate = None, None
+        spellings = [str(ROOT), str(ROOT).replace("/", "//", 1) + "/.", "link", *([rel_root] if rel_root else []), *([str(ROOT).upper()] if os.path.exists(str(ROOT).upper()) else [])]
         shell = [({"command": f"echo x > '{s}/engine/policy_gate.py'"}, 2, "WORM_PROTECTED_SHELL") for s in spellings] + [({"command": f"cat {ROOT}/README.md"}, 0, ""), ({"command": f"echo x > {bare}/ok"}, 0, "")]
         for tool_in, want, why in [({"file_path": str(t)}, w, "TARGET_INSIDE_RUNTIME_ROOT_FROM_OUTSIDE_CWD" if w else "") for t, w in
-                                   ((ROOT / "engine/x.py", 2), (ROOT / "README.md", 2), ("link/README.md", 2), (rel_gate, 2), (Path(bare) / "ok.txt", 0))] + shell:
+                                   ((ROOT / "engine/x.py", 2), (ROOT / "README.md", 2), ("link/README.md", 2), *([(rel_gate, 2)] if rel_gate else []), (Path(bare) / "ok.txt", 0))] + shell:
             payload = {"tool_name": "Bash" if "command" in tool_in else "Write", "tool_input": {**tool_in, "content": "x"}, "cwd": bare}
             proc = subprocess.run([PY, "-I", str(ROOT / "platforms/grok_plugin/scripts/hook_runner.py"), "pre-tool"], input=json.dumps(payload), capture_output=True, text=True, timeout=60, cwd=bare, check=False)
             with self.subTest(tool_in=tool_in):

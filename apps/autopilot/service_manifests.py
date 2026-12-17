@@ -92,8 +92,8 @@ def is_inside_ephemeral_root(candidate: str, roots_in: tuple[str | Path, ...] | 
         roots_in = (*EPHEMERAL_ROOTS, str(Path(tempfile.gettempdir()).resolve()))
     roots = {os.path.normpath(str(r)) for r in roots_in}
     fold = str.casefold if sys.platform in ("darwin", "win32") else str
-    cand = fold(candidate)
-    if any(cand == fold(r) or cand.startswith(fold(r).rstrip("/") + "/") for r in roots):
+    cands = {fold(os.path.normpath(candidate)), fold(candidate)}
+    if any(c == rf or any(c.startswith(rf.rstrip("/\\") + sep) for sep in (os.sep, "/")) for c in cands for r in roots for rf in (fold(r),)):
         return True
     root_ids = set()
     for r in roots:

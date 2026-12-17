@@ -23,7 +23,12 @@ from typing import Any, Callable
 ARTIFACT_PARENT_NAME = "release-dist"
 # Defence in depth: the containment rule already excludes these, and the check stays if that rule is ever loosened.
 REFUSED_ROOTS: frozenset[str] = frozenset({"/", "/Users", "/private", "/System/Volumes/Data", "/tmp", "/private/tmp", "/var", "/private/var"})
-SCRATCH_PARENT = "/tmp" if os.name != "nt" else tempfile.gettempdir()
+def _default_win32_scratch_parent() -> str:
+    cand = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Temp")
+    return os.path.realpath(cand) if os.path.isdir(cand) else tempfile.gettempdir()
+
+
+SCRATCH_PARENT = "/tmp" if os.name != "nt" else _default_win32_scratch_parent()
 STEP_PATH = "/usr/bin:/bin"
 
 
@@ -60,11 +65,13 @@ def resolve_artifact_root(raw: object, artifact_parent: Path) -> str:
     """Return `raw` when it is a link-free, exact-case, 0700 directory at or under `artifact_parent`; raise otherwise."""
     if not isinstance(raw, str) or not raw or "\x00" in raw or not os.path.isabs(raw):
         raise _refuse("NOT_AN_ABSOLUTE_PATH_STRING")
-    resolved = os.path.realpath(raw)
-    if os.path.normpath(raw) != raw or resolved != raw:
-        raise _refuse(f"NOT_NORMALISED_OR_HAS_SYMLINK_COMPONENT: {raw!r} resolves to {resolved!r}")
-    if not has_exact_disk_case(resolved):
+    if os.path.normpath(raw) != raw:
+        raise _refuse(f"NOT_NORMALISED_OR_HAS_SYMLINK_COMPONENT: {raw!r}")
+    if not has_exact_disk_case(raw):
         raise _refuse(f"CASE_VARIANT_REFUSED: {raw!r}")
+    resolved = os.path.realpath(raw)
+    if resolved != raw:
+        raise _refuse(f"NOT_NORMALISED_OR_HAS_SYMLINK_COMPONENT: {raw!r} resolves to {resolved!r}")
     if not os.path.isdir(resolved):
         raise _refuse(f"NOT_AN_EXISTING_DIRECTORY: {resolved!r}")
     if resolved in REFUSED_ROOTS or resolved == os.path.realpath(os.path.expanduser("~")):

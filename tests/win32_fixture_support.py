@@ -25,9 +25,12 @@ def seed_unpatched_win32_workspace(root: Path, dst: Path, *, mode: int | None = 
         elif rel == "engine/integrity_ledger.py":
             for old, new in reversed(integrity_ledger_v23_win32_lock._EDITS):
                 text = text.replace(new, old)
+        elif rel == "engine/stepup_review.py":
+            text = text.replace(stepup_review_v23_win32_tty.NEW_OPEN, stepup_review_v23_win32_tty.OLD_OPEN)
+            text = text.replace(stepup_review_v23_win32_tty.TTY_HELPER_FN, "").replace(stepup_review_v23_win32_tty.NEW_TTY_CHK, stepup_review_v23_win32_tty.OLD_TTY_CHK)
         else:
             text = text.replace(stepup_review_v23_win32_tty.NEW_OPEN, stepup_review_v23_win32_tty.OLD_OPEN)
-        (dst / rel).write_text(text, encoding="utf-8")
+        (dst / rel).write_bytes(text.encode("utf-8"))
         if mode is not None:
             os.chmod(dst / rel, mode)
         elif rel == "nomos":

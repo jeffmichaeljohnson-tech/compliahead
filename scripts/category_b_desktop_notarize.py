@@ -206,7 +206,7 @@ def render_winget_manifest(identifier: str, version: str, installer_url: str, sh
 
 def build_macos_dmg_plan(app_path: Path, dmg_out: Path, *, identity: str = "Developer ID Application", notary_profile: str = "compliahead-notary") -> list[list[str]]:
     """Argv steps that wrap a signed `.app` in a UDZO DMG, sign, notarize, staple and assess the DMG itself."""
-    app, dmg = str(Path(app_path)), str(Path(dmg_out))
+    app, dmg = Path(app_path).as_posix(), Path(dmg_out).as_posix()
     if not app.endswith(".app") or not dmg.endswith(".dmg") or app.startswith("-") or dmg.startswith("-"):
         raise ValueError("DMG_PLAN_NEEDS_DOT_APP_SOURCE_AND_DOT_DMG_OUTPUT")
     if not isinstance(identity, str) or identity.strip() in ("", "-"):
@@ -251,6 +251,7 @@ def build_executable_signing_plan(
 
 
 def _open_regular(path: Path) -> Any:
+    if os.path.islink(path): raise PermissionError("SYMLINK_NOT_ALLOWED")
     fh = os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)), "rb")
     if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
         fh.close()

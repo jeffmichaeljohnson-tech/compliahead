@@ -310,7 +310,7 @@ class TestBallot4AShortcutSceneAndProgressiveDom(unittest.TestCase):
             "tree": _page_tree(STATIC / "os_layer.html"),
             "scripts": [str(STATIC / "sensor_sdk.js"), str(STATIC / "os_layer.js")],
         }
-        proc = subprocess.run([NODE, "-e", harness], input=json.dumps(spec), capture_output=True, text=True, timeout=90, check=False)
+        proc = subprocess.run([NODE, "-e", harness], input=json.dumps(spec), capture_output=True, text=True, encoding="utf-8", timeout=90, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr[-1500:])
         report = json.loads(proc.stdout)
         self.assertEqual(report["errors"], [], report)

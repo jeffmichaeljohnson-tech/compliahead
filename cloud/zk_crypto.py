@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import shutil
 import struct
 import subprocess
 import sys
@@ -38,6 +39,18 @@ from engine import PINNED_SYSTEM_BINARIES, clean_subproc_env  # noqa: E402
 inferred_anger_or_yelling: bool = False
 PINNED_OPENSSL: str = PINNED_SYSTEM_BINARIES.get("openssl", "/usr/bin/openssl")
 KEYSTORE_AEAD_ALG: str = "FIM-SECRET-HKDF-AES256-CTR-HMAC-SHA256"
+
+
+def _openssl_bin() -> str:
+    if sys.platform != "win32":
+        return PINNED_OPENSSL
+    env_exe = os.environ.get("NOMOS42_OPENSSL_PATH", "").strip()
+    return env_exe or shutil.which("openssl") or PINNED_OPENSSL
+
+
+def _openssl_env(tmp: str) -> dict[str, str]:
+    extra = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if sys.platform == "win32" else None
+    return clean_subproc_env(Path(tmp), extra)
 
 EC_PUBKEY_OID_DER: bytes = bytes.fromhex("06072a8648ce3d0201")
 PRIME256V1_OID_DER: bytes = bytes.fromhex("06082a8648ce3d030107")
@@ -247,20 +260,21 @@ def generate_p256_ephemeral_keypair() -> EphemeralP256KeyPair:
     """Generate an ephemeral NIST P-256 (`prime256v1`) keypair via pinned `/usr/bin/openssl`."""
     with tempfile.TemporaryDirectory() as tmp:
         os.chmod(tmp, 0o700)
-        env = clean_subproc_env(Path(tmp))
+        env = _openssl_env(tmp)
+        exe = _openssl_bin()
         priv_p, pub_p = Path(tmp) / "ephemeral_key.pem", Path(tmp) / "ephemeral_pub.pem"
         try:
             _write_pem_0600(priv_p, b"")
             _write_pem_0600(pub_p, b"")
             gen = subprocess.run(
-                [PINNED_OPENSSL, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv_p)],
+                [exe, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv_p)],
                 env=env, capture_output=True, text=True, timeout=5, check=False,
             )
             if gen.returncode != 0 or not priv_p.is_file():
                 raise RuntimeError("OPENSSL_P256_KEYGEN_FAILED")
             os.chmod(priv_p, 0o600)
             pub = subprocess.run(
-                [PINNED_OPENSSL, "ec", "-in", str(priv_p), "-pubout", "-out", str(pub_p)],
+                [exe, "ec", "-in", str(priv_p), "-pubout", "-out", str(pub_p)],
                 env=env, capture_output=True, text=True, timeout=5, check=False,
             )
             if pub.returncode != 0 or not pub_p.is_file():
@@ -282,14 +296,15 @@ def derive_p256_ecdh_shared_key(priv_pem: str, peer_pub_pem: str, session_id: st
     peer_spki = extract_verified_p256_spki_der(peer_pub_pem)
     with tempfile.TemporaryDirectory() as tmp:
         os.chmod(tmp, 0o700)
-        env = clean_subproc_env(Path(tmp))
+        env = _openssl_env(tmp)
+        exe = _openssl_bin()
         priv_p, own_pub_p, peer_pub_p = Path(tmp) / "local_key.pem", Path(tmp) / "own_pub.pem", Path(tmp) / "peer_pub.pem"
         try:
             _write_pem_0600(priv_p, priv_pem.encode("utf-8"))
             _write_pem_0600(own_pub_p, b"")
             _write_pem_0600(peer_pub_p, peer_pub_pem.encode("utf-8"))
             own_pub_proc = subprocess.run(
-                [PINNED_OPENSSL, "ec", "-in", str(priv_p), "-pubout", "-out", str(own_pub_p)],
+                [exe, "ec", "-in", str(priv_p), "-pubout", "-out", str(own_pub_p)],
                 env=env, capture_output=True, text=True, timeout=5, check=False,
             )
             if own_pub_proc.returncode != 0 or not own_pub_p.is_file():
@@ -298,7 +313,7 @@ def derive_p256_ecdh_shared_key(priv_pem: str, peer_pub_pem: str, session_id: st
             if hmac.compare_digest(own_spki, peer_spki):
                 raise ValueError("SELF_REFLECTION_ECDH_PEER_KEY_REJECTED")
             proc = subprocess.run(
-                [PINNED_OPENSSL, "pkeyutl", "-derive", "-inkey", str(priv_p), "-peerkey", str(peer_pub_p)],
+                [exe, "pkeyutl", "-derive", "-inkey", str(priv_p), "-peerkey", str(peer_pub_p)],
                 env=env, capture_output=True, timeout=5, check=False,
             )
         finally:

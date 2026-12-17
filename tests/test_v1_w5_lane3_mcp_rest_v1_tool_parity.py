@@ -265,12 +265,12 @@ class TestBinderVerification(unittest.TestCase):
                 "dir.json": "PATH_NOT_SINGLE_LINK_REGULAR_FILE", "real/b.json/x.json": "PATH_COMPONENT_NOT_A_DIRECTORY", "\ud800.json": "PATH_INVALID",
                 "int.json": "JSON_UNPARSEABLE",
             }
-            open_fds = len(os.listdir("/dev/fd"))
+            open_fds = len(os.listdir("/dev/fd")) if os.path.isdir("/dev/fd") else None
             for path, code in cases.items():
                 with self.subTest(path=path):
                     out, is_err = self._verify({"binder_path": path})
                     self.assertEqual((out["ok"], out["verified"], out["errors"], is_err), (False, False, [code], True))
-            self.assertEqual(len(os.listdir("/dev/fd")), open_fds)  # a refused directory or file descriptor is closed, not leaked
+            if open_fds is not None: self.assertEqual(len(os.listdir("/dev/fd")), open_fds)  # a refused directory or file descriptor is closed, not leaked
             for path in ("../b.json", "link.json"):
                 self.assertEqual(self._verify({"binder_json": self.binder, "authority_pub_path": path})[0]["ok"], False)
         bad_args = {

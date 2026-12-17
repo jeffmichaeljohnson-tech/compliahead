@@ -168,7 +168,7 @@ class TestLeaseConfirmationAndRollback(_Trees):
     def _plan(self) -> dict:
         self.both("docs/a.md", "a0\n", "a1\n", 0o600)
         self.both("docs/b.md", "b0\n", "b1\n", 0o644)
-        for name in ("w[1]*?.md", "x.md", "y.md"):  # [, * and ? reach the ledger's fnmatch only as escaped globs
+        for name in ("w[1].md" if sys.platform == "win32" else "w[1]*?.md", "x.md", "y.md"):  # [, * and ? reach the ledger's fnmatch only as escaped globs
             _put(self.stage, f"fresh/one/{name}", name + "\n")
         return self.promote("--dry-run")[1]
 
@@ -241,7 +241,7 @@ class TestLeaseConfirmationAndRollback(_Trees):
         self.lease(*dry["recommended_lease_globs"])
         console, real_open, real_write, before = mock.MagicMock(), open, promoter._atomic_write, _snap(self.ws)
         console.__enter__.return_value, console.readline.side_effect = console, KeyboardInterrupt  # Ctrl-C at the prompt
-        fake_open = lambda p, *a, **k: console if p in ("/dev/tty", "CONIN$") else real_open(p, *a, **k)  # noqa: E731
+        fake_open = lambda p, *a, **k: console if p in ("/dev/tty", "CONIN$", "CONOUT$") else real_open(p, *a, **k)  # noqa: E731
         with mock.patch.object(promoter, "open", fake_open, create=True):
             self.assertEqual(self.promote("--apply")[1]["error"], "INTERRUPTED_BEFORE_WRITE")
         self.assertEqual(_snap(self.ws), before)

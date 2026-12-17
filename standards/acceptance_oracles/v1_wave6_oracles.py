@@ -62,7 +62,7 @@ def _w5_scripts_ok(root: Path) -> tuple[bool, bool]:
     if promoter:
         with tempfile.TemporaryDirectory(prefix="ora12_promote_") as tmp:
             stage, canon, gate = Path(tmp, "stage"), Path(tmp, "canon"), "engine/policy_gate.py"
-            for tree, mode in ((canon, 0o600), (stage, 0o644)):
+            for tree, mode in ((canon, 0o400), (stage, 0o644)):
                 (tree / "engine").mkdir(parents=True)
                 (tree / "README.md").write_bytes(b"# oracle 12\n")
                 (tree / gate).write_bytes(b"X = 1\n")
@@ -70,13 +70,14 @@ def _w5_scripts_ok(root: Path) -> tuple[bool, bool]:
             argv = [str(root / _W5_PROMOTER), "--stage-dir", str(stage), "--workspace-root", str(canon), "--dry-run"]
             before, (rc, doc) = _tree(Path(tmp)), _run_json(argv, tmp)
             pos_ok = (rc == 0 and isinstance(doc, dict) and doc.get("ok") is True and doc.get("modified_count") == 0 and doc.get("added_count") == 0
-                      and type(doc.get("mode_only_unchanged_skipped_count")) is int
-                      and (sys.platform == "win32" or (doc["mode_only_unchanged_skipped_count"] == 1 and doc.get("mode_only_unchanged_skipped") == [gate]))
+                      and doc.get("mode_only_unchanged_skipped_count") == 1 and doc.get("mode_only_unchanged_skipped") == [gate]
                       and _tree(Path(tmp)) == before)
             (stage / gate).write_bytes(b"X = 2\n")
             before, (rc, doc) = _tree(Path(tmp)), _run_json(argv, tmp)
+            want_mode = 0o444 if sys.platform == "win32" else 0o400
             neg_ok = (rc == 2 and isinstance(doc, dict) and doc.get("ok") is False and f"PROTECTED_PATH_REFUSED:{gate}" in (doc.get("problems") or [])
-                      and _tree(Path(tmp)) == before and (sys.platform == "win32" or stat.S_IMODE((canon / gate).stat().st_mode) == 0o600))
+                      and _tree(Path(tmp)) == before and stat.S_IMODE((canon / gate).stat().st_mode) == want_mode)
+            os.chmod(canon / gate, 0o644)
     if doctor:
         rc, doc = _run_json([str(root / _W5_DOCTOR)], str(root))
         pos_ok = (pos_ok and rc == 0 and isinstance(doc, dict) and doc.get("conformity") == "NOT CLAIMED" and doc.get("network_used") is False

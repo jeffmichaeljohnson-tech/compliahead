@@ -56,7 +56,7 @@ class _SandboxedHome(unittest.TestCase):
         self.home = Path(self._home.name).resolve()
         self.rec = _Recorder()
         patches = [
-            mock.patch.dict(os.environ, {"HOME": str(self.home)}),
+            mock.patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)}),
             mock.patch.object(osvc.subprocess, "run", self.rec),
             mock.patch.object(osvc.sys, "platform", "darwin"),
         ]
@@ -226,7 +226,8 @@ class TestRenderedCommandLineIsAccepted(unittest.TestCase):
     """The exact argv the plist hands launchd must parse; `status` stands in for `daemon` so nothing keeps running."""
 
     def _run(self, argv: list[str], cwd: Path, env_extra: dict[str, str]) -> subprocess.CompletedProcess:
-        env = {"PATH": "/usr/bin:/bin", "HOME": env_extra.pop("HOME"), "PYTHONSAFEPATH": "1", "PYTHONNOUSERSITE": "1", **env_extra}
+        home = env_extra.pop("HOME")
+        env = {"PATH": "/usr/bin:/bin", "HOME": home, "USERPROFILE": home, "PYTHONSAFEPATH": "1", "PYTHONNOUSERSITE": "1", **env_extra}
         return subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=120, check=False)
 
     def test_plist_program_arguments_parse_and_honor_workspace(self) -> None:
