@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
+import os
 import re
 import shlex
 import sqlite3
@@ -35,12 +36,40 @@ _UNSAFE_TTY_CHARS = re.compile(r"[^A-Za-z0-9_.:=+/-]")
 _LAUNCHER = Path(__file__).resolve().parents[2] / "compliahead"
 
 
+def _approve_python_executable() -> str:
+    """Return `sys.executable`, preferring a sibling `python3[.Y]` on POSIX when invoked as `python` or `Python`."""
+    exe = sys.executable
+    if not exe or os.name == "nt":
+        return exe
+    p = Path(exe)
+    if not p.is_absolute() or p.name.casefold() != "python":
+        return exe
+    search_dirs: list[tuple[Path, bool]] = [(p.parent, False)]
+    prefix_bin = Path(sys.prefix) / "bin"
+    if p.name == "Python" and prefix_bin.is_dir() and prefix_bin != p.parent:
+        search_dirs.append((prefix_bin, True))
+    names = (f"python{sys.version_info.major}.{sys.version_info.minor}", f"python{sys.version_info.major}")
+    resolved_prefix = Path(sys.prefix).resolve()
+    for d, allow_prefix_match in search_dirs:
+        for name in names:
+            cand = d / name
+            try:
+                if not (cand.is_file() and os.access(cand, os.X_OK)):
+                    continue
+                if os.path.samefile(cand, p) or (allow_prefix_match and cand.resolve().is_relative_to(resolved_prefix)):
+                    return str(cand)
+            except OSError:
+                continue
+    return exe
+
+
 def approve_command(workspace_root: Path, ticket_id: str) -> str:
     """The command a human runs at a physical TTY to approve `ticket_id`; a checkout puts no `compliahead` on PATH.
 
     `ticket_id` can come from a challenge URL, so it is quoted: the line is pasted into a shell.
     """
-    argv = [sys.executable, "-I", str(_LAUNCHER)] if sys.executable and _LAUNCHER.is_file() else ["compliahead"]
+    py = _approve_python_executable()
+    argv = [py, "-I", str(_LAUNCHER)] if py and _LAUNCHER.is_file() else ["compliahead"]
     return f"COMPLIAHEAD_ROOT={shlex.quote(str(workspace_root))} {shlex.join(argv)} approve {shlex.quote(ticket_id)}"
 
 

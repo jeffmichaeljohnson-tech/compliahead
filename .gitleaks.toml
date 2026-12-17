@@ -8,7 +8,7 @@ description = "Non-secret Python symbol name containing keystore: substring"
 condition = "AND"
 regexTarget = "line"
 paths = ["^governance/REQUIREMENTS_LOCK\\.json$"]
-regexes = ["apps\\.verification\\.guardian_keystore:verify_p256_curve_point"]
+regexes = ['^\s*"apps\.verification\.guardian_keystore:verify_p256_curve_point",?\s*$']
 
 [[allowlists]]
 description = "Synthetic unit-test bearer fixture in Phase 15 test suite"

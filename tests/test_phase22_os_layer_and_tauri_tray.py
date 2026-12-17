@@ -52,10 +52,10 @@ def _generate_p256_keypair_and_sign(payload: bytes) -> tuple[str, bytes]:
         pub = td_p / "pub.pem"
         msg = td_p / "msg.bin"
         sig = td_p / "sig.der"
-        subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv)], check=True, capture_output=True)
-        subprocess.run([openssl, "ec", "-in", str(priv), "-pubout", "-out", str(pub)], check=True, capture_output=True)
+        subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv)], stdin=subprocess.DEVNULL, timeout=60, check=True, capture_output=True)
+        subprocess.run([openssl, "ec", "-in", str(priv), "-pubout", "-out", str(pub)], stdin=subprocess.DEVNULL, timeout=60, check=True, capture_output=True)
         msg.write_bytes(payload)
-        subprocess.run([openssl, "dgst", "-sha256", "-sign", str(priv), "-out", str(sig), str(msg)], check=True, capture_output=True)
+        subprocess.run([openssl, "dgst", "-sha256", "-sign", str(priv), "-out", str(sig), str(msg)], stdin=subprocess.DEVNULL, timeout=60, check=True, capture_output=True)
         return pub.read_text(encoding="utf-8"), sig.read_bytes()
 
 

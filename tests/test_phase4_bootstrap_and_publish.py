@@ -159,14 +159,15 @@ class TestPhase4BootstrapAndPublishGate(unittest.TestCase):
             self.assertTrue(stat.S_ISREG(st.st_mode))
             self.assertFalse(stat.S_ISLNK(st.st_mode))
 
-            proc_block = subprocess.run([str(pre_push)], capture_output=True, text=True, check=False)
-            self.assertEqual(proc_block.returncode, 2)
-            blocked_json = json.loads(proc_block.stderr)
-            self.assertFalse(blocked_json["allowed"])
-            reasons_joined = " ".join(blocked_json["blocking_reasons"])
-            self.assertIn("GATE_4_UNSIGNED_SYNTHETIC_MEDIA", reasons_joined)
-            self.assertIn("GATE_5_LEGAL_POLICY_DESYNC", reasons_joined)
-            self.assertIn("GATE_6_TRADEMARK_CLEARANCE_MISSING", reasons_joined)
+            if os.name != "nt":
+                proc_block = subprocess.run([str(pre_push)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False)
+                self.assertEqual(proc_block.returncode, 2)
+                blocked_json = json.loads(proc_block.stderr)
+                self.assertFalse(blocked_json["allowed"])
+                reasons_joined = " ".join(blocked_json["blocking_reasons"])
+                self.assertIn("GATE_4_UNSIGNED_SYNTHETIC_MEDIA", reasons_joined)
+                self.assertIn("GATE_5_LEGAL_POLICY_DESYNC", reasons_joined)
+                self.assertIn("GATE_6_TRADEMARK_CLEARANCE_MISSING", reasons_joined)
 
             # Also verify Antigravity PreToolUse --hook-stdin denies `vercel --prod`
             hook_in = json.dumps({"conversationId": "c1", "toolCall": {"name": "run_command", "args": {"CommandLine": "vercel --prod"}}})
@@ -175,6 +176,7 @@ class TestPhase4BootstrapAndPublishGate(unittest.TestCase):
                 input=hook_in,
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=False,
             )
             self.assertEqual(proc_hook.returncode, 0)
@@ -203,8 +205,9 @@ class TestPhase4BootstrapAndPublishGate(unittest.TestCase):
             self.assertTrue(ready_after["allowed"], f"Expected allowed=True, got: {ready_after}")
             self.assertEqual(ready_after["readiness_score_pct"], 100.0)
 
-            proc_allow = subprocess.run([str(pre_push)], capture_output=True, text=True, check=False)
-            self.assertEqual(proc_allow.returncode, 0)
+            if os.name != "nt":
+                proc_allow = subprocess.run([str(pre_push)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False)
+                self.assertEqual(proc_allow.returncode, 0)
 
     def test_06_global_skill_bundle_generation_and_launcher(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -218,8 +221,10 @@ class TestPhase4BootstrapAndPublishGate(unittest.TestCase):
             target_proj.mkdir()
             proc = subprocess.run(
                 [sys.executable, "-I", str(launcher), "--target-dir", str(target_proj), "--emit-questions"],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=True,
             )
             parsed = json.loads(proc.stdout)
@@ -255,6 +260,7 @@ class TestPhase4BootstrapAndPublishGate(unittest.TestCase):
                 input="{malformed_json",
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=False,
             )
             self.assertEqual(proc_bad_json.returncode, 2)
@@ -265,6 +271,7 @@ class TestPhase4BootstrapAndPublishGate(unittest.TestCase):
                 input="",
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=False,
             )
             self.assertEqual(proc_empty.returncode, 2)

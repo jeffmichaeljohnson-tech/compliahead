@@ -142,7 +142,7 @@ class TestWave8SecurityCiAndHygiene(unittest.TestCase):
             ch["upstream_constitutional_bindings"]["core_values_master_sha256"] = hashlib.sha256((ws / "governance/CORE-VALUES-MASTER.md").read_bytes()).hexdigest()
             (ws / "governance/AIMS_AND_GDPR_CHARTER.json").write_text(json.dumps(ch), encoding="utf-8")
             PersistentWormLedgerFIM(ws).create_checkpoint("INIT")
-            proc = subprocess.run([sys.executable, "-I", str(ws / "scripts/hooks/stop_gate.py")], input=json.dumps({"stop_hook_active": False, "last_assistant_message": "What a brilliant question! Great job!"}), capture_output=True, text=True, check=False)
+            proc = subprocess.run([sys.executable, "-I", str(ws / "scripts/hooks/stop_gate.py")], input=json.dumps({"stop_hook_active": False, "last_assistant_message": "What a brilliant question! Great job!"}), capture_output=True, text=True, timeout=60, check=False)
             self.assertEqual(proc.returncode, 2, proc.stderr)
             self.assertIn("ZERO_REMARKS_VIOLATION", proc.stderr)
 

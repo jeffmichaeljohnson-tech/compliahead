@@ -246,7 +246,7 @@ class TestReadinessFullStackSweep(unittest.TestCase):
         self.assertIn("SWEEP_FILE_TOO_LARGE:cloud/zz_wide_probe.py", violations)
         self.assertFalse(self._verify()["all_verified"])
 
-    @unittest.skipIf(os.geteuid() == 0, "root bypasses directory permissions")
+    @unittest.skipIf(os.name == "nt" or getattr(os, "geteuid", lambda: -1)() == 0, "root or Windows bypasses chmod 000")
     def test_unlistable_directory_and_vanishing_file_are_reported_not_skipped(self) -> None:
         locked = self.ws / "cloud/zz_locked_probe"
         locked.mkdir()

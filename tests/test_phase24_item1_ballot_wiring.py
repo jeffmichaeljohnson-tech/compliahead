@@ -158,7 +158,7 @@ class TestBallot3AOnboardingAndCovenantBackend(unittest.TestCase):
             codes: list[int] = []
 
             def _worker(patch: dict[str, object]) -> None:
-                barrier.wait()
+                barrier.wait(timeout=10)
                 code, _, _ = studio.dispatch_request(
                     "POST",
                     "/api/autopilot/onboarding-state",
@@ -167,7 +167,7 @@ class TestBallot3AOnboardingAndCovenantBackend(unittest.TestCase):
                 )
                 codes.append(code)
 
-            threads = [threading.Thread(target=_worker, args=(p,)) for p in patches]
+            threads = [threading.Thread(target=_worker, args=(p,), daemon=True) for p in patches]
             for t in threads:
                 t.start()
             for t in threads:

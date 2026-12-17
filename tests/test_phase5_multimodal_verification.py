@@ -68,18 +68,24 @@ def _generate_p256_keypair_openssl(tmp_dir: Path) -> tuple[Path, str, bytes, byt
     subprocess.run(
         [(shutil.which("openssl") or "/usr/bin/openssl"), "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv_pem)],
         env=clean_subproc_env(),
+        stdin=subprocess.DEVNULL,
+        timeout=60,
         check=True,
         capture_output=True,
     )
     subprocess.run(
         [(shutil.which("openssl") or "/usr/bin/openssl"), "ec", "-in", str(priv_pem), "-pubout", "-out", str(pub_pem)],
         env=clean_subproc_env(),
+        stdin=subprocess.DEVNULL,
+        timeout=60,
         check=True,
         capture_output=True,
     )
     subprocess.run(
         [(shutil.which("openssl") or "/usr/bin/openssl"), "ec", "-in", str(priv_pem), "-pubout", "-outform", "DER", "-out", str(pub_der)],
         env=clean_subproc_env(),
+        stdin=subprocess.DEVNULL,
+        timeout=60,
         check=True,
         capture_output=True,
     )
@@ -97,6 +103,8 @@ def _sign_es256_openssl(priv_pem: Path, payload: bytes, tmp_dir: Path) -> bytes:
     subprocess.run(
         [(shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv_pem), "-out", str(sig_p), str(msg_p)],
         env=clean_subproc_env(),
+        stdin=subprocess.DEVNULL,
+        timeout=60,
         check=True,
         capture_output=True,
     )
@@ -284,6 +292,8 @@ class TestPhase5MultiModalVerificationSuite(unittest.TestCase):
                     "-days", "1", "-nodes", "-subj", "/CN=Nomos42PassSigner",
                 ],
                 env=clean_subproc_env(),
+                stdin=subprocess.DEVNULL,
+                timeout=60,
                 check=True,
                 capture_output=True,
             )
@@ -315,6 +325,8 @@ class TestPhase5MultiModalVerificationSuite(unittest.TestCase):
                         "-inform", "DER", "-in", str(sig_f), "-content", str(man_f), "-noverify",
                     ],
                     env=clean_subproc_env(),
+                    stdin=subprocess.DEVNULL,
+                    timeout=60,
                     capture_output=True,
                     check=False,
                 )
@@ -390,8 +402,10 @@ class TestPhase5MultiModalVerificationSuite(unittest.TestCase):
             ):
                 proc = subprocess.run(
                     ["/usr/bin/swiftc", "-module-cache-path", str(cache_dir), "-typecheck", str(ROOT / swift_rel)],
+                    stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
+                    timeout=180,
                     check=False,
                 )
                 self.assertEqual(proc.returncode, 0, f"swiftc -typecheck failed on {swift_rel}: {proc.stderr}")

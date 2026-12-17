@@ -18,7 +18,7 @@ from typing import Any
 inferred_anger_or_yelling: bool = False
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[1]
-_SAFE_PY_BASENAME_RE: re.Pattern[str] = re.compile(r"^python(?:\d+(?:\.\d+)*)?(?:\.exe)?$", re.I)
+_SAFE_PY_BASENAME_RE: re.Pattern[str] = re.compile(r"^python(?:\d+(?:\.\d+)*t?)?(?:\.exe)?$", re.I)
 
 DEFAULT_BRAND_TOKENS: dict[str, Any] = {
     "schema_version": "1.0.0",
@@ -83,6 +83,17 @@ def load_brand_tokens(workspace_root: Path | None = None) -> dict[str, Any]:
     return fallback
 
 
+def _is_usable_python(candidate: str | Path) -> bool:
+    p = Path(candidate)
+    if not p.is_absolute():
+        return False
+    norm = str(p).replace("\\", "/").casefold()
+    if os.name == "nt":
+        if "microsoft/windowsapps" in norm or p.suffix.casefold() != ".exe":
+            return False
+    return _SAFE_PY_BASENAME_RE.match(p.name) is not None and p.is_file() and os.access(p, os.X_OK)
+
+
 def resolve_portable_python() -> str:
     """Resolve an executable Python >= 3.11 interpreter across macOS, Linux, and Windows."""
     env_override = (os.environ.get("COMPLIAHEAD_PYTHON") or os.environ.get("NOMOS_PYTHON") or "").strip()
@@ -91,16 +102,20 @@ def resolve_portable_python() -> str:
         if cand.is_absolute():
             try:
                 resolved = cand.resolve(strict=True)
-                if resolved.is_file() and os.access(resolved, os.X_OK) and _SAFE_PY_BASENAME_RE.match(resolved.name):
+                if _is_usable_python(resolved):
                     return str(resolved)
             except OSError:
                 pass
-    homebrew_py = Path("/opt/homebrew/bin/python3")
-    if homebrew_py.is_file() and os.access(homebrew_py, os.X_OK):
-        return str(homebrew_py)
-    which_py = shutil.which("python3") or shutil.which("python")
-    if which_py and os.access(which_py, os.X_OK):
-        return which_py
+    if sys.executable and sys.version_info >= (3, 11) and _is_usable_python(sys.executable):
+        return sys.executable
+    if os.name != "nt":
+        homebrew_py = Path("/opt/homebrew/bin/python3")
+        if _is_usable_python(homebrew_py):
+            return str(homebrew_py)
+    for name in ("python3", "python"):
+        which_py = shutil.which(name)
+        if which_py and _is_usable_python(which_py):
+            return which_py
     return sys.executable
 
 

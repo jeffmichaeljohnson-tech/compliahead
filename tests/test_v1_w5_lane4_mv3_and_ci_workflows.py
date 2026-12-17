@@ -65,7 +65,7 @@ class TestCiWorkflow(unittest.TestCase):
     def test_checkout_hygiene_actions_and_posix_matrix_steps(self) -> None:
         self.assertEqual((self.text.count("uses: actions/checkout@"), self.text.count("persist-credentials: false")), (2, 2))
         self.assertNotIn("${{ github.event.", self.text)
-        self.assertEqual(set(re.findall(r"uses: ([\w./-]+@[0-9a-f]{40})", self.text)), {"actions/checkout@11d5960a326750d5838078e36cf38b85af677262", "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065"})
+        self.assertEqual(set(re.findall(r"uses: ([\w./-]+@[0-9a-f]{40})", self.text)), {"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"})
         posix = _job(self.text, "sovereign-posix-cleanroom-matrix")
         self.assertIn("os: [ubuntu-latest, macos-latest]", posix)
         for needle in ("python -I scripts/apply_win32_protected_locks.py --dry-run --workspace-root .", "build_browser_mv3_archives(Path('.').resolve(), out_dir)",

@@ -238,8 +238,10 @@ class TestPhase8CloudArenaAndPatches(unittest.TestCase):
             status_clean = subprocess.run(
                 [sys.executable, "-I", str(ws / "nomos"), "status"],
                 cwd=str(ws),
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=False,
             )
             self.assertEqual(status_clean.returncode, 0, status_clean.stderr)
@@ -266,8 +268,10 @@ class TestPhase8CloudArenaAndPatches(unittest.TestCase):
                     ),
                     str(ws),
                 ],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=False,
             )
             self.assertEqual(tamper_probe.returncode, 0, tamper_probe.stderr)
@@ -275,8 +279,10 @@ class TestPhase8CloudArenaAndPatches(unittest.TestCase):
             # Verify staged nomos CLI runs `--help` cleanly and exposes all v23 commands
             proc = subprocess.run(
                 [sys.executable, "-I", str(ws / "nomos"), "--help"],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=True,
             )
             for subcmd in ("bootstrap", "questionnaire", "publish-check", "verify-human", "shield", "shadow", "readiness", "arena-live"):

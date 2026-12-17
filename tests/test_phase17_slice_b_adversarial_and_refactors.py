@@ -176,7 +176,7 @@ class TestPhase17SliceBAdversarialAndRefactors(unittest.TestCase):
             "platforms/browser_extension/service_worker.js",
         ):
             js_path = ROOT / js_rel
-            proc = subprocess.run(["node", "--check", str(js_path)], capture_output=True, text=True, check=False)
+            proc = subprocess.run(["node", "--check", str(js_path)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False)
             self.assertEqual(proc.returncode, 0, f"node --check failed on {js_rel}: {proc.stderr}")
 
         interceptor_js = (ROOT / "platforms/browser_extension/page_mse_canvas_interceptor.js").read_text(encoding="utf-8")
@@ -388,8 +388,10 @@ class TestPhase17SliceBAdversarialAndRefactors(unittest.TestCase):
                 ),
             ],
             cwd=str(ROOT),
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            timeout=60,
             check=False,
         )
         self.assertEqual(umask_probe.returncode, 0, umask_probe.stderr)

@@ -76,7 +76,7 @@ class TestPhase23AsymmetricAuthorityAndHookHardening(unittest.TestCase):
 
     def _hook(self, name: str, payload: object) -> subprocess.CompletedProcess[str]:
         text = payload if isinstance(payload, str) else json.dumps(payload)
-        return subprocess.run([PYTHON, "-I", str(self.ws / "scripts" / "hooks" / f"{name}.py")], input=text, capture_output=True, text=True, cwd=str(self.ws), env=ENV, check=False)
+        return subprocess.run([PYTHON, "-I", str(self.ws / "scripts" / "hooks" / f"{name}.py")], input=text, capture_output=True, text=True, cwd=str(self.ws), env=ENV, timeout=60, check=False)
 
     def _bash(self, cmd: str) -> subprocess.CompletedProcess[str]:
         return self._hook("pre_tool_gate", {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(self.ws)})
@@ -84,7 +84,7 @@ class TestPhase23AsymmetricAuthorityAndHookHardening(unittest.TestCase):
     def _cli(self, cli: str, *args: str, extra: dict | None = None) -> subprocess.CompletedProcess[str]:
         env = {**ENV, "HOME": str(self.ws), "COMPLIAHEAD_ROOT": str(self.ws), **(extra or {})}
         cmd = [PYTHON, "-I", str(self.ws / cli), *args]
-        return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=str(self.ws), env=env, start_new_session=True, check=False)
+        return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=str(self.ws), env=env, start_new_session=True, timeout=60, check=False)
 
     def test_01_p256_verifier_accepts_openssl_signature_and_rejects_malformed_inputs(self) -> None:
         pv, asg = _pv(), importlib.import_module("bootstrap.authority_signer")

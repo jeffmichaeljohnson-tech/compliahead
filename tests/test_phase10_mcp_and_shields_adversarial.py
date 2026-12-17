@@ -265,8 +265,10 @@ class TestPhase10McpAndShieldsAdversarial(unittest.TestCase):
                     ),
                 ],
                 cwd=str(tmp_dir),
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=False,
             )
             self.assertEqual(node_probe.returncode, 0, node_probe.stderr)

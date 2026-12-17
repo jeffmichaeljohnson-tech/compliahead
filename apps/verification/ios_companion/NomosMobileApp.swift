@@ -119,9 +119,9 @@ private let ticketIdPattern = "^[A-Za-z0-9_.:-]{1,64}\\z"
 /// The shapes `approve_command` in `apps/verification/guardian_enrollment_gate.py` emits: a bare or single-quoted root, then
 /// a python3 interpreter running the checkout's `compliahead` launcher, or `compliahead` from PATH, then the ticket.
 /// The interpreter slot names python3 only, so a portal cannot put another program there.
-private let approveCommandPattern = "^COMPLIAHEAD_ROOT=([A-Za-z0-9@%+=:,./_-]+|'[^'\\r\\n]*') "
-    + "((([A-Za-z0-9@%+=:,./_-]*/)?python3(\\.[0-9]+)?|'[^'\\r\\n]*/python3(\\.[0-9]+)?') -I "
-    + "([A-Za-z0-9@%+=:,./_-]*/compliahead|'[^'\\r\\n]*/compliahead')|compliahead) approve [A-Za-z0-9_.:-]{1,64}\\z"
+private let approveCommandPattern = "^COMPLIAHEAD_ROOT=([A-Za-z0-9@%+=:,./_-]+|'([^'\\r\\n]|'\"'\"')*') "
+    + "((/[A-Za-z0-9@%+=:,./_-]*/python3(\\.[0-9]+t?)?|'/([^'\\r\\n]|'\"'\"')*/python3(\\.[0-9]+t?)?') -I "
+    + "(/[A-Za-z0-9@%+=:,./_-]*/compliahead|'/([^'\\r\\n]|'\"'\"')*/compliahead')|compliahead) approve [A-Za-z0-9_.:-]{1,64}\\z"
 
 private func matches(_ text: String, _ pattern: String) -> Bool {
     text.range(of: pattern, options: .regularExpression) != nil

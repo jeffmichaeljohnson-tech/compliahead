@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONFAULTHANDLER: "1"
+
 concurrency:
   group: compliahead-release-${{ github.ref }}
   cancel-in-progress: false
@@ -15,23 +19,41 @@ concurrency:
 jobs:
   verify-and-build-distributions:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+
+      - name: Free runner disk space above 25 GiB circuit breaker (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          for dir in /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache/CodeQL; do
+            if [ -d "${dir}" ]; then
+              sudo find "${dir}" -mindepth 1 -delete || true
+            fi
+          done
+          if command -v docker >/dev/null 2>&1; then
+            sudo docker system prune -af --volumes || true
+          fi
+          avail_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
+          echo "FREE_KB=${avail_kb}"
+          df -h /
+          [ "${avail_kb}" -ge 26214400 ]
 
       - name: Seed public template beliefs when private CORE-VALUES-MASTER.md is gitignored
         shell: bash
         run: |
-          python -I -c 'import hashlib, json, pathlib, shutil; cv = pathlib.Path("governance/CORE-VALUES-MASTER.md"); ch_p = pathlib.Path("governance/AIMS_AND_GDPR_CHARTER.json"); (shutil.copyfile("governance/templates/DEFAULT_CORE_VALUES.md", cv), ch := json.loads(ch_p.read_text("utf-8")), ch["upstream_constitutional_bindings"].__setitem__("core_values_master_sha256", hashlib.sha256(cv.read_bytes()).hexdigest()), ch_p.write_text(json.dumps(ch, indent=2, sort_keys=True) + "\n", "utf-8")) if not cv.is_file() else None'
+          python -I -c 'import hashlib, json, pathlib, shutil; cv = pathlib.Path("governance/CORE-VALUES-MASTER.md"); ch_p = pathlib.Path("governance/AIMS_AND_GDPR_CHARTER.json"); db = pathlib.Path(".nomos42_data/worm_ledger.sqlite3"); (shutil.copyfile("governance/templates/DEFAULT_CORE_VALUES.md", cv), ch := json.loads(ch_p.read_text("utf-8")), ch["upstream_constitutional_bindings"].__setitem__("core_values_master_sha256", hashlib.sha256(cv.read_bytes()).hexdigest()), ch_p.write_text(json.dumps(ch, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")) if (not cv.is_file() and not db.exists()) else None'
 
       - name: Read package version and match it to the tag
         id: version
@@ -47,16 +69,35 @@ jobs:
           fi
 
       - name: Run isolated unit and adversarial test suite
-        run: python -I -m unittest discover -s tests -v
+        run: python -I -B -m unittest discover -s tests -v
 
       - name: Verify mechanistic requirement readiness
         run: python -I ./compliahead readiness
 
+      - name: Execute positive & negative acceptance oracles
+        run: python -I ./compliahead oracles
+
       - name: Verify cross-surface brand alignment (21 surfaces)
         run: python -I ./compliahead brand-sync --check
 
+      - name: Syntax-check extension scripts and intake audit receipts
+        shell: bash
+        run: |
+          for js in platforms/browser_extension/service_worker.js platforms/browser_extension/popup.js platforms/browser_extension/content_mse_canvas_hook.js platforms/browser_extension/page_mse_canvas_interceptor.js platforms/vscode_extension/extension.js platforms/vscode_extension/cli_runner.js platforms/vscode_extension/webview_provider.js; do
+            node --check "${js}"
+          done
+          shopt -s nullglob
+          receipts=(governance/audit_logs/*cross_vendor_audit.json)
+          if [ "${#receipts[@]}" -eq 0 ]; then echo "NO_CROSS_VENDOR_AUDIT_RECEIPT_FOUND"; exit 1; fi
+          for receipt in "${receipts[@]}"; do
+            python -I ./nomos intake "${receipt}"
+          done
+
       - name: Build deterministic release distributions
         run: python -I ./compliahead dist
+
+      - name: Verify external isolated clean-room wheel installation
+        run: python -I ./compliahead clean-room-verify
 
       # Inspects every archive in .nomos42_data/dist before staging. Repository variables are used when configured;
       # otherwise fixed rehearsal values apply (unsigned draft rehearsals only): a placeholder Apple team ID, two distinct
@@ -66,7 +107,6 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           COMPLIAHEAD_ANDROID_CERT_SHA256: ${{ vars.COMPLIAHEAD_ANDROID_CERT_SHA256 }}
-          TAURI_SIGNING_PUBLIC_KEY_B64: ${{ vars.TAURI_SIGNING_PUBLIC_KEY_B64 }}
           MCP_ED25519_PUBKEY_B64: ${{ vars.MCP_ED25519_PUBKEY_B64 }}
           REHEARSAL_ANDROID_CERT_SHA256: "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1,B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2"
           REHEARSAL_ED25519_PUBKEY_B64: "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
@@ -88,12 +128,13 @@ jobs:
       - name: Stage distributions
         run: |
           mkdir -p release-dist
-          find .nomos42_data/dist -maxdepth 1 -type f \( -name '*.whl' -o -name '*.tar.gz' -o -name '*.mcpb' -o -name '*.zip' -o -name '*.vsix' \) -exec cp {} release-dist/ \;
+          find .nomos42_data/dist -maxdepth 1 -type f \( -name '*.whl' -o -name '*.tar.gz' -o -name '*.mcpb' -o -name '*.zip' -o -name '*.vsix' \) -exec cp -t release-dist {} +
+          test "$(find release-dist -maxdepth 1 -type f | wc -l)" -eq 13
           test -n "$(ls release-dist/*.whl)" && test -n "$(ls release-dist/*.tar.gz)"
           ls -l release-dist
 
       - name: Upload distributions
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: compliahead-distributions
           path: release-dist/*
@@ -103,15 +144,33 @@ jobs:
   build-tauri-desktop-bundles:
     needs: verify-and-build-distributions
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-24.04, windows-latest]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Free runner disk space before desktop build (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          for dir in /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache/CodeQL; do
+            if [ -d "${dir}" ]; then
+              sudo find "${dir}" -mindepth 1 -delete || true
+            fi
+          done
+          if command -v docker >/dev/null 2>&1; then
+            sudo docker system prune -af --volumes || true
+          fi
+          avail_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
+          echo "FREE_KB=${avail_kb}"
+          df -h /
+          [ "${avail_kb}" -ge 26214400 ]
 
       - name: Install Linux WebKitGTK build dependencies
         if: runner.os == 'Linux'
@@ -120,16 +179,13 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xdg-utils libssl-dev libxdo-dev build-essential
           # Ubuntu 24.04 ships FUSE 2 (needed by AppImage tooling) as libfuse2t64; older images name it libfuse2.
           sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2
+          sudo apt-get clean
+          sudo find /var/lib/apt/lists -mindepth 1 -delete || true
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-
-      - name: Seed public template beliefs when private CORE-VALUES-MASTER.md is gitignored
-        shell: bash
-        run: |
-          python -I -c 'import hashlib, json, pathlib, shutil; cv = pathlib.Path("governance/CORE-VALUES-MASTER.md"); ch_p = pathlib.Path("governance/AIMS_AND_GDPR_CHARTER.json"); (shutil.copyfile("governance/templates/DEFAULT_CORE_VALUES.md", cv), ch := json.loads(ch_p.read_text("utf-8")), ch["upstream_constitutional_bindings"].__setitem__("core_values_master_sha256", hashlib.sha256(cv.read_bytes()).hexdigest()), ch_p.write_text(json.dumps(ch, indent=2, sort_keys=True) + "\n", "utf-8")) if not cv.is_file() else None'
 
       - name: Stage the standalone Python runtime for the bundle
         shell: bash
@@ -139,14 +195,21 @@ jobs:
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "~2.2" --locked
+        run: cargo install tauri-cli --version "2.2.7" --locked
+
+      - name: Fetch locked Rust crate dependencies
+        working-directory: apps/desktop_shell/src-tauri
+        shell: bash
+        run: cargo fetch --locked
 
       - name: Build Tauri desktop bundle
         working-directory: apps/desktop_shell/src-tauri
         shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           BUNDLES="$(case "${RUNNER_OS}" in macOS) echo dmg,app;; Linux) echo deb,appimage;; Windows) echo msi,nsis;; esac)"
-          cargo tauri build --bundles "${BUNDLES}" --config "${RUNNER_TEMP}/tauri_stage/tauri.bundle.overlay.json"
+          cargo tauri build --bundles "${BUNDLES}" --config "${RUNNER_TEMP}/tauri_stage/tauri.bundle.overlay.json" -- --locked
 
       # A .app is a directory, so it travels as a .app.tar.gz; Tauri writes one only when updater artifacts are enabled.
       - name: Archive the macOS Studio app bundle
@@ -172,7 +235,7 @@ jobs:
       # Unsigned: not Gatekeeper-notarized and not Authenticode-signed. Category-B Stage 3 signs these and attaches them to
       # the draft release; they never enter the github-release job, which downloads only compliahead-distributions.
       - name: Upload unsigned desktop bundle
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-unsigned-${{ matrix.os }}
           path: |
@@ -180,18 +243,18 @@ jobs:
             apps/desktop_shell/src-tauri/target/release/bundle/macos/*.app.tar.gz
             dist-macos-verifier/CompliAheadVerifier.app.tar.gz
             apps/desktop_shell/src-tauri/target/release/bundle/deb/*.deb
-            apps/desktop_shell/src-tauri/target/release/bundle/rpm/*.rpm
             apps/desktop_shell/src-tauri/target/release/bundle/appimage/*.AppImage
             apps/desktop_shell/src-tauri/target/release/bundle/msi/*.msi
             apps/desktop_shell/src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 14
 
-  # PyPI publishing waits only for the verified wheel and sdist, not for the desktop GUI runners.
+  # PyPI publishing waits for the verified distributions and the cross-OS desktop bundle matrix before releasing.
   publish-pypi-oidc:
     needs: [verify-and-build-distributions, build-tauri-desktop-bundles]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     environment:
       name: pypi
       url: https://pypi.org/project/compliahead/
@@ -200,7 +263,7 @@ jobs:
       contents: read
     steps:
       - name: Download distributions
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: compliahead-distributions
           path: artifacts
@@ -220,6 +283,7 @@ jobs:
     needs: [verify-and-build-distributions, build-tauri-desktop-bundles, publish-pypi-oidc]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
       id-token: write
@@ -227,7 +291,7 @@ jobs:
     steps:
       # Only the deterministic ready distributions; the unsigned desktop bundles are never attached here.
       - name: Download ready distributions
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: compliahead-distributions
           path: artifacts/compliahead-distributions
@@ -240,13 +304,13 @@ jobs:
             echo "Duplicate release file names: ${dupes}" >&2
             exit 1
           fi
-          find artifacts -type f -exec cp {} release-files/ \;
+          find artifacts -type f -exec cp -t release-files {} +
           cd release-files
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: release-files/*
 

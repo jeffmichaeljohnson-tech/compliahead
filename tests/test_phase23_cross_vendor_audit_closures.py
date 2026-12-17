@@ -119,6 +119,7 @@ class TestPhase23CrossVendorAuditClosures(unittest.TestCase):
             capture_output=True,
             text=True,
             cwd=str(self.ws),
+            timeout=60,
             check=False,
         )
 
@@ -137,6 +138,7 @@ class TestPhase23CrossVendorAuditClosures(unittest.TestCase):
             cwd=str(self.ws),
             env=env,
             start_new_session=True,
+            timeout=60,
             check=False,
         )
 

@@ -152,7 +152,7 @@ class TestRfCfg04DotfileWormAndInstructionPoisoning(unittest.TestCase):
             PersistentWormLedgerFIM(ws).create_checkpoint("INIT")
 
             def hook(payload: dict) -> subprocess.CompletedProcess[str]:
-                return subprocess.run([PYTHON, "-I", str(ws / "scripts/hooks/pre_tool_gate.py")], input=json.dumps(payload), capture_output=True, text=True, cwd=str(ws), env=ENV, check=False)
+                return subprocess.run([PYTHON, "-I", str(ws / "scripts/hooks/pre_tool_gate.py")], input=json.dumps(payload), capture_output=True, text=True, cwd=str(ws), env=ENV, timeout=60, check=False)
 
             for rel in ("SKILL.md", ".gemini/settings.json", "plugins/x/SKILL.md", "plugins/x/hooks.json", ".Gemini/Config.json"):
                 with self.subTest(rel=rel):
@@ -308,7 +308,7 @@ class TestClaudeAud24ProfileTransitionReseal(unittest.TestCase):
 
     def _cli(self, *args: str, extra: dict | None = None, cli: str = "nomos") -> subprocess.CompletedProcess[str]:
         env = {**ENV, "HOME": str(self.ws), "COMPLIAHEAD_ROOT": str(self.ws), **(extra or {})}
-        return subprocess.run([PYTHON, "-I", str(self.ws / cli), *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=str(self.ws), env=env, start_new_session=True, check=False)
+        return subprocess.run([PYTHON, "-I", str(self.ws / cli), *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=str(self.ws), env=env, start_new_session=True, timeout=60, check=False)
 
     def _seq(self) -> int:
         return json.loads(self.fim.anchor_path.read_text(encoding="utf-8"))["seq_no"]
@@ -511,7 +511,7 @@ class TestClaudeAud24ProfileTransitionReseal(unittest.TestCase):
 
     def test_10_transitions_wait_for_the_transition_lock(self) -> None:
         gate = PolicyGate(self.ws, self.fim)
-        worker = threading.Thread(target=gate.transition_profile, args=("builder",), kwargs={"reseal_checkpoint": True})
+        worker = threading.Thread(target=gate.transition_profile, args=("builder",), kwargs={"reseal_checkpoint": True}, daemon=True)
         with exclusive_file_lock(self.fim.data_dir / "profile_transition.lock", timeout_sec=10.0):
             worker.start()
             worker.join(0.75)

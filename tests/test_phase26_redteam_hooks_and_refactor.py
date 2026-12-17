@@ -68,6 +68,7 @@ class TestPhase26RedteamHooksAndRefactor(unittest.TestCase):
             text=True,
             cwd=str(self.ws),
             env=ENV,
+            timeout=60,
             check=False,
         )
 
@@ -355,13 +356,13 @@ class TestPhase26RedteamHooksAndRefactor(unittest.TestCase):
         sym_intake.symlink_to(valid_intake)
 
         env = {**ENV, "HOME": str(self.ws), "COMPLIAHEAD_ROOT": str(self.ws)}
-        scan_sym = subprocess.run([PYTHON, "-I", str(ROOT / "nomos"), "scan", str(sym_py)], capture_output=True, text=True, cwd=str(self.ws), env=env, check=False)
+        scan_sym = subprocess.run([PYTHON, "-I", str(ROOT / "nomos"), "scan", str(sym_py)], stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=str(self.ws), env=env, timeout=60, check=False)
         self.assertEqual(scan_sym.returncode, 2, scan_sym.stdout + scan_sym.stderr)
 
-        intake_sym = subprocess.run([PYTHON, "-I", str(ROOT / "nomos"), "intake", str(sym_intake)], capture_output=True, text=True, cwd=str(self.ws), env=env, check=False)
+        intake_sym = subprocess.run([PYTHON, "-I", str(ROOT / "nomos"), "intake", str(sym_intake)], stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=str(self.ws), env=env, timeout=60, check=False)
         self.assertEqual(intake_sym.returncode, 2, intake_sym.stdout + intake_sym.stderr)
 
-        intake_ok = subprocess.run([PYTHON, "-I", str(ROOT / "nomos"), "intake", str(valid_intake)], capture_output=True, text=True, cwd=str(self.ws), env=env, check=False)
+        intake_ok = subprocess.run([PYTHON, "-I", str(ROOT / "nomos"), "intake", str(valid_intake)], stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=str(self.ws), env=env, timeout=60, check=False)
         self.assertEqual(intake_ok.returncode, 0, intake_ok.stderr)
 
         # 4b. Backward-compatible imports on pre_tool_gate.py and bootstrap/cli_main.py

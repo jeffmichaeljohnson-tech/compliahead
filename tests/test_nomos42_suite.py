@@ -149,11 +149,12 @@ class TestNomos42MasterSuite(unittest.TestCase):
                 except Exception as exc:
                     errs.append(exc)
 
-            threads = [threading.Thread(target=writer, args=(i,)) for i in range(4)]
+            threads = [threading.Thread(target=writer, args=(i,), daemon=True) for i in range(4)]
             for t in threads:
                 t.start()
             for t in threads:
-                t.join()
+                t.join(timeout=120)
+                self.assertFalse(t.is_alive())
             self.assertEqual(errs, [])
         finally:
             td.cleanup()
@@ -412,6 +413,7 @@ class TestNomos42MasterSuite(unittest.TestCase):
             text=True,
             capture_output=True,
             env=env,
+            timeout=60,
             check=False,
         )
         self.assertEqual(proc.returncode, 2)
@@ -433,6 +435,7 @@ class TestNomos42MasterSuite(unittest.TestCase):
             text=True,
             capture_output=True,
             env=env,
+            timeout=60,
             check=False,
         )
         self.assertEqual(proc_agy.returncode, 0)

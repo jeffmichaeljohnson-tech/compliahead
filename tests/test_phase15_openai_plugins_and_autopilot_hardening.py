@@ -341,8 +341,8 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
                     except Exception as exc:  # noqa: BLE001
                         errors.append(exc)
 
-            t1 = threading.Thread(target=_writer)
-            t2 = threading.Thread(target=_zipper)
+            t1 = threading.Thread(target=_writer, daemon=True)
+            t2 = threading.Thread(target=_zipper, daemon=True)
             t1.start()
             t2.start()
             t1.join(timeout=15)

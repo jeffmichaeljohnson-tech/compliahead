@@ -69,10 +69,10 @@ def _sign_es256(payload: bytes) -> tuple[str, bytes]:
     with tempfile.TemporaryDirectory() as td:
         td_p = Path(td)
         priv, pub, msg, sig = td_p / "priv.pem", td_p / "pub.pem", td_p / "msg.bin", td_p / "sig.der"
-        subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv)], check=True, capture_output=True)
-        subprocess.run([openssl, "ec", "-in", str(priv), "-pubout", "-out", str(pub)], check=True, capture_output=True)
+        subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv)], stdin=subprocess.DEVNULL, timeout=60, check=True, capture_output=True)
+        subprocess.run([openssl, "ec", "-in", str(priv), "-pubout", "-out", str(pub)], stdin=subprocess.DEVNULL, timeout=60, check=True, capture_output=True)
         msg.write_bytes(payload)
-        subprocess.run([openssl, "dgst", "-sha256", "-sign", str(priv), "-out", str(sig), str(msg)], check=True, capture_output=True)
+        subprocess.run([openssl, "dgst", "-sha256", "-sign", str(priv), "-out", str(sig), str(msg)], stdin=subprocess.DEVNULL, timeout=60, check=True, capture_output=True)
         return pub.read_text(encoding="utf-8"), sig.read_bytes()
 
 

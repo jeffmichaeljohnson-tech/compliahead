@@ -877,7 +877,7 @@ class TestCameralessPortal(_PortalCase):
         diff = "a" * 64
         msg = self.tdir / "m.bin"
         msg.write_bytes(canonical_companion_transcript(ch["challenge_b64url"], "", diff, ch["confirm_code"], 3000))
-        sig = subprocess.run([(shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv), str(msg)], capture_output=True, check=True).stdout
+        sig = subprocess.run([(shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv), str(msg)], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True).stdout
         receipt = {
             "challenge_b64url": ch["challenge_b64url"], "credential_id": "cred-18", "ticket_id": "", "diff_sha256": diff, "selected_code": ch["confirm_code"],
             "dwell_ms": 3000, "signature_b64url": base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii"),
@@ -907,7 +907,7 @@ class TestCameralessPortal(_PortalCase):
         wrong = next(c for c in ch["confirm_candidates"] if c != ch["confirm_code"])
         msg = self.tdir / "w.bin"
         msg.write_bytes(canonical_companion_transcript(ch["challenge_b64url"], "", "a" * 64, wrong, 3000))
-        sig = subprocess.run([(shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv), str(msg)], capture_output=True, check=True).stdout
+        sig = subprocess.run([(shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv), str(msg)], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=True).stdout
         receipt = {
             "challenge_b64url": ch["challenge_b64url"], "credential_id": "cred-18", "ticket_id": "", "diff_sha256": "a" * 64, "selected_code": wrong,
             "dwell_ms": 3000, "signature_b64url": base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii"),

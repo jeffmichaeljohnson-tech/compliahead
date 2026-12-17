@@ -67,6 +67,8 @@ def _acquire(fd: int, shared: bool, timeout_sec: float | None) -> None:
 def lock_fd(fd: Any, *, shared: bool = False, timeout_sec: float | None = 10.0) -> Iterator[int]:
     """Lock an open integer fd or file object for the `with` body; the caller keeps the descriptor (Windows moves its offset to 0)."""
     num = fd if isinstance(fd, int) and not isinstance(fd, bool) else int(fd.fileno())
+    if _use_msvcrt() and os.fstat(num).st_size == 0:
+        os.write(num, b"\0")
     _acquire(num, shared, timeout_sec)
     try:
         yield num

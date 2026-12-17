@@ -56,8 +56,8 @@ def _b64url(data: bytes) -> str:
 def _generate_es256_keypair(td: Path) -> tuple[Path, str]:
     openssl = shutil.which("openssl") or "/usr/bin/openssl"
     priv, pub = td / "priv.pem", td / "pub.pem"
-    subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv)], check=True, capture_output=True)
-    subprocess.run([openssl, "ec", "-in", str(priv), "-pubout", "-out", str(pub)], check=True, capture_output=True)
+    subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv)], stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
+    subprocess.run([openssl, "ec", "-in", str(priv), "-pubout", "-out", str(pub)], stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
     return priv, pub.read_text(encoding="utf-8")
 
 
@@ -70,7 +70,7 @@ def _sign_webauthn_assertion(priv: Path, ch_id: str, origin: str, sign_count: in
     auth_data = hashlib.sha256(b"localhost").digest() + bytes([0x05]) + struct.pack(">I", sign_count)
     msg_p, sig_p = td / f"msg_{sign_count}.bin", td / f"sig_{sign_count}.der"
     msg_p.write_bytes(auth_data + hashlib.sha256(client_data).digest())
-    subprocess.run([openssl, "dgst", "-sha256", "-sign", str(priv), "-out", str(sig_p), str(msg_p)], check=True, capture_output=True)
+    subprocess.run([openssl, "dgst", "-sha256", "-sign", str(priv), "-out", str(sig_p), str(msg_p)], stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
     return {
         "credential_id": "g-redteam",
         "client_data_json_b64url": _b64url(client_data),
@@ -206,7 +206,7 @@ class TestPhase26RedTeamCeremonyAndShell(unittest.TestCase):
             results: list[int] = []
 
             def _race_release() -> None:
-                barrier.wait()
+                barrier.wait(timeout=10)
                 rc, _, _ = studio.dispatch_request(
                     "POST",
                     "/api/os-layer/authorize-release",
@@ -215,7 +215,7 @@ class TestPhase26RedTeamCeremonyAndShell(unittest.TestCase):
                 )
                 results.append(rc)
 
-            t1, t2 = threading.Thread(target=_race_release), threading.Thread(target=_race_release)
+            t1, t2 = threading.Thread(target=_race_release, daemon=True), threading.Thread(target=_race_release, daemon=True)
             t1.start()
             t2.start()
             t1.join(timeout=10)
@@ -365,12 +365,12 @@ class TestPhase26RedTeamCeremonyAndShell(unittest.TestCase):
             lock = threading.Lock()
 
             def _race_pair() -> None:
-                barrier.wait()
+                barrier.wait(timeout=10)
                 rc = zk_local_bridge.cli_run_zk_bridge(["pair", "--session-id", "race_lock_01", "--workspace", tmp])
                 with lock:
                     codes.append(rc)
 
-            threads = [threading.Thread(target=_race_pair) for _ in range(4)]
+            threads = [threading.Thread(target=_race_pair, daemon=True) for _ in range(4)]
             with redirect_stdout(io.StringIO()):
                 for t in threads:
                     t.start()

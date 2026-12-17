@@ -148,7 +148,7 @@ class TestReentrantBinderSynthesisLock(unittest.TestCase):
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             finally:
                 os.close(fd)
-        cmd = [sys.executable, "-I", "-c", _LOCK_CHILD, str(ROOT), str(self.ws)]
+        cmd = [sys.executable, "-I", "-B", "-c", _LOCK_CHILD, str(ROOT), str(self.ws)]
         procs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
         spans = []
         for proc in procs:
@@ -352,7 +352,7 @@ class TestProtectedWiringAuthoritySigner(unittest.TestCase):
 
     def test_cli_verify_only_missing_key_value_and_unenrolled_needs_no_signer(self) -> None:
         self.assertEqual(wiring.apply_protected_wiring(_tmpdir(self))["status"], "WIRING_APPLIED_AND_SEALED")
-        ok = subprocess.run([sys.executable, "-I", str(ROOT / "patches/apply_protected_wiring.py"), "--verify-only"], capture_output=True, text=True, timeout=60, check=False)
+        ok = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "patches/apply_protected_wiring.py"), "--verify-only"], capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertTrue(json.loads(ok.stdout)["valid"])
         with mock.patch.object(sys, "stderr", new=open(os.devnull, "w", encoding="utf-8")) as sink:
@@ -360,10 +360,10 @@ class TestProtectedWiringAuthoritySigner(unittest.TestCase):
             self.assertEqual(wiring.main(["--authority-key"]), 2)
 
 
-@unittest.skipUnless(shutil.which("cargo"), "cargo is required")
+@unittest.skipUnless(shutil.which("cargo") and any((Path(os.environ.get("CARGO_HOME") or (Path.home() / ".cargo")) / "registry" / "cache").glob("*/*.crate")), "cargo or offline registry cache unavailable")
 class TestTauriCargoSuite(unittest.TestCase):
     def test_cargo_test_offline_passes(self) -> None:
-        target = os.environ.get("CARGO_TARGET_DIR") or str(Path(tempfile.gettempdir()) / "compliahead_cargo_target")
+        target = os.environ.get("CARGO_TARGET_DIR") or self.enterContext(tempfile.TemporaryDirectory(prefix="compliahead_cargo_"))
         cmd = ["cargo", "test", "--offline", "--manifest-path", str(ROOT / "apps/desktop_shell/src-tauri/Cargo.toml"), "--target-dir", target]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1200, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])

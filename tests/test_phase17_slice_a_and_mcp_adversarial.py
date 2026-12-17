@@ -83,13 +83,13 @@ def _resolved_tempdir() -> tempfile.TemporaryDirectory[str]:
 def _generate_p256_key(tdir: Path) -> tuple[Path, str]:
     key = tdir / "guardian.pem"
     openssl = resolve_openssl_binary()
-    subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(key)], check=True, capture_output=True)
-    pub = subprocess.run([openssl, "ec", "-in", str(key), "-pubout"], check=True, capture_output=True, text=True).stdout
+    subprocess.run([openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(key)], stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
+    pub = subprocess.run([openssl, "ec", "-in", str(key), "-pubout"], stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True, timeout=60).stdout
     return key, pub
 
 
 def _sign_b64url(key: Path, message: bytes) -> str:
-    der = subprocess.run([resolve_openssl_binary(), "dgst", "-sha256", "-sign", str(key)], input=message, check=True, capture_output=True).stdout
+    der = subprocess.run([resolve_openssl_binary(), "dgst", "-sha256", "-sign", str(key)], input=message, check=True, capture_output=True, timeout=60).stdout
     return base64.urlsafe_b64encode(der).rstrip(b"=").decode("ascii")
 
 
@@ -360,24 +360,27 @@ class TestInstallerTemplates(unittest.TestCase):
         prior.chmod(0o755)
         return prior
 
+    @unittest.skipIf(os.name == "nt", "POSIX shell hook")
     def test_prior_hook_chains_with_arguments_after_gate_passes(self) -> None:
         with _resolved_tempdir() as tmp:
             base = Path(tmp)
             marker = base / "ran.txt"
             self._prior_hook(base, marker)
-            proc = subprocess.run([str(self._hook_with_gate(base, "true")), "origin", "url"], capture_output=True, check=False)
+            proc = subprocess.run([str(self._hook_with_gate(base, "true")), "origin", "url"], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=False)
             self.assertEqual(proc.returncode, 0)
             self.assertEqual(marker.read_text(encoding="utf-8").strip(), "origin url")
 
+    @unittest.skipIf(os.name == "nt", "POSIX shell hook")
     def test_gate_refusal_stops_the_prior_hook(self) -> None:
         with _resolved_tempdir() as tmp:
             base = Path(tmp)
             marker = base / "ran.txt"
             self._prior_hook(base, marker)
-            proc = subprocess.run([str(self._hook_with_gate(base, "false"))], capture_output=True, check=False)
+            proc = subprocess.run([str(self._hook_with_gate(base, "false"))], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=False)
             self.assertNotEqual(proc.returncode, 0)
             self.assertFalse(marker.exists())
 
+    @unittest.skipIf(os.name == "nt", "POSIX shell hook")
     def test_symlinked_prior_hook_is_not_chained(self) -> None:
         with _resolved_tempdir() as tmp:
             base = Path(tmp)
@@ -386,7 +389,7 @@ class TestInstallerTemplates(unittest.TestCase):
             elsewhere.mkdir()
             real = self._prior_hook(elsewhere, marker)
             (base / "pre-push.pre_compliahead").symlink_to(real)
-            proc = subprocess.run([str(self._hook_with_gate(base, "true"))], capture_output=True, check=False)
+            proc = subprocess.run([str(self._hook_with_gate(base, "true"))], stdin=subprocess.DEVNULL, capture_output=True, timeout=60, check=False)
             self.assertEqual(proc.returncode, 0)
             self.assertFalse(marker.exists())
 
@@ -512,8 +515,8 @@ class TestStagedHookPatch(unittest.TestCase):
                 "print(repr(mod.extract_last_assistant_message({'transcriptPath': sys.argv[2]})))\n"
             )
             env = {"PYTHONPATH": str(ROOT), "PATH": os.environ.get("PATH", "")}
-            regular = subprocess.run([sys.executable, "-c", probe, str(hook), str(transcript)], capture_output=True, text=True, env=env, cwd=tmp, check=False)
-            linked = subprocess.run([sys.executable, "-c", probe, str(hook), str(link)], capture_output=True, text=True, env=env, cwd=tmp, check=False)
+            regular = subprocess.run([sys.executable, "-c", probe, str(hook), str(transcript)], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, cwd=tmp, timeout=60, check=False)
+            linked = subprocess.run([sys.executable, "-c", probe, str(hook), str(link)], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env, cwd=tmp, timeout=60, check=False)
         self.assertEqual(regular.stdout.strip(), "'visible'", regular.stderr)
         self.assertEqual(linked.stdout.strip(), "''", linked.stderr)
 
@@ -819,8 +822,8 @@ class TestWalletPass(unittest.TestCase):
         openssl = resolve_openssl_binary()
         with _resolved_tempdir() as tmp:
             key, pub, sig = Path(tmp) / "sa.pem", Path(tmp) / "sa.pub", Path(tmp) / "jwt.sig"
-            subprocess.run([openssl, "genrsa", "-out", str(key), "2048"], check=True, capture_output=True)
-            subprocess.run([openssl, "rsa", "-in", str(key), "-pubout", "-out", str(pub)], check=True, capture_output=True)
+            subprocess.run([openssl, "genrsa", "-out", str(key), "2048"], stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
+            subprocess.run([openssl, "rsa", "-in", str(key), "-pubout", "-out", str(pub)], stdin=subprocess.DEVNULL, check=True, capture_output=True, timeout=60)
             bundle = self._generate(google_service_account_key_pem=key, google_service_account_email="svc@example.iam.gserviceaccount.com")
             self.assertEqual(bundle["google_pass_status"], GOOGLE_PASS_RS256_SIGNED)
             url = str(bundle["google_pass_save_url"])
@@ -830,9 +833,9 @@ class TestWalletPass(unittest.TestCase):
             self.assertEqual(json.loads(base64.urlsafe_b64decode(body_b64 + "=="))["iss"], "svc@example.iam.gserviceaccount.com")
             sig.write_bytes(base64.urlsafe_b64decode(sig_b64 + "=="))
             message = f"{header_b64}.{body_b64}".encode("ascii")
-            good = subprocess.run([openssl, "dgst", "-sha256", "-verify", str(pub), "-signature", str(sig)], input=message, capture_output=True, check=False)
+            good = subprocess.run([openssl, "dgst", "-sha256", "-verify", str(pub), "-signature", str(sig)], input=message, capture_output=True, timeout=60, check=False)
             self.assertEqual(good.returncode, 0, good.stderr)
-            altered = subprocess.run([openssl, "dgst", "-sha256", "-verify", str(pub), "-signature", str(sig)], input=message + b"x", capture_output=True, check=False)
+            altered = subprocess.run([openssl, "dgst", "-sha256", "-verify", str(pub), "-signature", str(sig)], input=message + b"x", capture_output=True, timeout=60, check=False)
             self.assertNotEqual(altered.returncode, 0)
 
     def test_symlinked_service_account_key_is_refused(self) -> None:
