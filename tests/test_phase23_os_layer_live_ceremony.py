@@ -9,7 +9,7 @@ against sealed temporary workspaces (clean `200`, mid-review drift `409`, fail-c
 
 from __future__ import annotations
 
-import json, shutil, subprocess, sys, tempfile, threading, unittest, urllib.error, urllib.request  # noqa: E401
+import json, shutil, subprocess, sys, tempfile, threading, time, unittest, urllib.error, urllib.request  # noqa: E401
 from pathlib import Path
 
 while sys.path and sys.path[0] in ("", "."):
@@ -56,6 +56,8 @@ class _Live:
         self.server.shutdown(); self.server.server_close()
         if (auto := self.ws / ".nomos42_data/autopilot").is_dir():
             with binder_synthesis_lock(self.ws, auto): pass
+        if (self.ws / ".nomos42_data").is_dir():
+            with self.ledger._locked_db(): pass
 
     def raw(self, method: str, path: str, data: bytes | None = None, headers: dict | None = None) -> tuple[int, dict]:
         req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers or {})
@@ -89,7 +91,11 @@ class _LiveCase(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.live.close()
-        self._tmp.cleanup()
+        for attempt in range(40):
+            try: self._tmp.cleanup(); return
+            except PermissionError:
+                if attempt == 39: raise
+                time.sleep(0.05)
 
     def snapshot(self) -> dict:
         code, body = self.live.raw("GET", SNAPSHOT)

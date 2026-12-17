@@ -14,6 +14,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -284,7 +285,7 @@ class TestPhase5MultiModalVerificationSuite(unittest.TestCase):
         self.assertTrue(svg.startswith("<svg"))
         self.assertNotIn("http://", svg)
 
-        _require_openssl()
+        openssl = _require_openssl()
         # Generate self-signed X.509 cert via OpenSSL to verify real PKCS#7 DER .pkpass signing!
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)
@@ -292,12 +293,12 @@ class TestPhase5MultiModalVerificationSuite(unittest.TestCase):
             cert_p = tdir / "pass_cert.pem"
             subprocess.run(
                 [
-                    (shutil.which("openssl") or "/usr/bin/openssl"), "req", "-x509", "-newkey", "ec",
+                    openssl, "req", "-x509", "-newkey", "ec",
                     "-pkeyopt", "ec_paramgen_curve:prime256v1",
                     "-keyout", str(key_p), "-out", str(cert_p),
                     "-days", "1", "-nodes", "-subj", "/CN=Nomos42PassSigner",
                 ],
-                env=clean_subproc_env(),
+                env=_ssl_env(tdir),
                 stdin=subprocess.DEVNULL,
                 timeout=60,
                 check=True,
@@ -327,10 +328,10 @@ class TestPhase5MultiModalVerificationSuite(unittest.TestCase):
                 man_f.write_bytes(man_raw)
                 v_proc = subprocess.run(
                     [
-                        (shutil.which("openssl") or "/usr/bin/openssl"), "smime", "-verify", "-binary",
+                        openssl, "smime", "-verify", "-binary",
                         "-inform", "DER", "-in", str(sig_f), "-content", str(man_f), "-noverify",
                     ],
-                    env=clean_subproc_env(),
+                    env=_ssl_env(tdir),
                     stdin=subprocess.DEVNULL,
                     timeout=60,
                     capture_output=True,

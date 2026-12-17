@@ -33,7 +33,7 @@ from engine.policy_gate import CONFORMITY_BANNERS, PolicyGate  # noqa: E402
 from tests.test_phase23_cross_vendor_audit_closures import _copy_isolated_runtime  # noqa: E402
 
 PYTHON = sys.executable
-ENV = {"PATH": "/usr/bin:/bin:/opt/homebrew/bin", "LC_ALL": "en_US.UTF-8"}
+ENV = {"PATH": "/usr/bin:/bin:/opt/homebrew/bin", "LC_ALL": "en_US.UTF-8", **{k: os.environ[k] for k in ("NOMOS42_OPENSSL_PATH", "SYSTEMROOT") if k in os.environ}}
 LATER = mock.patch("engine.stepup_review._now_ns", side_effect=lambda: time.time_ns() + 5_000_000_000)
 UNPINNED, EVAL, HOMOGLYPH = "MCP_OR_HOOK_UNPINNED_PACKAGE_EXEC", "MCP_OR_HOOK_INLINE_INTERPRETER_EVAL", "MCP_TOOL_OR_SERVER_HOMOGLYPH"
 POISON = "AGENT_INSTRUCTION_POISONING_OR_UNPINNED_DOTFILE"
