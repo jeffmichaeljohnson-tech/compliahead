@@ -10,7 +10,7 @@
 # any other name is refused with ARTIFACT_NAME_MISMATCH, so the DMG and the MSI cannot be swapped.
 cask "compliahead-studio" do
   version "23.0.0"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "11b8f647b9c711734fb2f2ea9e8c105968a2b49d40130b6280f9be79f4fca051"
 
   url "https://github.com/compliahead/compliahead/releases/download/v#{version}/CompliAhead_#{version}_universal.dmg"
   name "CompliAhead Studio"
