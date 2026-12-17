@@ -11,6 +11,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -22,8 +23,17 @@ from engine import clean_subproc_env
 inferred_anger_or_yelling: bool = False
 
 
+def _openssl_env(tmp_dir: Path) -> dict[str, str]:
+    extra = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if sys.platform == "win32" else None
+    return clean_subproc_env(tmp_dir, extra)
+
+
 def resolve_openssl_binary() -> str:
     """Resolve portable OpenSSL binary across `/usr/bin/openssl`, Homebrew, `/usr/local`, and `PATH`."""
+    if sys.platform == "win32":
+        env_exe = os.environ.get("NOMOS42_OPENSSL_PATH", "").strip()
+        if env_exe and os.path.isfile(env_exe):
+            return env_exe
     for candidate in ("/usr/bin/openssl", "/opt/homebrew/bin/openssl", "/usr/local/bin/openssl"):
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
@@ -156,7 +166,7 @@ def verify_ecdsa_p256_sha256_openssl(public_key_spki_pem: str, message: bytes, s
         msg_p.write_bytes(message)
         proc = subprocess.run(
             [openssl_bin, "dgst", "-sha256", "-verify", str(pub_p), "-signature", str(sig_p), str(msg_p)],
-            env=clean_subproc_env(tmp_dir),
+            env=_openssl_env(tmp_dir),
             capture_output=True,
             text=True,
             timeout=5,

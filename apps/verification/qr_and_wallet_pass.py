@@ -27,6 +27,7 @@ import re
 import secrets
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import zipfile
@@ -79,6 +80,11 @@ def _signing_failed(proc: subprocess.CompletedProcess[bytes], what: str = "CMS .
     return RuntimeError(f"OpenSSL {what} signing failed: rc={proc.returncode}")
 
 
+def _openssl_env(tmp_dir: Path) -> dict[str, str]:
+    extra = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if sys.platform == "win32" else None
+    return clean_subproc_env(tmp_dir, extra)
+
+
 def _sign_pkpass_manifest_openssl(
     manifest_bytes: bytes,
     signer_cert_pem: Path,
@@ -97,7 +103,7 @@ def _sign_pkpass_manifest_openssl(
         man_p.write_bytes(manifest_bytes)
         common = ["-binary", "-outform", "DER", "-signer", str(signer_cert_pem), "-inkey", str(signer_key_pem), "-in", str(man_p), "-out", str(sig_p)]
         common += ["-certfile", str(wwdr_cert_pem)] if wwdr_cert_pem is not None else []
-        env, openssl = clean_subproc_env(tdir), resolve_openssl_binary()
+        env, openssl = _openssl_env(tdir), resolve_openssl_binary()
         proc = subprocess.run([openssl, "cms", "-sign", "-md", "sha256", *common], env=env, capture_output=True, timeout=10, check=False)
         if proc.returncode != 0:
             probe = subprocess.run([openssl, "cms", "-help"], env=env, capture_output=True, timeout=10, check=False)
@@ -117,7 +123,7 @@ def _cert_subject_value(cert_pem_path: Path, attribute: str, pattern: re.Pattern
     with tempfile.TemporaryDirectory() as tmp:
         proc = subprocess.run(
             [resolve_openssl_binary(), "x509", "-noout", "-subject", "-nameopt", "RFC2253,sep_multiline", "-in", str(cert_pem_path)],
-            env=clean_subproc_env(Path(tmp)), capture_output=True, text=True, timeout=10, check=False,
+            env=_openssl_env(Path(tmp)), capture_output=True, text=True, timeout=10, check=False,
         )
     rdns = [ava for line in proc.stdout.splitlines() if line.startswith("    ") for ava in line.strip().split(" + ")] if proc.returncode == 0 else []
     found = {val for key, _, val in (ava.partition("=") for ava in rdns) if key == attribute and pattern.fullmatch(val)}
@@ -176,7 +182,7 @@ def _sign_rs256_openssl(message: bytes, service_account_key_pem: Path) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:  # a private TMPDIR: the no-argument env creates `.nomos42_data/tmp` in the repo
         proc = subprocess.run(
             [resolve_openssl_binary(), "dgst", "-sha256", "-sign", str(service_account_key_pem)],
-            input=message, env=clean_subproc_env(Path(tmp)), capture_output=True, timeout=5, check=False,
+            input=message, env=_openssl_env(Path(tmp)), capture_output=True, timeout=5, check=False,
         )
     if proc.returncode != 0 or not proc.stdout:
         raise _signing_failed(proc, "RS256")

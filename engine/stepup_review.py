@@ -139,7 +139,7 @@ def _is_ticket_approved_for_target(ledger: Any, ticket_id: str, diff_sha256: str
 
 
 def _is_console_tty() -> bool:
-    if not _is_console_tty():
+    if not sys.stdin.isatty():
         return False
     if sys.platform != "win32":
         return True
@@ -157,7 +157,7 @@ def authorize_cli_governance_action(ledger: Any, action_summary: str, diff_sha25
             return clean_tkt
         raise PermissionError(f"NOMOS_STEPUP_TICKET_INVALID [{tty_visible_text(clean_tkt)}]: Ticket not approved for this CLI action")
     tkt_id = ledger.spool_stepup_ticket(action_summary, diff_sha256, semantic_target)
-    if not sys.stdin.isatty():
+    if not _is_console_tty():
         raise PermissionError(f"NOMOS_TTY_STEPUP_REQUIRED [{tkt_id}]: Approve via './nomos approve {tkt_id}' at physical TTY")
     try:
         tty_in = open("CONIN$" if sys.platform == "win32" else "/dev/tty", "r", encoding="utf-8")

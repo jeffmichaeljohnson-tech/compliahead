@@ -31,6 +31,7 @@ TTY_HELPER_FN = (
     "    except (OSError, ValueError):\n"
     "        return False\n\n\n"
 )
+_BROKEN_TTY_HELPER_FN = TTY_HELPER_FN.replace(OLD_TTY_CHK, NEW_TTY_CHK, 1)
 MAX_TARGET_LOC = 380
 
 
@@ -60,8 +61,10 @@ def _transform_tty_open(src: str, label: str) -> str:
 def transform_stepup_review_win32_tty(src: str) -> str:
     """Return `engine/stepup_review.py` source whose step-up prompt reads `CONIN$` on win32 and verifies a real console TTY."""
     out = _transform_tty_open(src, "STEPUP_REVIEW")
-    if OLD_TTY_CHK in out and NEW_TTY_CHK not in out and TTY_HELPER_ANCHOR in out:
-        out = out.replace(TTY_HELPER_ANCHOR, TTY_HELPER_FN + TTY_HELPER_ANCHOR, 1).replace(OLD_TTY_CHK, NEW_TTY_CHK, 1)
+    if _BROKEN_TTY_HELPER_FN in out:
+        out = out.replace(_BROKEN_TTY_HELPER_FN, "", 1)
+    if TTY_HELPER_FN not in out and OLD_TTY_CHK in out and NEW_TTY_CHK not in out and TTY_HELPER_ANCHOR in out:
+        out = out.replace(OLD_TTY_CHK, NEW_TTY_CHK, 1).replace(TTY_HELPER_ANCHOR, TTY_HELPER_FN + TTY_HELPER_ANCHOR, 1)
     ast.parse(out)
     if len(out.splitlines()) > MAX_TARGET_LOC:
         raise ValueError(f"STEPUP_REVIEW_LOC_EXCEEDS_{MAX_TARGET_LOC}")

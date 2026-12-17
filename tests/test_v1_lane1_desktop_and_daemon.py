@@ -47,7 +47,7 @@ class TestCleanVenvServiceManifests(unittest.TestCase):
         (odd := self.tmp / "ws%h$HOME").mkdir()
         unit = sm.render_os_service_manifests(odd, force_module_mode=True)["linux_systemd_unit"]
         self.assertIn("ws%%h$$HOME", unit.split("ExecStart=")[1])
-        self.assertIn('WorkingDirectory="' + str(odd).replace("%", "%%") + '"', unit)
+        self.assertIn('WorkingDirectory="' + str(odd).replace("\\", "\\\\").replace("%", "%%") + '"', unit)
 
     @unittest.skipUnless(Path(sm.HOMEBREW_PYTHON).is_file(), "Homebrew python3 not installed")
     def test_script_mode_keeps_pinned_homebrew_interpreter(self) -> None:

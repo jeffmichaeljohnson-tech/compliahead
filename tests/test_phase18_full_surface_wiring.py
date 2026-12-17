@@ -654,7 +654,7 @@ class TestUmaskIsAppliedByEntryPoints(unittest.TestCase):
         self.assertEqual(self._umask_after("import shields.shadow_daemon"), "0o0" if sys.platform == "win32" else "0o22")
         with tempfile.TemporaryDirectory() as tmp:
             stmt = f"import shields.shadow_daemon as d; d.scan_once = lambda dirs: None; d._cli_main(['shadow', {tmp!r}])"
-            self.assertEqual(self._umask_after(stmt), "0o77")
+            self.assertEqual(self._umask_after(stmt), "0o0" if sys.platform == "win32" else "0o77")
 
     def test_every_entry_point_sets_its_own_umask(self) -> None:
         entry = [p for p in _live_python_sources() if any(_is_main_guard(n) for n in ast.parse(p.read_text(encoding="utf-8")).body)]

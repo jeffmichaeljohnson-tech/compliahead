@@ -310,11 +310,11 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
         with mock.patch.object(notar.os.path, "isabs", return_value=True), mock.patch.object(notar.os.path, "normpath", side_effect=lambda s: s), mock.patch.object(notar.os, "sep", "\\"):
             doc = notar.build_executable_signing_plan(win_dist, plan_app, "DevID", plan_ent, "prof", nested_code=[])
         self.assertEqual(doc["steps"][0]["argv"][0], "/usr/bin/codesign")
-        real_posix_norm = posixpath.normpath
+        real_posix_norm, real_nt_isabs, real_nt_norm = posixpath.normpath, ntpath.isabs, ntpath.normpath
         with (
             mock.patch.object(esp.os, "sep", "\\"),
-            mock.patch.object(esp.os.path, "isabs", side_effect=lambda s: ntpath.isabs(s) or s.startswith("/")),
-            mock.patch.object(esp.os.path, "normpath", side_effect=lambda s: real_posix_norm(s) if s.startswith("/") else ntpath.normpath(s)),
+            mock.patch.object(esp.os.path, "isabs", side_effect=lambda s: real_nt_isabs(s) or s.startswith("/")),
+            mock.patch.object(esp.os.path, "normpath", side_effect=lambda s: real_posix_norm(s) if s.startswith("/") else real_nt_norm(s)),
             mock.patch.object(esp, "_is_link_free", return_value=True),
         ):
             self.assertEqual(esp._validate_argv(["/usr/bin/codesign", "--verify", plan_app], 0, win_dist), ["/usr/bin/codesign", "--verify", plan_app])
@@ -336,8 +336,23 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
             self.assertEqual(mod_h._norm(r"C:\Windows\System32\powershell.exe"), "powershell")
         src = (ROOT / "engine/stepup_review.py").read_text(encoding="utf-8")
         patched = mod_t.transform_stepup_review_win32_tty(src)
-        self.assertIn("def _is_console_tty()", patched)
+        self.assertIn("def _is_console_tty() -> bool:\n    if not sys.stdin.isatty():", patched)
+        self.assertIn("def authorize_cli_governance_action(", patched)
+        self.assertIn("if not _is_console_tty():", patched.split("def authorize_cli_governance_action(", 1)[1])
         self.assertEqual(mod_t.transform_stepup_review_win32_tty(patched), patched)
+        with tempfile.TemporaryDirectory(prefix="w12_tty_") as tmp:
+            p = Path(tmp) / "sr.py"
+            p.write_text(patched, encoding="utf-8")
+            sp = importlib.util.spec_from_file_location("_w12_sr", p)
+            assert sp and sp.loader
+            sr_mod = importlib.util.module_from_spec(sp)
+            sys.modules[sp.name] = sr_mod
+            try:
+                sp.loader.exec_module(sr_mod)
+                with mock.patch.object(sr_mod.sys, "platform", "win32"), mock.patch.object(sr_mod.sys.stdin, "isatty", return_value=True), mock.patch.object(sr_mod.os, "get_terminal_size", side_effect=OSError("no console")):
+                    self.assertFalse(sr_mod._is_console_tty())
+            finally:
+                sys.modules.pop(sp.name, None)
 
     def test_13_confined_nt_eisdir_and_openssl_env_override(self) -> None:
         import errno

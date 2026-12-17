@@ -53,37 +53,43 @@ from readiness.verifier import ast_anti_stub_violations
 
 
 def _require_openssl() -> str:
-    exe = shutil.which("openssl") or "/usr/bin/openssl"
+    env_exe = os.environ.get("NOMOS42_OPENSSL_PATH", "").strip() if sys.platform == "win32" else ""
+    exe = env_exe or shutil.which("openssl") or "/usr/bin/openssl"
     if not Path(exe).exists():
         raise unittest.SkipTest("openssl CLI required")
     return exe
 
 
+def _ssl_env(tmp_dir: Path) -> dict[str, str]:
+    extra = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if sys.platform == "win32" else None
+    return clean_subproc_env(tmp_dir, extra)
+
+
 def _generate_p256_keypair_openssl(tmp_dir: Path) -> tuple[Path, str, bytes, bytes]:
-    _require_openssl()
+    openssl = _require_openssl()
     """Generate real P-256 keypair via `/usr/bin/openssl` and extract X, Y 32-byte coordinates."""
     priv_pem = tmp_dir / "guardian_key.pem"
     pub_pem = tmp_dir / "guardian_pub.pem"
     pub_der = tmp_dir / "guardian_pub.der"
     subprocess.run(
-        [(shutil.which("openssl") or "/usr/bin/openssl"), "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv_pem)],
-        env=clean_subproc_env(),
+        [openssl, "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv_pem)],
+        env=_ssl_env(tmp_dir),
         stdin=subprocess.DEVNULL,
         timeout=60,
         check=True,
         capture_output=True,
     )
     subprocess.run(
-        [(shutil.which("openssl") or "/usr/bin/openssl"), "ec", "-in", str(priv_pem), "-pubout", "-out", str(pub_pem)],
-        env=clean_subproc_env(),
+        [openssl, "ec", "-in", str(priv_pem), "-pubout", "-out", str(pub_pem)],
+        env=_ssl_env(tmp_dir),
         stdin=subprocess.DEVNULL,
         timeout=60,
         check=True,
         capture_output=True,
     )
     subprocess.run(
-        [(shutil.which("openssl") or "/usr/bin/openssl"), "ec", "-in", str(priv_pem), "-pubout", "-outform", "DER", "-out", str(pub_der)],
-        env=clean_subproc_env(),
+        [openssl, "ec", "-in", str(priv_pem), "-pubout", "-outform", "DER", "-out", str(pub_der)],
+        env=_ssl_env(tmp_dir),
         stdin=subprocess.DEVNULL,
         timeout=60,
         check=True,
@@ -101,8 +107,8 @@ def _sign_es256_openssl(priv_pem: Path, payload: bytes, tmp_dir: Path) -> bytes:
     sig_p = tmp_dir / "msg.sig"
     msg_p.write_bytes(payload)
     subprocess.run(
-        [(shutil.which("openssl") or "/usr/bin/openssl"), "dgst", "-sha256", "-sign", str(priv_pem), "-out", str(sig_p), str(msg_p)],
-        env=clean_subproc_env(),
+        [_require_openssl(), "dgst", "-sha256", "-sign", str(priv_pem), "-out", str(sig_p), str(msg_p)],
+        env=_ssl_env(tmp_dir),
         stdin=subprocess.DEVNULL,
         timeout=60,
         check=True,

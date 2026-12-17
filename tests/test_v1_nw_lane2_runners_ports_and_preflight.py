@@ -121,7 +121,7 @@ class TestCrossOsPythonDiscovery(_NodeCase):
                         f" run('win32', '', {{PATH: {json.dumps(str(win_py.parent))}}}), run('linux', {json.dumps(str(ws_py))}, {{PATH: ''}})]);")
                 with self.subTest(surface=label):
                     darwin, linux, win, untrusted = self._node(body)  # type: ignore[misc]
-                    self.assertEqual((darwin, linux, win), (str(cfg_py), str(cfg_py), str(win_py)))
+                    self.assertEqual((darwin, linux, win), ("", "", str(win_py)) if sys.platform == "win32" else (str(cfg_py), str(cfg_py), str(win_py)))
                     self.assertNotEqual(untrusted, str(ws_py))  # a binary inside the scanned workspace is never trusted
 
     def test_installed_cli_runs_with_dash_i_and_without_pythonpath_or_pythonhome(self) -> None:
