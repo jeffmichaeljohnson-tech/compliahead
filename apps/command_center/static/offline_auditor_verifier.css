@@ -1,0 +1,115 @@
+/* V5 Glacier Optical Glass theme for the Stage-2 offline auditor verifier. */
+:root {
+  --oav-ice-0: #f4f9fc;
+  --oav-ice-1: #dcebf3;
+  --oav-ice-2: #9fc3d6;
+  --oav-deep: #0d2a3a;
+  --oav-ink: #10202b;
+  --oav-muted: #3d5868;
+  --oav-ok: #0f6b4a;
+  --oav-ok-bg: rgba(209, 244, 228, 0.78);
+  --oav-fail: #8a1c2b;
+  --oav-fail-bg: rgba(251, 221, 226, 0.8);
+  --oav-warn: #6a4b00;
+  --oav-warn-bg: rgba(255, 240, 200, 0.8);
+  --oav-glass: rgba(255, 255, 255, 0.55);
+  --oav-glass-edge: rgba(255, 255, 255, 0.75);
+  --oav-radius: 18px;
+  --oav-focus: #0b6fa4;
+}
+
+* { box-sizing: border-box; }
+
+.oav-body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--oav-ink);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(159, 195, 214, 0.65), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgba(220, 235, 243, 0.9), transparent 55%),
+    linear-gradient(160deg, var(--oav-ice-0) 0%, var(--oav-ice-1) 55%, var(--oav-ice-2) 100%);
+  line-height: 1.5;
+}
+
+.oav-shell { max-width: 960px; margin: 0 auto; padding: 32px 20px 48px; display: grid; gap: 20px; }
+
+.oav-glass {
+  background: var(--oav-glass);
+  border: 1px solid var(--oav-glass-edge);
+  border-radius: var(--oav-radius);
+  box-shadow: 0 10px 30px rgba(13, 42, 58, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  padding: 22px 24px;
+}
+
+.oav-eyebrow { margin: 0 0 6px; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--oav-muted); }
+.oav-title { margin: 0 0 8px; font-size: 1.9rem; font-weight: 650; color: var(--oav-deep); }
+.oav-lede, .oav-scope, .oav-origin { margin: 0 0 12px; color: var(--oav-muted); }
+.oav-heading { margin: 0 0 14px; font-size: 1.1rem; color: var(--oav-deep); }
+
+.oav-drop {
+  border: 2px dashed var(--oav-ice-2);
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 14px;
+  background: rgba(255, 255, 255, 0.35);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.oav-drop-active { border-color: var(--oav-focus); background: rgba(220, 235, 243, 0.8); }
+
+.oav-label { display: block; margin: 0 0 6px; font-weight: 600; }
+.oav-input { display: block; width: 100%; margin-bottom: 14px; font: inherit; }
+.oav-text { padding: 10px 12px; border: 1px solid var(--oav-ice-2); border-radius: 10px; background: rgba(255, 255, 255, 0.85); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+/* The pin field takes a pasted fim_authority_pub.json object or a 32-hex key ID. */
+.oav-pin { min-height: 4.8em; resize: vertical; font-size: 0.85rem; overflow-wrap: anywhere; }
+.oav-hint { margin: -6px 0 14px; font-size: 0.85rem; color: var(--oav-muted); }
+.oav-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; overflow-wrap: anywhere; }
+
+.oav-button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 10px 22px;
+  border: 1px solid rgba(13, 42, 58, 0.25);
+  border-radius: 12px;
+  color: #ffffff;
+  background: linear-gradient(180deg, #1c6e96, var(--oav-deep));
+  cursor: pointer;
+}
+.oav-button:hover { filter: brightness(1.08); }
+.oav-button:focus-visible, .oav-text:focus-visible, .oav-input:focus-visible { outline: 3px solid var(--oav-focus); outline-offset: 2px; }
+
+.oav-badge { display: inline-block; padding: 8px 14px; border-radius: 999px; font-weight: 600; margin: 4px 0 12px; }
+.oav-badge-ok { color: var(--oav-ok); background: var(--oav-ok-bg); }
+.oav-badge-fail { color: var(--oav-fail); background: var(--oav-fail-bg); }
+.oav-badge-warn { color: var(--oav-warn); background: var(--oav-warn-bg); }
+
+.oav-files { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
+.oav-file { padding: 8px 12px; border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; overflow-wrap: anywhere; }
+.oav-file-ok { background: var(--oav-ok-bg); color: var(--oav-ok); }
+.oav-file-bad { background: var(--oav-fail-bg); color: var(--oav-fail); }
+
+.oav-details { margin-top: 8px; }
+.oav-summary { cursor: pointer; font-weight: 600; }
+.oav-output {
+  margin: 10px 0 0;
+  padding: 14px;
+  max-height: 480px;
+  overflow: auto;
+  border-radius: 12px;
+  background: rgba(13, 42, 58, 0.92);
+  color: #e6f2f8;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) { .oav-drop { transition: none; } }
+@media (prefers-color-scheme: dark) {
+  :root { --oav-ink: #e6f2f8; --oav-muted: #a9c3d1; --oav-deep: #d7ebf5; --oav-glass: rgba(16, 36, 48, 0.6); --oav-glass-edge: rgba(159, 195, 214, 0.25); }
+  .oav-body { background: linear-gradient(160deg, #06141c 0%, #0d2a3a 60%, #163b50 100%); }
+  .oav-text { background: rgba(6, 20, 28, 0.85); color: var(--oav-ink); }
+  .oav-drop { background: rgba(6, 20, 28, 0.35); }
+}

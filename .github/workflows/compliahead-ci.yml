@@ -1,0 +1,124 @@
+name: CompliAhead Sovereign Clean-Room & Publish Gate
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sovereign-posix-cleanroom-matrix:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Seed public template beliefs when private CORE-VALUES-MASTER.md is gitignored
+        shell: bash
+        run: |
+          python -I -c 'import hashlib, json, pathlib, shutil; cv = pathlib.Path("governance/CORE-VALUES-MASTER.md"); ch_p = pathlib.Path("governance/AIMS_AND_GDPR_CHARTER.json"); (shutil.copyfile("governance/templates/DEFAULT_CORE_VALUES.md", cv), ch := json.loads(ch_p.read_text("utf-8")), ch["upstream_constitutional_bindings"].__setitem__("core_values_master_sha256", hashlib.sha256(cv.read_bytes()).hexdigest()), ch_p.write_text(json.dumps(ch, indent=2, sort_keys=True) + "\n", "utf-8")) if not cv.is_file() else None'
+
+      - name: Run isolated unit & adversarial test suite
+        run: python -I -m unittest discover -s tests -v
+
+      - name: Verify mechanistic requirement readiness
+        run: python -I ./compliahead readiness
+
+      - name: Execute positive & negative acceptance oracles
+        run: python -I ./compliahead oracles
+
+      - name: Verify cross-surface brand alignment
+        run: python -I ./compliahead brand-sync --check
+
+      - name: Build deterministic release distributions (.whl, .tar.gz, .mcpb, .vsix, MV3 .zip)
+        run: python -I ./compliahead dist
+
+      - name: Verify external isolated clean-room wheel installation & dogfooding
+        run: python -I ./compliahead clean-room-verify
+
+      - name: Dry-run the staged win32 protected-path locks
+        run: python -I scripts/apply_win32_protected_locks.py --dry-run --workspace-root .
+
+      # scripts/build_extension_archives.py has no command-line entry point (running it with --output-dir exits 0 and
+      # writes nothing), so the MV3 builder is called directly and each archive it reports is checked on disk.
+      - name: Build MV3 extension archives into .nomos42_data/dist-ext
+        run: |
+          python -I - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, '.')
+          from scripts.build_extension_archives import build_browser_mv3_archives
+          out_dir = Path('.nomos42_data/dist-ext')
+          out_dir.mkdir(parents=True, exist_ok=True)
+          out = build_browser_mv3_archives(Path('.').resolve(), out_dir)
+          zips = [Path(v) for k, v in out.items() if k.endswith('_zip_path')]
+          assert len(zips) == 2 and all(z.is_file() for z in zips), out
+          print(out)
+          PY
+
+      # GitHub-hosted ubuntu-latest and macos-latest runners ship node, so no setup action is needed.
+      - name: Syntax-check browser and VS Code extension scripts with node --check
+        run: |
+          for js in platforms/browser_extension/service_worker.js platforms/browser_extension/popup.js platforms/browser_extension/content_mse_canvas_hook.js platforms/browser_extension/page_mse_canvas_interceptor.js platforms/vscode_extension/extension.js platforms/vscode_extension/cli_runner.js platforms/vscode_extension/webview_provider.js; do
+            node --check "${js}"
+          done
+
+      - name: Intake every cross-vendor audit receipt in governance/audit_logs
+        shell: bash
+        run: |
+          shopt -s nullglob
+          receipts=(governance/audit_logs/*cross_vendor_audit.json)
+          if [ "${#receipts[@]}" -eq 0 ]; then echo "NO_CROSS_VENDOR_AUDIT_RECEIPT_FOUND"; exit 1; fi
+          for receipt in "${receipts[@]}"; do
+            python -I ./nomos intake "${receipt}"
+          done
+
+  windows-portable-surfaces-gate:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository with LF line endings
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Seed public template beliefs when private CORE-VALUES-MASTER.md is gitignored
+        shell: bash
+        run: |
+          python -I -c 'import hashlib, json, pathlib, shutil; cv = pathlib.Path("governance/CORE-VALUES-MASTER.md"); ch_p = pathlib.Path("governance/AIMS_AND_GDPR_CHARTER.json"); (shutil.copyfile("governance/templates/DEFAULT_CORE_VALUES.md", cv), ch := json.loads(ch_p.read_text("utf-8")), ch["upstream_constitutional_bindings"].__setitem__("core_values_master_sha256", hashlib.sha256(cv.read_bytes()).hexdigest()), ch_p.write_text(json.dumps(ch, indent=2, sort_keys=True) + "\n", "utf-8")) if not cv.is_file() else None'
+
+      - name: Verify cross-surface brand alignment & IPA rebrand dry-run on Windows
+        run: |
+          python -I bootstrap/brand_sync.py --check
+          python -I bootstrap/brand_sync.py --dry-run ZephyrQuill
+
+      - name: Verify Windows deep-link protocol router & MV3 manifest parity
+        run: |
+          python -I apps/desktop_shell/deep_link_router.py "compliahead://studio?tab=quorum" --emit-manifests
+          python -I -c "import sys; sys.path.insert(0, '.'); from platforms.browser_extension.build_manifests import verify_manifest_parity; assert verify_manifest_parity()['parity_verified']"
+
+      - name: Run isolated unit & adversarial test suite on Windows
+        run: python -I -B -m unittest discover -s tests -v
+
+      - name: Dry-run the staged win32 protected-path locks on Windows
+        run: python -I scripts/apply_win32_protected_locks.py --dry-run --workspace-root .
+
+      - name: Verify external isolated clean-room wheel installation on Windows
+        run: python -I ./compliahead clean-room-verify

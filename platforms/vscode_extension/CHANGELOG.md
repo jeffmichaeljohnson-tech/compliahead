@@ -1,0 +1,14 @@
+# Changelog
+
+All notable changes to the CompliAhead VS Code extension are listed here.
+
+## 23.0.0
+
+- Chat participant `@compliahead` (`compliahead.compliance-gate`) with `gaps`, `check` and `trademark` commands; listed under the `Chat` category.
+- ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and IMDA Agentic AI diagnostics, WORM FIM status bar item and publish gate.
+- Compliance Studio webview, Audit Binder and staged-fix review commands.
+- CLI execution and on-save scans disabled in untrusted workspaces.
+- Apache-2.0 `LICENSE` packaged inside the `.vsix`.
+- `extension.vsixmanifest` lists the Marketplace assets (`Code.Manifest`, `Icons.Default`, `Content.Details`,
+  `Content.Changelog`, `Content.License`), the `<Icon>` and `<License>` metadata and the `galleryBanner` branding
+  (`#0B1020`, dark).

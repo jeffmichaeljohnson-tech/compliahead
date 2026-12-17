@@ -1,0 +1,33 @@
+{
+  "author_name": "Jeffrey Michael Johnson",
+  "bundle_id": "org.compliahead.verifier",
+  "bundle_identifier": "org.compliahead.studio",
+  "cli_legacy_alias": "nomos",
+  "cli_primary": "compliahead",
+  "codename": "CompliAhead",
+  "data_dir_legacy_fallback": ".nomos42_data",
+  "data_dir_primary": ".compliahead_data",
+  "deep_link_scheme": "compliahead",
+  "display_name": "CompliAhead",
+  "env_prefix": "COMPLIAHEAD",
+  "firefox_gecko_id": "extension@compliahead.org",
+  "mcp_ui_resource_uri": "ui://compliahead/compliance-studio",
+  "schema_version": "1.0.0",
+  "slug": "compliahead",
+  "version": "23.0.0",
+  "store_short_description": "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA with tamper-evident WORM gates.",
+  "store_title": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
+  "tagline": "Proactive Real-Time AI Compliance, WORM Auditability & Multi-Modal Human Verification",
+  "theme": {
+    "accent_primary": "#10b981",
+    "accent_secondary": "#38bdf8",
+    "bg_elevated": "#1e293b",
+    "bg_primary": "#090d16",
+    "bg_surface": "#111827",
+    "border": "#334155",
+    "danger": "#ef4444",
+    "fg_muted": "#94a3b8",
+    "fg_primary": "#f8fafc",
+    "warn": "#f59e0b"
+  }
+}

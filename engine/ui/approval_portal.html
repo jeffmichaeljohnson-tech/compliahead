@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nomos-42 Consequential Step-Up Approval Portal</title>
+  <style nonce="__NOMOS_CSP_NONCE__">
+    :root {
+      --bg: #0b0f19;
+      --panel: #131b2e;
+      --fg: #f8fafc;
+      --accent: #38bdf8;
+      --border: #475569;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+    }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 18px;
+      line-height: 1.6;
+      max-width: 900px;
+      margin: 2rem auto;
+      padding: 0 1.25rem;
+    }
+    body.all-caps-accessibility {
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .card {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    button, input {
+      font-size: 1rem;
+      padding: 0.6rem 1rem;
+      border-radius: 6px;
+      border: 2px solid var(--accent);
+      background: #0f172a;
+      color: var(--fg);
+    }
+    button {
+      cursor: pointer;
+      font-weight: 700;
+    }
+    code {
+      color: var(--warn);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <header class="card">
+    <h1>Nomos-42 Step-Up Human Oversight Gate (EU AI Act Art. 14 / IMDA-C2)</h1>
+    <p>WCAG 2.2 AAA High-Contrast Mode (&gt;= 7:1). Minimum 1,500ms human review dwell enforced server-side. Case-insensitive semantic confirmation supports ALL CAPS visual clarity (§11.2). This page does not verify WebAuthn; hardware-verified approval is the verification portal's quorum path.</p>
+    <button id="toggleCapsBtn" type="button">Toggle ALL CAPS Visual Clarity Mode</button>
+  </header>
+  <main id="ticketsContainer" aria-live="polite"></main>
+  <script nonce="__NOMOS_CSP_NONCE__">
+    const CSRF_TOKEN = "__NOMOS_CSRF_TOKEN__";
+    document.getElementById("toggleCapsBtn").addEventListener("click", () => {
+      document.body.classList.toggle("all-caps-accessibility");
+    });
+
+    // Ticket fields are spooled by agents and tools, so they are written as text and never parsed as markup.
+    function el(tag, text) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = String(text);
+      return node;
+    }
+
+    function field(label, value) {
+      const p = el("p");
+      p.append(el("strong", label + " "), el("code", value));
+      return p;
+    }
+
+    async function loadTickets() {
+      const res = await fetch("/api/tickets", { headers: { "X-Nomos-StepUp-CSRF": CSRF_TOKEN } });
+      const data = await res.json();
+      const root = document.getElementById("ticketsContainer");
+      root.replaceChildren();
+      if (!data.tickets || data.tickets.length === 0) {
+        const empty = el("div");
+        empty.className = "card";
+        empty.append(el("p", "Zero pending step-up tickets."));
+        root.append(empty);
+        return;
+      }
+      for (const t of data.tickets) {
+        const card = el("div");
+        card.className = "card";
+        const title = el("h2", "Ticket ");
+        title.append(el("code", t.ticket_id));
+        const action = el("p");
+        action.append(el("strong", "Action: "), document.createTextNode(String(t.action_summary)));
+        const input = el("input");
+        input.type = "text";
+        input.placeholder = "Type semantic target";
+        input.setAttribute("aria-label", "Semantic confirmation token");
+        const button = el("button", "Approve");
+        button.type = "button";
+        const msg = el("p");
+        card.append(title, action, field("Diff SHA-256:", t.diff_sha256), field("Type Semantic Target (Case-Insensitive):", t.semantic_target), input, button, msg);
+        root.append(card);
+        button.addEventListener("click", async () => {
+          const r = await fetch("/api/approve", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Nomos-StepUp-CSRF": CSRF_TOKEN },
+            body: JSON.stringify({ ticket_id: t.ticket_id, semantic_token: input.value })
+          });
+          const out = await r.json();
+          msg.textContent = r.ok ? `Approved (${out.dwell_ms}ms dwell)` : `Blocked: ${out.error}`;
+          if (r.ok) setTimeout(loadTickets, 600);
+        });
+      }
+    }
+    loadTickets();
+  </script>
+</body>
+</html>

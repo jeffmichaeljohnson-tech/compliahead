@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';" />
+  <title>CompliAhead Telegram Human Step-Up Sheet</title>
+  <link rel="stylesheet" href="telegram_mini_app.css" />
+</head>
+<body>
+  <main class="card" aria-label="CompliAhead Step-Up Verification">
+    <span class="badge" id="profileBadge">COMPLIAHEAD STEP-UP</span>
+    <div class="field"><strong>Ticket:</strong> <span id="ticketId"></span></div>
+    <div class="field"><strong>Action:</strong> <span id="actionSummary"></span></div>
+    <div class="field"><strong>Diff SHA-256:</strong> <span id="diffSha"></span></div>
+    <div class="field"><strong>Required Semantic Target:</strong> <span id="semanticTarget"></span></div>
+    <label class="sr-only" for="typedTarget">Type Semantic Target</label>
+    <input id="typedTarget" type="text" autocomplete="off" placeholder="Type semantic target after 1.5s review" />
+    <button id="approveBtn" type="button" disabled>Loading WORM Ticket...</button>
+    <div class="field" id="statusMsg" aria-live="polite"></div>
+  </main>
+  <script src="telegram_mini_app.js"></script>
+</body>
+</html>

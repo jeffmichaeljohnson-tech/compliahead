@@ -1,0 +1,34 @@
+name: compliahead
+version: "23.0.0"
+title: "CompliAhead — AI Compliance, Gaps & ISO 42001 Check"
+description: "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA with tamper-evident WORM gates."
+repository: "https://github.com/compliahead/compliahead"
+license: "Apache-2.0"
+keywords:
+  - compliance
+  - compliance-gaps
+  - compliance-check
+  - iso-42001
+  - eu-ai-act
+  - gdpr
+  - nist-ai-rmf
+  - c2pa
+  - mcp
+transports:
+  stdio:
+    command: "python3"
+    args:
+      - "-I"
+      - "mcp/compliahead_mcp_server.py"
+  streamable-http:
+    endpoint: "https://compliahead.org/mcp"
+    oauth:
+      discovery: "https://compliahead.org/.well-known/oauth-authorization-server"
+      pkce: true
+startCommand:
+  type: stdio
+  config:
+    command: "python3"
+    args:
+      - "-I"
+      - "mcp/compliahead_mcp_server.py"

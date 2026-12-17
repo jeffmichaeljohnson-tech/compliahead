@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>C2PA Media Sandbox</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="standalone-page">
+  <main class="standalone-main">
+    <h1 class="slide-headline">C2PA Media Sandbox</h1>
+    <div class="card">
+      <div class="card-desc">Hashes a file and looks for C2PA container byte markers. It does not parse manifests or validate signatures, so a marker does not establish provenance.</div>
+      <label class="form-label" for="c2pa-file">Media file (up to 4 MiB)</label>
+      <input type="file" id="c2pa-file">
+      <div class="mt-8"><button class="btn-primary" id="btn-c2pa-inspect" type="button">Inspect</button></div>
+    </div>
+    <pre class="code-block mt-12" id="c2pa-output">No file inspected yet.</pre>
+    <p><a href="/surfaces">All surfaces</a> &middot; <a href="/">Studio</a> &middot; <a href="/os-layer">OS Layer (V5)</a></p>
+  </main>
+  <script src="/static/c2pa_sandbox.js"></script>
+</body>
+</html>

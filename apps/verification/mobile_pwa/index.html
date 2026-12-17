@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CompliAhead Multi-Modal Human Verification</title>
+  <link rel="manifest" href="/pwa/manifest.webmanifest">
+  <link rel="stylesheet" href="/pwa/pwa.css">
+</head>
+<body>
+  <!-- Zero-inline CSP enforced: external /pwa/pwa.js uses safe DOM APIs (createElement and textContent) exclusively -->
+  <main>
+    <div class="badge-row">
+      <div class="status-badge" id="app-badge">CompliAhead PWA v23.0</div>
+      <div class="status-badge dwell-hold" id="pwa-dwell-badge">Dwell: 0ms (&gt;=1500ms required)</div>
+    </div>
+    <h1>CompliAhead Multi-Modal Human Quorum</h1>
+    <p class="lead">Passkey + microphone energy + Security Orb trace. A camera adds optional chroma evidence. This path does not measure face or lip liveness and does not recognize speech.</p>
+
+    <div id="challenge-summary">Loading hardware WebAuthn + Screen-Chroma + Gesture/Audio challenge...</div>
+    <div id="chroma-stage" class="chroma-stage" role="status" aria-live="polite">Ready for 3-Frame Screen-Chroma Liveness</div>
+
+    <div class="btn-row">
+      <button id="btn-load" type="button">1. Load Challenge</button>
+      <button id="btn-verify" type="button">2. Run Multi-Modal Quorum</button>
+    </div>
+
+    <canvas id="pwa-orb-canvas" class="pwa-orb" width="320" height="180" aria-label="Security Orb trace area"></canvas>
+    <div class="btn-row">
+      <button id="btn-wallet" type="button">Mint Compliance Pass</button>
+      <a id="pwa-pkpass-link" class="is-hidden" download>Download .pkpass</a>
+    </div>
+
+    <pre id="status-log" aria-live="polite">Awaiting human verification...</pre>
+
+    <video id="pwa-video" playsinline muted></video>
+    <canvas id="pwa-canvas" width="320" height="240"></canvas>
+  </main>
+
+  <script src="/pwa/cameraless.js"></script>
+  <script src="/pwa/pwa.js"></script>
+</body>
+</html>

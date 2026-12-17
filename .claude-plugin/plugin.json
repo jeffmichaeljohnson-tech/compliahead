@@ -1,0 +1,36 @@
+{
+  "name": "compliahead",
+  "version": "23.0.0",
+  "description": "CompliAhead: AI compliance check, compliance gaps scanner, ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, C2PA provenance, IPA trademark vetter, and 7-gate publish blocker. Conformity: NOT CLAIMED.",
+  "author": {
+    "name": "Jeffrey Michael Johnson",
+    "url": "https://compliahead.org"
+  },
+  "homepage": "https://compliahead.org",
+  "repository": "https://github.com/compliahead/compliahead",
+  "license": "Apache-2.0",
+  "keywords": [
+    "compliance",
+    "compliance-gaps",
+    "compliance-check",
+    "iso-42001",
+    "eu-ai-act",
+    "gdpr",
+    "nist-ai-rmf",
+    "c2pa"
+  ],
+  "skills": "./.claude/skills",
+  "mcpServers": {
+    "compliahead": {
+      "command": "python3",
+      "args": [
+        "-I",
+        "${CLAUDE_PLUGIN_ROOT}/mcp/compliahead_mcp_server.py"
+      ],
+      "env": {
+        "PYTHONSAFEPATH": "1",
+        "PYTHONNOUSERSITE": "1"
+      }
+    }
+  }
+}

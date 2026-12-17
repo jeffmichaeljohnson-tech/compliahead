@@ -1,0 +1,71 @@
+{
+  "schema_version": "22.0.0",
+  "project_codename": "Nomos-42",
+  "upstream_constitution": "governance/CORE-VALUES-MASTER.md (Version 2.0 — personal beliefs declaration)",
+  "ecosystems_bound": {
+    "iso_42001_2023": {
+      "clauses": ["Cl_4", "Cl_5", "Cl_6", "Cl_7", "Cl_8", "Cl_9", "Cl_10"],
+      "annex_a_controls_count": 38
+    },
+    "iso_42005_and_42006": {
+      "iso_42005_pillars": 5,
+      "iso_42006_cross_vendor_impartiality": "author_vendor != auditor_vendor"
+    },
+    "eu_ai_act_and_pren_18286": {
+      "regulation": "Regulation (EU) 2024/1689",
+      "harmonised_standard": "CEN-CENELEC prEN 18286 (Clauses 4-10 & Annex ZA)",
+      "articles": ["Art_4", "Art_5", "Art_9", "Art_10", "Art_11_Annex_IV", "Art_12", "Art_13", "Art_14", "Art_15", "Art_17", "Art_25", "Art_26", "Art_50_4", "Art_53", "Art_55", "Art_72", "Art_73", "Art_86"]
+    },
+    "gdpr_and_iso_27701": {
+      "regulation": "Regulation (EU) 2016/679",
+      "articles": ["Art_5", "Art_6", "Art_9", "Art_15", "Art_17_Key_Shredding", "Art_22", "Art_25", "Art_28", "Art_30_RoPA", "Art_33_Breach", "Art_35_DPIA"]
+    },
+    "nist_ai_rmf_and_omb": {
+      "nist_ai_100_1_counts": {"GOVERN": 19, "MAP": 18, "MEASURE": 22, "MANAGE": 13, "TOTAL": 72},
+      "nist_ai_600_1_domains": 12,
+      "oscal_version": "1.1.2",
+      "omb_memoranda": ["M-24-10", "M-25-21", "M-25-22"]
+    },
+    "imda_and_ai_verify": {
+      "ai_verify_pillars": 11,
+      "agentic_controls_2026": ["IMDA-AGENT-C1", "IMDA-AGENT-C2", "IMDA-AGENT-C3", "IMDA-AGENT-C4"]
+    },
+    "lf_ai_and_data_11_projects": [
+      "AIF360", "ART", "AIX360", "UQ360", "OpenLineage_Marquez", "Docling", "Feast", "Milvus", "Flyte", "ONNX_Runtime", "Compliance_Trestle"
+    ],
+    "owasp_and_provenance": {
+      "owasp_llm_2025": ["LLM01", "LLM02", "LLM03", "LLM04", "LLM05", "LLM06", "LLM07", "LLM08", "LLM09", "LLM10"],
+      "owasp_agentic_2026": ["ASI01", "ASI02", "ASI03", "ASI04", "ASI05", "ASI06", "ASI07", "ASI08", "ASI09", "ASI10"],
+      "media_provenance": ["C2PA_2.1", "ISCC_ISO_24138", "MITRE_ATLAS"]
+    }
+  },
+  "surfaces": {
+    "S1": {"name": "Code & Repository AST", "engine": "supply_chain_and_code_engine.py", "standards": ["ISO-42001-A.6.2.3", "GDPR-Art-25", "OWASP-LLM06", "OWASP-ASI02"]},
+    "S2": {"name": "Dependencies, SBOM & Licenses", "engine": "supply_chain_and_code_engine.py", "standards": ["ISO-42001-A.4.4", "SPDX-3.0.1", "NIST-GOVERN-6.1", "OWASP-LLM03"]},
+    "S3": {"name": "PII & Data Minimization", "engine": "privacy_data_and_explainability_engine.py", "standards": ["GDPR-Art-25", "ISO-27701", "NIST-AI-600-1-Privacy"]},
+    "S4": {"name": "Dataset Lineage & Fairness", "engine": "privacy_data_and_explainability_engine.py", "standards": ["ISO-42001-A.7.4", "EU-AI-Act-Art-10", "LF-AIF360", "LF-OpenLineage", "IMDA-P7"]},
+    "S5": {"name": "NFKC Prompt Injection & Bidi Guard", "engine": "agentic_owasp_firewall_engine.py", "standards": ["OWASP-LLM01", "EU-AI-Act-Art-15", "MITRE-ATLAS"]},
+    "S6": {"name": "Agentic Tool-Calls, MCP & Swarm Loop Breaker", "engine": "agentic_owasp_firewall_engine.py", "standards": ["IMDA-AGENT-C1", "IMDA-AGENT-C4", "OWASP-ASI01..10"]},
+    "S7": {"name": "Runtime Inference & Resource Bounding", "engine": "agentic_owasp_firewall_engine.py", "standards": ["ISO-42001-A.6.2.6", "OWASP-LLM10"]},
+    "S8": {"name": "Model Serialization & Deserialization Safety", "engine": "supply_chain_and_code_engine.py", "standards": ["EU-AI-Act-Art-15", "OWASP-LLM05", "LF-ONNX-Runtime"]},
+    "S9": {"name": "Synthetic Media Provenance (C2PA & ISCC)", "engine": "media_ip_and_legal_engine.py", "standards": ["EU-AI-Act-Art-50-4", "C2PA-2.1", "ISO-24138-ISCC", "IMDA-P1"]},
+    "S10": {"name": "Counterfactual Explainability (Art. 86)", "engine": "privacy_data_and_explainability_engine.py", "standards": ["EU-AI-Act-Art-86", "GDPR-Art-22", "LF-AIX360", "IMDA-P2"]},
+    "S11": {"name": "Human Oversight & >=1500ms Dwell Step-Up", "engine": "oversight_audit_and_telemetry_engine.py", "standards": ["EU-AI-Act-Art-14", "IMDA-P10", "IMDA-AGENT-C2"]},
+    "S12": {"name": "Uncertainty Quantification & Abstention", "engine": "privacy_data_and_explainability_engine.py", "standards": ["NIST-MEASURE-2.6", "ISO-42001-A.8.5", "LF-UQ360"]},
+    "S13": {"name": "Copyright, TDM Opt-Out & Attribution", "engine": "media_ip_and_legal_engine.py", "standards": ["EU-AI-Act-Art-53-1-c", "NIST-AI-600-1-IP"]},
+    "S14": {"name": "Statutory Incident SLA Timers (Art. 73 / Art. 33)", "engine": "media_ip_and_legal_engine.py", "standards": ["EU-AI-Act-Art-73", "GDPR-Art-33", "NIST-MANAGE-4.1"]},
+    "S15": {"name": "Value-Chain, BYOC & Supplier Governance", "engine": "oversight_audit_and_telemetry_engine.py", "standards": ["ISO-42001-A.10.2..4", "EU-AI-Act-Art-25", "CORE-VALUES-14"]},
+    "S16": {"name": "Post-Market Drift & Auditor Separation", "engine": "oversight_audit_and_telemetry_engine.py", "standards": ["EU-AI-Act-Art-72", "ISO-42006-Cl-7", "LF-Feast"]},
+    "S17": {"name": "Zero-Telemetry Sovereign Privacy Guard", "engine": "oversight_audit_and_telemetry_engine.py", "standards": ["CORE-VALUES-12", "GDPR-Art-25"]},
+    "S18": {"name": "US OMB M-25-22 Acquisition & Anti-Lock-In", "engine": "media_ip_and_legal_engine.py", "standards": ["OMB-M-25-22", "OMB-M-25-21", "OMB-M-24-10"]},
+    "S19": {"name": "Anti-Manipulation & ALL CAPS Tone Neutrality", "engine": "oversight_audit_and_telemetry_engine.py", "standards": ["EU-AI-Act-Art-5-1-a", "CORE-VALUES-11.2", "ISO-42005"]},
+    "S20": {
+      "name": "Partitioned Emergent High-Assurance Sub-Surfaces",
+      "partitions": {
+        "S20.A": {"name": "Cross-Store DSAR Purge & Weight Unlearning", "engine": "privacy_data_and_explainability_engine.py", "standards": ["GDPR-Art-17", "LF-Milvus", "LF-Feast"]},
+        "S20.B": {"name": "Principal-Bound OBO Delegation Attribution", "engine": "agentic_owasp_firewall_engine.py", "standards": ["IMDA-AGENT-C3", "OWASP-ASI03"]},
+        "S20.C": {"name": "CBRN & Autonomous Cyber Uplift Gate", "engine": "agentic_owasp_firewall_engine.py", "standards": ["EU-AI-Act-Art-55", "NIST-AI-600-1-CBRN"]}
+      }
+    }
+  }
+}

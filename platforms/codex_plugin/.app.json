@@ -1,0 +1,10 @@
+{
+  "apps": {
+    "compliance-studio": {
+      "id": "ui://compliahead/compliance-studio",
+      "name": "CompliAhead 24/7 Compliance Studio",
+      "description": "Interactive inline compliance studio, 6-slide privilege onboarding bridge, and live Audit Binder scorecard.",
+      "required": false
+    }
+  }
+}

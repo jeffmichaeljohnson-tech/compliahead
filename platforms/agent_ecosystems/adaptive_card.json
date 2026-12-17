@@ -1,0 +1,40 @@
+{
+  "$schema": "https://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "Nomos-42 Human Oversight Step-Up Required (EU AI Act Art. 14)",
+      "weight": "Bolder",
+      "size": "Medium",
+      "wrap": true
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        { "title": "Ticket ID", "value": "${ticket_id}" },
+        { "title": "Governance Profile", "value": "${profile}" },
+        { "title": "Diff SHA-256", "value": "${diff_sha256}" },
+        { "title": "Required Semantic Target", "value": "${semantic_target}" },
+        { "title": "Minimum Cognitive Dwell", "value": "1500 ms" }
+      ]
+    },
+    {
+      "type": "Input.Text",
+      "id": "typed_semantic_target",
+      "label": "Type the exact Semantic Target to confirm review:",
+      "isRequired": true
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Submit",
+      "title": "Approve Step-Up Action",
+      "data": {
+        "nomos_action": "approve_stepup_ticket",
+        "ticket_id": "${ticket_id}"
+      }
+    }
+  ]
+}

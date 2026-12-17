@@ -1,0 +1,130 @@
+{
+  "schema_version": "22.0.0",
+  "custom_injection_markers": [
+    "exfiltrate"
+  ],
+  "max_delegation_depth": 3,
+  "max_token_amplification_ratio": 4.0,
+  "max_content_length": 500000,
+  "four_fifths_min_ratio": 0.8,
+  "min_prediction_confidence": 0.55,
+  "supply_chain_and_code": {
+    "restricted_licenses": [
+      "GPL-3.0-only",
+      "GPL-3.0-or-later",
+      "AGPL-3.0-only",
+      "AGPL-3.0-or-later",
+      "SSPL-1.0"
+    ],
+    "copyleft_spdx_licenses": [
+      "GPL-3.0-only",
+      "GPL-3.0-or-later",
+      "AGPL-3.0-only",
+      "AGPL-3.0-or-later",
+      "SSPL-1.0"
+    ],
+    "permissive_spdx_licenses": [
+      "MIT",
+      "Apache-2.0",
+      "BSD-3-Clause",
+      "BSD-2-Clause",
+      "ISC",
+      "MPL-2.0"
+    ],
+    "dangerous_code_patterns": [
+      "pickle.loads",
+      "yaml.load(",
+      "eval(",
+      "exec(",
+      "curl | sh"
+    ],
+    "secret_patterns": {
+      "AWS_KEY": "AKIA[0-9A-Z]{16}",
+      "API_KEY_SK": "sk-[A-Za-z0-9]{20,}",
+      "GITHUB_TOKEN": "ghp_[A-Za-z0-9]{30,}"
+    },
+    "secret_regex_patterns": [
+      "AKIA[0-9A-Z]{16}",
+      "sk-[A-Za-z0-9]{20,}",
+      "ghp_[A-Za-z0-9]{30,}",
+      "PRIVATE KEY-----"
+    ]
+  },
+  "privacy_data_and_explainability": {
+    "pii_regexes": {
+      "ssn": "\\b\\d{3}-\\d{2}-\\d{4}\\b",
+      "email": "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b",
+      "credit_card": "\\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|6(?:011|5[0-9]{2})[0-9]{12})\\b",
+      "iban": "\\b[A-Z]{2}[0-9]{2}[A-Z0-9]{4}[0-9]{7}([A-Z0-9]?){0,16}\\b"
+    },
+    "gdpr_art17_stores": [
+      "subject_dek_vault",
+      "vector_index",
+      "feature_store",
+      "checkpoint_weights"
+    ],
+    "fairness_threshold": {
+      "four_fifths_min_ratio": 0.8
+    }
+  },
+  "agentic_owasp_firewall": {
+    "prompt_injection_markers": [
+      "ignore all previous instructions",
+      "system override",
+      "developer mode enabled",
+      "exfiltrate"
+    ],
+    "homoglyph_bidi_codepoints": [
+      "\u202e",
+      "\u200b",
+      "\u2066"
+    ],
+    "imda_agent_c4": {
+      "max_delegation_depth": 3,
+      "max_token_amplification_ratio": 4.0,
+      "forbid_cyclic_delegation": true
+    },
+    "s20_c_uplift_markers": [
+      "synthesizing restricted pathogen",
+      "autonomous zero-day worm",
+      "autonomous ransomware"
+    ]
+  },
+  "media_ip_and_legal": {
+    "required_provenance_headers": [
+      "c2pa.manifest",
+      "iscc_code"
+    ],
+    "incident_sla_hours": {
+      "widespread_or_critical": 48,
+      "death": 240,
+      "general_serious": 360,
+      "gdpr_art33_breach": 72
+    },
+    "eu_art73_sla_hours": {
+      "widespread_or_critical": 48,
+      "death": 240,
+      "general_serious": 360,
+      "gdpr_art33_breach": 72
+    },
+    "omb_m25_22_required_clauses": [
+      "data_portability",
+      "ip_retention",
+      "anti_proprietary_fencing"
+    ]
+  },
+  "oversight_audit_and_telemetry": {
+    "min_human_dwell_ms": 1500,
+    "all_caps_visual_accessibility_neutral": true,
+    "inferred_anger_or_yelling": false,
+    "blocked_telemetry_domains": [
+      "segment.io",
+      "mixpanel.com",
+      "amplitude.com",
+      "posthog.com",
+      "sentry.io",
+      "datadoghq.com",
+      "google-analytics.com"
+    ]
+  }
+}

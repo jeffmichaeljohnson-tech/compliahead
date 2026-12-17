@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';" />
+  <title>CompliAhead Provenance Shadow</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="popup-root" aria-label="CompliAhead Browser Provenance Shadow">
+    <header class="popup-header">
+      <div class="header-top">
+        <span class="status-pill" id="shadowBadge">PLANE-1 ACTIVE</span>
+        <button type="button" class="caps-toggle" id="btnPopupCaps" aria-pressed="false">ALL CAPS</button>
+      </div>
+      <h1 class="popup-title">CompliAhead</h1>
+      <p class="popup-subtitle">Zero-Knowledge C2PA 2.1 &amp; ISCC Shadow</p>
+    </header>
+
+    <section class="card" aria-labelledby="hostHeading">
+      <h2 id="hostHeading" class="section-title">Active Tab Studio Classification</h2>
+      <div class="kv-row">
+        <span>Detected Studio:</span>
+        <strong id="detectedStudioHost">Local / Non-Studio Tab</strong>
+      </div>
+      <div class="kv-row">
+        <span>Zero-Pixel Guarantee:</span>
+        <strong>SHA-256 Digest Only</strong>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="receiptsHeading">
+      <div class="card-header-inline">
+        <h2 id="receiptsHeading" class="section-title">Captured Provenance Digests</h2>
+        <span class="count-chip" id="receiptCount">0</span>
+      </div>
+      <p class="local-only-badge" id="localOnlyBadge">LOCAL-ONLY: receipts stay in this browser's storage.local and are never uploaded.</p>
+      <ul id="receiptList" class="receipt-list" aria-label="Most recent 25 provenance receipts"></ul>
+      <p class="status-line" id="popupStatus" role="status" aria-live="polite"></p>
+      <div class="button-row">
+        <button type="button" class="btn primary" id="btnExportReceipts">Export JSON</button>
+        <button type="button" class="btn secondary" id="btnClearReceipts">Clear Local</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="autopilotHeading">
+      <h2 id="autopilotHeading" class="section-title">Autopilot</h2>
+      <div class="button-row">
+        <a class="studio-link" id="openAutopilotBinder" href="http://localhost:8432/?view=organizer" target="_blank" rel="noopener noreferrer">Audit Binder</a>
+        <a class="studio-link" id="openStagedFixes" href="http://localhost:8432/?view=organizer" target="_blank" rel="noopener noreferrer">Staged Fixes</a>
+        <a class="studio-link" id="openOsLayerGuardian" href="http://localhost:8432/os-layer" target="_blank" rel="noopener noreferrer">OS Layer V5</a>
+      </div>
+    </section>
+
+    <footer class="popup-footer">
+      <a class="studio-link" id="openStudioDeepLink" href="compliahead://studio?tab=shields" target="_blank" rel="noopener noreferrer">Open Sovereign Studio</a>
+    </footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

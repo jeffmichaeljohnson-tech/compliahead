@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CompliAhead — Compact MCP App</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="widget-mode">
+  <div class="widget-container">
+    <div class="widget-header">
+      <div class="widget-title">
+        <span>🛡️</span>
+        <span id="widget-app-name">CompliAhead MCP App</span>
+      </div>
+      <div class="flex-row-gap8">
+        <button class="btn-run" id="btn-widget-refresh" type="button">Refresh Readiness</button>
+        <a class="btn-lock-link" id="btn-widget-stage2-lock" href="compliahead://bootstrap?profile=shield">Lock Local Repo</a>
+      </div>
+    </div>
+    <div class="widget-body">
+      <div class="widget-score" id="widget-score-val">&ndash;</div>
+      <div class="widget-stats">
+        <div id="widget-reqs-text">Loading readiness</div>
+        <div id="widget-rpc-status" role="status">No host reply yet</div>
+        <div class="gates-pills" id="widget-gates-list">
+          <span class="gate-pill">WORM FIM</span>
+          <span class="gate-pill">Secrets</span>
+          <span class="gate-pill">License</span>
+          <span class="gate-pill">Covenant</span>
+          <span class="gate-pill">C2PA</span>
+          <span class="gate-pill">ZK Bridge</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="/static/sensor_sdk.js"></script>
+</body>
+</html>

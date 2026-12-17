@@ -1,0 +1,77 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schema/server.json",
+  "name": "org.compliahead/compliahead",
+  "title": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
+  "description": "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA with tamper-evident WORM gates.",
+  "repository": {
+    "url": "https://github.com/compliahead/compliahead",
+    "source": "github"
+  },
+  "version": "23.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Jeffrey Michael Johnson",
+    "url": "https://compliahead.org"
+  },
+  "transports": [
+    {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        "-I",
+        "mcp/compliahead_mcp_server.py"
+      ]
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://compliahead.org/mcp"
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "compliahead",
+      "version": "23.0.0",
+      "runtimeHint": "python3",
+      "runtimeArguments": [
+        {
+          "type": "positional",
+          "value": "-I"
+        },
+        {
+          "type": "positional",
+          "value": "-m"
+        },
+        {
+          "type": "positional",
+          "value": "compliahead_mcp.compliahead_mcp_server"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://compliahead.org/mcp"
+    }
+  ],
+  "keywords": [
+    "compliance",
+    "compliance-gaps",
+    "compliance-check",
+    "iso-42001",
+    "eu-ai-act",
+    "gdpr",
+    "nist-ai-rmf",
+    "c2pa",
+    "mcp"
+  ],
+  "capabilities": {
+    "tools": true,
+    "resources": true
+  }
+}

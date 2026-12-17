@@ -1,0 +1,72 @@
+{
+  "schema_version": "22.0.0",
+  "contract_type": "WEBAUTHN_AND_SOCKETLESS_STEPUP_CONTRACT",
+  "relying_party": {
+    "rpId": "localhost",
+    "rpName": "Nomos-42 Local Sovereign Step-Up Enclave",
+    "origin_protocol": "http",
+    "bind_host": "127.0.0.1",
+    "allowed_origins": [
+      "http://localhost",
+      "http://127.0.0.1"
+    ]
+  },
+  "security_invariants": {
+    "anti_ssrf_and_dns_rebinding": {
+      "dns_rebinding_host_allowlist": [
+        "localhost",
+        "127.0.0.1"
+      ],
+      "csrf_custom_header": "X-Nomos-StepUp-CSRF",
+      "sec_fetch_site_required": "same-origin",
+      "bind_address_ipv4_loopback_only": "127.0.0.1",
+      "ephemeral_port_allocation": true,
+      "out_of_band_session_token_entropy_bits": 256
+    },
+    "anti_playwright_and_cdp_forgery": {
+      "anti_playwright_cdp": true,
+      "block_navigator_webdriver": true,
+      "hardware_enclave_binding": true,
+      "allow_credentials_pinning": true,
+      "enrolled_guardians_path": ".nomos42_data/anchors/enrolled_guardians.json",
+      "forbid_unpinned_virtual_authenticators": true,
+      "user_verification": "required"
+    },
+    "socketless_out_of_band_approval": {
+      "socketless_tty_command": "./nomos approve <ticket_id>",
+      "dev_tty_interaction": true,
+      "zero_socket_fallback_mode": "AF_UNIX_and_AF_INET_socketless",
+      "tamper_evident_spool_table": "stepup_approval_spool",
+      "ticket_approval_status": [
+        "PENDING_HUMAN_REVIEW",
+        "APPROVED_VIA_TOUCHID",
+        "APPROVED_VIA_TTY",
+        "REJECTED_EXPLICITLY",
+        "EXPIRED_TIMEOUT"
+      ]
+    },
+    "anti_rubber_stamping_dwell": {
+      "min_dwell_ms": 1500,
+      "case_insensitive_semantic_token": true,
+      "dynamic_target_diff_token_binding": true,
+      "challenge_hash_algorithm": "SHA-256",
+      "max_approval_validity_window_seconds": 300
+    },
+    "accessibility_and_tone_neutrality": {
+      "all_caps_visual_accessibility_neutral": true,
+      "inferred_anger_or_yelling": false,
+      "casefold_token_matching": true,
+      "wcag_contrast_ratio_minimum": "7.0:1",
+      "wcag_conformance_level": "WCAG_2.2_AAA",
+      "respect_user_visual_beliefs_and_preferences": true
+    }
+  },
+  "ceremony_protocol": {
+    "step_1_ticket_spool": "Policy gate encounters HIGH severity finding or profile downgrade request; writes immutable ticket row to stepup_approval_spool.",
+    "step_2_dwell_and_review": "Human operator reviews consequential diff on loopback UI or via ./nomos review; min_dwell_ms (1500ms) enforces cognitive reading dwell.",
+    "step_3_challenge_formulation": "Challenge nonce is derived by SHA-256 hashing ticket_id, session_token, semantic target token, and timestamp.",
+    "step_4_hardware_assertion": "Navigator WebAuthn ceremony invokes Apple Secure Enclave / TouchID with rpId='localhost' and userVerification='required'.",
+    "step_5_socketless_alternative": "If outer sandbox restricts loopback networking, operator executes './nomos approve <ticket_id>' on /dev/tty.",
+    "step_6_ledger_commitment": "Approved signature is verified against enrolled_guardians.json public keys and committed into worm_audit_events table."
+  }
+}

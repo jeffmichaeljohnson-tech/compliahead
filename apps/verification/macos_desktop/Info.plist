@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- scripts/build_macos_app_bundle.py takes NSAppTransportSecurity from this file and refuses to build if it or the URL
+     scheme changes. The built app keeps CFBundleIdentifier org.compliahead.verifier (not this file's .macos id) so the
+     guardian key's existing keychain entry stays reachable. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>CompliAhead Multi-Modal Verifier</string>
+	<key>CFBundleExecutable</key>
+	<string>CompliAheadVerifier</string>
+	<key>CFBundleIdentifier</key>
+	<string>org.compliahead.verifier.macos</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>CompliAheadVerifier</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>23.0.0</string>
+	<key>CFBundleVersion</key>
+	<string>230000</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>org.compliahead.verifier.macos.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>compliahead</string>
+			</array>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>CompliAhead verifies 3-frame screen-chroma reflection liveness locally without transmitting raw video.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMotionUsageDescription</key>
+	<string>CompliAhead samples AirPods Pro/Max head-nod motion locally for the step-up quorum.</string>
+</dict>
+</plist>

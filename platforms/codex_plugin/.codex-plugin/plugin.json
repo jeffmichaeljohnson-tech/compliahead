@@ -1,0 +1,16 @@
+{
+  "name": "compliahead-autopilot",
+  "displayName": "CompliAhead — 24/7 Autonomous Compliance & Audit Organizer",
+  "version": "23.0.0",
+  "description": "Autonomous 24/7 AI compliance autopilot that installs persistent OS background services, watches files & cloud projects, auto-drafts fixes, and builds auditor-ready ISO 42001, EU AI Act, GDPR & C2PA binders.",
+  "author": {
+    "name": "Jeffrey Michael Johnson",
+    "email": "compliance@compliahead.org",
+    "url": "https://compliahead.org"
+  },
+  "category": "Developer Tools",
+  "skills": [
+    "skills/activate-24x7-autopilot"
+  ],
+  "mcpServers": "./.mcp.json"
+}

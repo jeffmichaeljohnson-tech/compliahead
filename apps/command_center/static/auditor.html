@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auditor Binder Verification</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="standalone-page">
+  <main class="standalone-main">
+    <h1 class="slide-headline">Auditor Binder Verification</h1>
+    <div class="badge badge-warn" id="auditor-conformity">Conformity: NOT CLAIMED until human attestation</div>
+    <div class="card mt-12">
+      <div class="card-desc">Checks each file digest against the manifest inside the ZIP, recomputes the WORM checkpoint chain read-only (the local ledger, or the embedded WORM_CHAIN_SNAPSHOT.json when no ledger is present), and looks for required sections. Without a valid MANIFEST_SIGNATURE.json a match shows internal consistency, not origin. Section presence is not an assessment of content. The same ZIP is also verified independently in this browser.</div>
+      <label class="form-label" for="auditor-file">Auditor pack ZIP (up to about 6 MiB)</label>
+      <input type="file" id="auditor-file" accept=".zip,application/zip">
+      <div class="flex-row-gap8 mt-8">
+        <button class="btn-primary" id="btn-auditor-verify-file" type="button">Verify Uploaded ZIP</button>
+        <button class="btn-secondary" id="btn-auditor-verify-local" type="button">Verify This Workspace Binder</button>
+      </div>
+    </div>
+    <div class="badge badge-warn mt-12" id="auditor-integrity">Not run</div>
+    <pre class="code-block mt-12" id="auditor-output">No verification run yet.</pre>
+    <div class="card mt-12">
+      <div class="card-desc">Independent client-side verification (offline_auditor_verifier.js): digests, WORM chain_hash links, RFC 6962 Merkle roots and the P-256 manifest signature, recomputed in this browser without the server. <a href="/static/CompliAhead_Stage2_Offline_Auditor_Verifier.html">Open the standalone offline verifier</a>.</div>
+      <div class="badge badge-warn mt-8" id="auditor-offline-integrity">Not run</div>
+      <pre class="code-block mt-8" id="auditor-offline-output">No client-side verification run yet.</pre>
+    </div>
+    <p><a href="/surfaces">All surfaces</a> &middot; <a href="/">Studio</a> &middot; <a href="/os-layer">OS Layer (V5)</a></p>
+  </main>
+  <script src="/static/offline_auditor_verifier.js"></script>
+  <script src="/static/auditor.js"></script>
+</body>
+</html>

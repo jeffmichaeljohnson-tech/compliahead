@@ -1,0 +1,6 @@
+# Supabase CLI project config for the CompliAhead zero-knowledge shadow edge function.
+project_id = "compliahead-zk-shadow"
+
+[functions.nomos-cloud-shadow]
+# Callers authenticate with the HMAC-SHA256 cluster signature checked inside the function, not a Supabase JWT.
+verify_jwt = false

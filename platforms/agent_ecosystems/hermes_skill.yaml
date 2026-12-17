@@ -1,0 +1,26 @@
+apiVersion: hermes.nousresearch.com/v1
+kind: GovernanceSkillManifest
+metadata:
+  name: nomos42-ai-governance-architect
+  version: 23.0.0
+  license: Apache-2.0
+spec:
+  description: >
+    Socketless ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, and IMDA Agentic AI governance gate
+    for Hermes Agent tool-calling, function-calling XML/JSON pipelines, and publishing gates.
+  constitutional_invariants:
+    zero_remarks: true
+    all_caps_neutrality: true
+    f57_epistemic_separation: true
+    max_delegation_depth: 3
+    max_token_amplification_ratio: 4.0
+  tools:
+    - name: nomos_scan_tool_call
+      entrypoint: "/opt/homebrew/bin/python3 -I ./nomos scan"
+      blocking: true
+    - name: nomos_verify_ledger_status
+      entrypoint: "/opt/homebrew/bin/python3 -I ./nomos status"
+      blocking: true
+    - name: nomos_check_publish_gate
+      entrypoint: "/opt/homebrew/bin/python3 -I -m bootstrap.publish_gate"
+      blocking: true

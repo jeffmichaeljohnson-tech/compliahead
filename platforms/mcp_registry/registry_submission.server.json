@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "org.compliahead/compliahead",
+  "title": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
+  "description": "Local AI compliance gap checks for ISO 42001, EU AI Act, GDPR, NIST AI RMF and C2PA.",
+  "version": "23.0.0",
+  "websiteUrl": "https://compliahead.org",
+  "repository": {
+    "url": "https://github.com/compliahead/compliahead",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "compliahead",
+      "version": "23.0.0",
+      "runtimeHint": "python3",
+      "runtimeArguments": [
+        {
+          "type": "positional",
+          "value": "-I"
+        },
+        {
+          "type": "positional",
+          "value": "-m"
+        },
+        {
+          "type": "positional",
+          "value": "compliahead_mcp.compliahead_mcp_server"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://compliahead.org/mcp"
+    }
+  ]
+}

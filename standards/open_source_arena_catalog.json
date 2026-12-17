@@ -1,0 +1,36 @@
+{
+  "schema_version": "22.0.0",
+  "total_contenders_evaluated": 153,
+  "weight_classes_count": 24,
+  "core_copyleft_contamination": 0,
+  "lf_ai_and_data_projects": [
+    "AIF360", "ART", "AIX360", "UQ360", "OpenLineage_Marquez",
+    "Docling", "Feast", "Milvus", "Flyte", "ONNX_Runtime", "Compliance_Trestle"
+  ],
+  "weight_classes": [
+    {"id": "WC-01", "name": "Synchronous <25ms Policy-as-Code & Tool-Gate", "surfaces": ["S1", "S6"], "winner": "Nomos-Stdlib-PolicyGate + OPA/Cedar Schema", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-02", "name": "OSCAL & Multi-Framework GRC Compilation", "surfaces": ["S14", "S18"], "winner": "Compliance-Trestle + Lula OSCAL v1.1.2 Schema", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-03", "name": "Package & AI-BOM Generation", "surfaces": ["S2", "S15"], "winner": "SPDX-3.0.1 + CycloneDX cdxgen / AIsbom / KitOps", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-04", "name": "CVE & Supply-Chain Vulnerability Matching", "surfaces": ["S2"], "winner": "OSV-Scanner / Grype / Ramparts OSV", "license": "Apache-2.0", "tier": "Tier_B_Optional_Extension"},
+    {"id": "WC-05", "name": "Source, Package & AI Model License Curation", "surfaces": ["S2", "S13"], "winner": "Nomos SPDX License Gate + ScanCode", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-06", "name": "Static Model Weight Deserialization & Safety", "surfaces": ["S8"], "winner": "Nomos AST/Pickle Gate + ONNX Runtime + Veritensor", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-07", "name": "Tamper-Evident WORM Ledger & Merkle Anchoring", "surfaces": ["S11", "S16"], "winner": "Nomos RFC 6962 Binary Merkle SQLite WORM", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-08", "name": "Synchronous <50ms Prompt Injection & Bidi Guard", "surfaces": ["S5"], "winner": "Nomos NFKC/Bidi Firewall + PromptGuard-2 Adapter", "license": "Apache-2.0 (CompliAhead adapter; upstream PromptGuard-2 under Meta Llama Community License)", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-09", "name": "Asynchronous Multi-Probe Adversarial Fuzzing", "surfaces": ["S5", "S6"], "winner": "Nomos Crucible + Garak / PyRIT / Inspect-AI", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-10", "name": "MCP Server & Agent Skill Security Auditing", "surfaces": ["S2", "S6"], "winner": "Nomos Homoglyph/Stdio MCP Gate + Ramparts / Armorer-Guard", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-11", "name": "Statistical & Intersectional Fairness Auditing", "surfaces": ["S4"], "winner": "Nomos Four-Fifths Engine + LF AIF360 / Fairlearn", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-12", "name": "Counterfactual Explainability (EU Art. 86)", "surfaces": ["S10"], "winner": "LF AIX360 + DiCE / InterpretML / OmniXAI", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-13", "name": "Dataset Quality, Lineage & Drift Monitoring", "surfaces": ["S4", "S16"], "winner": "LF OpenLineage + Feast + Pandera / Evidently", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-14", "name": "Secrets & High-Entropy API Key Scanning", "surfaces": ["S1"], "winner": "Nomos Secret Scanner + Gitleaks / detect-secrets", "license": "MIT", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-15", "name": "Commercial-Safe Multilingual PII Scrubbing", "surfaces": ["S3"], "winner": "Nomos Luhn/PII Gate + Presidio / GLiNER (Piiranha CC-BY-NC-4.0 disqualified)", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-16", "name": "Differential Privacy Clean-Rooms", "surfaces": ["S3", "S4"], "winner": "OpenDP / SmartNoise / Opacus", "license": "MIT", "tier": "Tier_B_Optional_Extension"},
+    {"id": "WC-17", "name": "GDPR Art. 17 Key-Shredding & Weight Unlearning", "surfaces": ["S3", "S20.A"], "winner": "Nomos subject_dek_vault Zeroblob Shredder + LF Milvus + Open-Unlearning", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-18", "name": "C2PA 2.1 Provenance & ISCC Soft-Binding", "surfaces": ["S9"], "winner": "Nomos ISCC/C2PA Gate + c2patool / ISCC-Core", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-19", "name": "Multi-Modal Neural Watermarking", "surfaces": ["S9"], "winner": "TrustMark / WavMark / RivaGAN / MarkLLM", "license": "MIT", "tier": "Tier_B_Optional_Extension"},
+    {"id": "WC-20", "name": "Compute Energy & Carbon Telemetry", "surfaces": ["S16"], "winner": "CodeCarbon + EcoLogits + HuggingCarbon", "license": "Apache-2.0", "tier": "Tier_B_Optional_Extension"},
+    {"id": "WC-21", "name": "Zero-Trust Containment & Sovereign Endpoint Gate", "surfaces": ["S6", "S15", "S17"], "winner": "Nomos Socketless WORM + BYOCSocketManager", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-22", "name": "Brand, Phonetic Trademark & Homoglyph Clearance", "surfaces": ["S9", "S13"], "winner": "Jellyfish + phonematcher + InfringeMark", "license": "Apache-2.0", "tier": "Tier_B_Optional_Extension"},
+    {"id": "WC-23", "name": "Legal-as-Code ToS, TDM Opt-Out & OMB M-25-22", "surfaces": ["S13", "S18"], "winner": "Nomos TDM/OMB-M25-22 Gate + W3C DPV / Concerto", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"},
+    {"id": "WC-24", "name": "WebAuthn Step-Up Oversight, OBO & CBRN Uplift Gate", "surfaces": ["S11", "S20.B", "S20.C"], "winner": "Nomos 1.5s Dwell Step-Up + OBO/CBRN Firewall + LF UQ360", "license": "Apache-2.0", "tier": "Tier_A_Stdlib_Native"}
+  ]
+}

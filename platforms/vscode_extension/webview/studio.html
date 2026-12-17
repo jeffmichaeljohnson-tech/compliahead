@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__NONCE__'; style-src __CSP_SOURCE__; img-src __CSP_SOURCE__ data:;" />
+  <title>CompliAhead Studio</title>
+  <link rel="stylesheet" href="__CSS_URI__" />
+</head>
+<body>
+  <main class="sidebar-root" aria-label="CompliAhead Sidebar Studio">
+    <header class="sidebar-header">
+      <div class="brand-row">
+        <span class="badge-pill" id="wormStatusBadge">WORM READY</span>
+        <button type="button" class="caps-btn" id="toggleCapsBtn" aria-pressed="false">ALL CAPS</button>
+      </div>
+      <h1 class="sidebar-title">CompliAhead</h1>
+      <p class="sidebar-sub">Sovereign AI Compliance &amp; Publish Gate</p>
+    </header>
+
+    <section class="panel-card" aria-labelledby="actionsHeading">
+      <h2 id="actionsHeading" class="card-heading">Workspace Gates</h2>
+      <div class="btn-stack">
+        <button type="button" class="action-btn primary" id="btnCheckStatus">Verify WORM Status</button>
+        <button type="button" class="action-btn" id="btnPublishGate">Run 7-Gate Publish Check</button>
+        <button type="button" class="action-btn" id="btnOpenFullStudio">Open Full Browser Studio</button>
+      </div>
+    </section>
+
+    <section class="panel-card" aria-labelledby="vetterHeading">
+      <h2 id="vetterHeading" class="card-heading">App Name IPA Vetter</h2>
+      <label class="field-label" for="brandCandidateInput">Candidate Name</label>
+      <input id="brandCandidateInput" class="text-input" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Zephyr" />
+      <button type="button" class="action-btn" id="btnVetBrand">Vet Class 9/42 Phonetics</button>
+    </section>
+
+    <section class="panel-card" aria-labelledby="outputHeading">
+      <h2 id="outputHeading" class="card-heading">Live Telemetry</h2>
+      <pre id="telemetryOutput" class="telemetry-pre" aria-live="polite">Select an action above to inspect workspace compliance.</pre>
+    </section>
+  </main>
+  <script nonce="__NONCE__" src="__JS_URI__"></script>
+</body>
+</html>

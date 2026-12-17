@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>CompliAhead — Item 1 Interactive Architecture &amp; Route Decision Studio</title>
+  <link rel="stylesheet" href="decision_studio.css">
+</head>
+<body data-wallpaper="glacier">
+  <main class="studio-shell">
+    <nav class="top-strip" aria-label="Atlas navigation and light field">
+      <div class="back-links">
+        <a class="pill-link" href="index.html">← Atlas Hub (8433)</a>
+        <a class="pill-link" href="CompliAhead_OS_Layer_Optical_Glass_V5.html">V5 Specimen</a>
+        <a class="pill-link" href="http://localhost:8432/os-layer">Live /os-layer (8432)</a>
+        <a class="pill-link" href="http://localhost:8432/">Current Root / (8432)</a>
+      </div>
+      <div class="wallpaper-bar" role="group" aria-label="Desktop light field">
+        <span class="wallpaper-label">Light Field</span>
+        <button type="button" class="wp-btn" data-wp="glacier" aria-pressed="true">Glacier</button>
+        <button type="button" class="wp-btn" data-wp="midnight" aria-pressed="false">Midnight</button>
+        <button type="button" class="wp-btn" data-wp="graphite" aria-pressed="false">Graphite</button>
+      </div>
+    </nav>
+
+    <header class="hero-card">
+      <div class="eyebrow">Item 1 Decision Studio · Locked Baseline (REQ-48) · Optical Glass V5 Architecture</div>
+      <p class="hero-lead"><span class="rec-badge">Locked · REQ-48</span> <span class="rec-badge">1A + 2A + 3A + 4A + Glacier</span> <span class="alt-badge">WORM seq_no = 45+ -&gt; 46</span> <span class="alt-badge">55/55 Requirements</span> <span class="alt-badge">21/21 Brand Sync</span> <span class="alt-badge">546+ Py + 21/21 Rust</span> <span class="alt-badge">Conformity: NOT CLAIMED</span></p>
+      <h1>Invisible OS Layer — Route, Shell &amp; Ceremony Decisions</h1>
+      <p class="hero-lead">Click any option across the four architectural decisions below to watch the live macOS Menu Bar, URL Router, Desktop Surface, and Dock posture update on the right. The locked baseline is <strong>1A · 2A · 3A · 4A</strong> on the Glacier light field (hardened with server-pinned <code>PUBLISH_RELEASE &amp;diff_sha256=</code> workspace digest challenge binding in <code>os_layer.js</code>); the simulator stays available to compare alternatives, and <strong>Copy Decision Ballot</strong> exports any proposed change for review.</p>
+    </header>
+
+    <div class="workspace-grid">
+      <section class="decisions-column" aria-label="Architecture decisions">
+        <article class="decision-group" data-group="routing">
+          <div class="group-header">
+            <span class="group-step">Decision 1 of 4</span>
+            <span class="group-impact">HTTP Transport &amp; Deep-Link Contract</span>
+          </div>
+          <h2>Primary Entry Route (<code>GET /</code> on Port 8432 &amp; <code>./compliahead ui</code>)</h2>
+          <p class="group-desc">Determines what opens at bare <code>/</code> while preserving 100% backward compatibility for existing <code>/?view=...</code> and <code>/?tab=...</code> deep links.</p>
+          <div class="options-stack" role="radiogroup" aria-label="Primary Entry Route">
+            <button type="button" class="option-card" role="radio" data-decision="routing" data-value="1A" aria-checked="true">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">1A · Adaptive First-Run → V5 OS-Layer Root</span></span>
+                <span class="rec-badge">Recommended</span>
+              </div>
+              <p class="option-summary">First-time workspace visit guides initial setup; every subsequent bare <code>GET /</code> opens the quiet 400px V5 Menu-Bar Layer. Full 5-Tab Studio lives at <code>/studio</code> and legacy <code>/?tab=...</code> queries.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Zero-chrome daily default</span>
+                <span class="chip good">Guided Day-0 setup</span>
+                <span class="chip">100% query compatibility</span>
+              </div>
+            </button>
+
+            <button type="button" class="option-card" role="radio" data-decision="routing" data-value="1B" aria-checked="false">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">1B · Pure V5 Root Immediately (<code>/</code> Always Serves V5)</span></span>
+                <span class="alt-badge">Pure Ambient</span>
+              </div>
+              <p class="option-summary">Bare <code>GET /</code> always renders the 400px V5 Menu-Bar Guardian immediately, even on Day 0 (setup stays an optional button inside the V5 popover). Full 5-Tab Studio moves to <code>/studio</code>.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Instant ambient glass</span>
+                <span class="chip note">No automatic Day-0 prompt</span>
+              </div>
+            </button>
+
+            <button type="button" class="option-card" role="radio" data-decision="routing" data-value="1C" aria-checked="false">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">1C · Keep <code>/</code> as 6-Slide/5-Tab Studio, <code>/os-layer</code> Explicit</span></span>
+                <span class="alt-badge">Current Phase 21</span>
+              </div>
+              <p class="option-summary">Leaves browser root <code>/</code> on the traditional full-window Studio and uses <code>/os-layer</code> exclusively for the Tauri menu-bar tray popover and explicit links.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Zero change to browser /</span>
+                <span class="chip note">Browser feels like a web app</span>
+              </div>
+            </button>
+          </div>
+        </article>
+
+        <article class="decision-group" data-group="shell">
+          <div class="group-header">
+            <span class="group-step">Decision 2 of 4</span>
+            <span class="group-impact">macOS Tauri v2 ActivationPolicy &amp; TrayIcon</span>
+          </div>
+          <h2>macOS Native Desktop Posture (Menu Bar vs. Dock)</h2>
+          <p class="group-desc">Controls whether CompliAhead behaves like an invisible macOS system service in the top-right status bar or a traditional Dock application.</p>
+          <div class="options-stack" role="radiogroup" aria-label="macOS Native Desktop Posture">
+            <button type="button" class="option-card" role="radio" data-decision="shell" data-value="2A" aria-checked="true">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">2A · Pure Menu-Bar Guardian (<code>ActivationPolicy::Accessory</code>)</span></span>
+                <span class="rec-badge">Recommended</span>
+              </div>
+              <p class="option-summary">Lives exclusively in the macOS top-right menu bar with zero Dock icon and zero Cmd+Tab clutter. Clicking the tray shield toggles the 400px frameless glass popover; closing hides back to tray.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Feels built into macOS</span>
+                <span class="chip good">Zero Dock clutter</span>
+                <span class="chip">Elevates only if Full Studio opened</span>
+              </div>
+            </button>
+
+            <button type="button" class="option-card" role="radio" data-decision="shell" data-value="2B" aria-checked="false">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">2B · Hybrid Menu-Bar Tray + Persistent Dock Icon</span></span>
+                <span class="alt-badge">Hybrid App</span>
+              </div>
+              <p class="option-summary">Shows both the macOS menu-bar status icon and a permanent CompliAhead icon in the macOS Dock and Cmd+Tab switcher.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Visible in Cmd+Tab</span>
+                <span class="chip note">Occupies permanent Dock slot</span>
+              </div>
+            </button>
+
+            <button type="button" class="option-card" role="radio" data-decision="shell" data-value="2C" aria-checked="false">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">2C · On-Demand Deep-Link Window Only (No Persistent Tray)</span></span>
+                <span class="alt-badge">CLI / IDE Triggered</span>
+              </div>
+              <p class="option-summary">No resident menu-bar icon; opens a glass window only when invoked from VS Code, Cursor, Raycast, or CLI, then exits when closed.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Zero background UI</span>
+                <span class="chip note">No glanceable menu-bar pulse</span>
+              </div>
+            </button>
+          </div>
+        </article>
+
+        <article class="decision-group" data-group="onboarding">
+          <div class="group-header">
+            <span class="group-step">Decision 3 of 4</span>
+            <span class="group-impact">3-Step V5 Sheet vs. 6-Slide HMAC Covenant</span>
+          </div>
+          <h2>Onboarding &amp; 95/5 Covenant Timing</h2>
+          <p class="group-desc">Balances frictionless 15-second developer setup against the cryptographically signed 95/5 Covenant and cognitive dwell gate.</p>
+          <div class="options-stack" role="radiogroup" aria-label="Onboarding and Covenant Timing">
+            <button type="button" class="option-card" role="radio" data-decision="onboarding" data-value="3A" aria-checked="true">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">3A · Progressive Two-Tier (Quick V5 Setup → Covenant at Release Gate)</span></span>
+                <span class="rec-badge">Recommended</span>
+              </div>
+              <p class="option-summary">Day 0 uses V5’s 3-step glass sheet (Scope + Optional Beliefs + Brand Screen) to start local read-only binder organization in 15s; full HMAC-signed 95/5 Covenant is required only before the first external Release Gate.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">15-second start</span>
+                <span class="chip good">Preserves cryptographic Covenant</span>
+              </div>
+            </button>
+
+            <button type="button" class="option-card" role="radio" data-decision="onboarding" data-value="3B" aria-checked="false">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">3B · Full 6-Slide Cryptographic Covenant Upfront on Day 0</span></span>
+                <span class="alt-badge">Strict Upfront</span>
+              </div>
+              <p class="option-summary">Requires reading the Founder’s Note, choosing a Core Values mode, >=1.5s dwell, and typing <code>I ACCEPT THE 95/5 COVENANT</code> before V5 activates.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Covenant sealed on Day 0</span>
+                <span class="chip note">Higher initial ceremony</span>
+              </div>
+            </button>
+
+            <button type="button" class="option-card" role="radio" data-decision="onboarding" data-value="3C" aria-checked="false">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">3C · Silent Statutory-Floor Start (Zero Modals Until Invoked)</span></span>
+                <span class="alt-badge">Zero-Prompt</span>
+              </div>
+              <p class="option-summary">Starts immediately in read-only statutory-floor mode with zero setup sheets; Beliefs and Covenant signing remain accessible via <code>⌘K</code> Spotlight or Release Gate.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Zero Day-0 interruption</span>
+                <span class="chip note">Beliefs stay default until opened</span>
+              </div>
+            </button>
+          </div>
+        </article>
+
+        <article class="decision-group" data-group="ceremony">
+          <div class="group-header">
+            <span class="group-step">Decision 4 of 4</span>
+            <span class="group-impact">Shortcuts &amp; Step-Up Hardware Verification</span>
+          </div>
+          <h2>Shortcut Scope &amp; Primary Release Ceremony Mode</h2>
+          <p class="group-desc">Sets default keyboard invocation behavior and the primary human verification ceremony for release receipts.</p>
+          <div class="options-stack" role="radiogroup" aria-label="Shortcut and Ceremony Defaults">
+            <button type="button" class="option-card" role="radio" data-decision="ceremony" data-value="4A" aria-checked="true">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">4A · Focused <code>⌘K</code> Only + Touch ID Passkey &amp; Paired Watch/Phone Code</span></span>
+                <span class="rec-badge">Recommended</span>
+              </div>
+              <p class="option-summary">Never hijacks OS-wide <code>⌥ Space</code> (avoids Raycast/Spotlight collisions); uses Touch ID WebAuthn + 2-digit Companion match bound to server-pinned <code>PUBLISH_RELEASE &amp;diff_sha256=</code> as primary release step-up, with TTY ticket fallback.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Respects Raycast/Spotlight</span>
+                <span class="chip good">Biometric + out-of-band quorum</span>
+              </div>
+            </button>
+
+            <button type="button" class="option-card" role="radio" data-decision="ceremony" data-value="4B" aria-checked="false">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">4B · Global macOS Hotkey (<code>⌃⌥C</code>) + Touch ID &amp; Companion Code</span></span>
+                <span class="alt-badge">Global Summon</span>
+              </div>
+              <p class="option-summary">Registers a dedicated global macOS shortcut (<code>Control + Option + C</code>) to toggle the 400px V5 popover over any fullscreen IDE, paired with Touch ID + Companion quorum.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Instant summon from any IDE</span>
+                <span class="chip note">Registers global OS shortcut</span>
+              </div>
+            </button>
+
+            <button type="button" class="option-card" role="radio" data-decision="ceremony" data-value="4C" aria-checked="false">
+              <div class="option-top">
+                <span class="option-title-wrap"><span class="radio-dot"></span><span class="option-title">4C · Terminal-First Physical TTY Step-Up Primary</span></span>
+                <span class="alt-badge">CLI Purist</span>
+              </div>
+              <p class="option-summary">Defaults Release Ceremony to physical terminal <code>./compliahead approve TKT-...</code> with >=1.5s cognitive dwell, keeping WebAuthn Touch ID and Watch QR optional.</p>
+              <div class="option-tradeoffs">
+                <span class="chip good">Zero browser/sensor enrollment</span>
+                <span class="chip note">Requires switching to Terminal</span>
+              </div>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <aside class="stage-column" aria-label="Interactive visual preview and decision ballot">
+        <section class="simulator-frame" aria-labelledby="sim-surface-heading">
+          <div class="sim-menubar">
+            <div class="sim-menubar-left">
+              <span class="sim-os-brand"> Code Editor</span>
+              <span class="sim-os-item">File</span>
+              <span class="sim-os-item">Edit</span>
+              <span class="sim-os-item">Terminal</span>
+            </div>
+            <div class="sim-menubar-right">
+              <span id="sim-hotkey-badge" class="sim-os-item">⌘K in popover</span>
+              <span id="sim-tray-pill" class="sim-tray-pill" data-tray-hidden="false">
+                <span class="sim-dot"></span>
+                <span id="sim-tray-label">CompliAhead · Active</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="sim-controls-strip">
+            <div class="sim-state-toggle" role="group" aria-label="Simulated user lifecycle">
+              <button type="button" class="mini-tab" data-sim-user="returning" aria-pressed="true">Returning Daily Use</button>
+              <button type="button" class="mini-tab" data-sim-user="first-run" aria-pressed="false">Day-0 First Run</button>
+            </div>
+            <div class="sim-route-tabs" role="group" aria-label="Test route">
+              <button type="button" class="mini-tab" data-sim-route="/" aria-pressed="true">GET /</button>
+              <button type="button" class="mini-tab" data-sim-route="/os-layer" aria-pressed="false">/os-layer</button>
+              <button type="button" class="mini-tab" data-sim-route="/?tab=quorum" aria-pressed="false">/?tab=quorum</button>
+              <button type="button" class="mini-tab" data-sim-route="/studio" aria-pressed="false">/studio</button>
+            </div>
+          </div>
+
+          <div class="sim-url-bar">
+            <span id="sim-url-text" class="sim-url-text">http://localhost:8432/</span>
+            <span id="sim-url-target" class="sim-url-target">→ serves os_layer.html (400px Glass)</span>
+          </div>
+
+          <div class="sim-desktop-canvas">
+            <div class="sim-ide-backdrop">
+              <div class="sim-ide-title">Developer Workspace Remains Visible Underneath</div>
+              <div>engine/integrity_ledger.py · WORM seq_no = 45+ -&gt; 46 · RFC 6962 Merkle verified · 437 regular files</div>
+            </div>
+
+            <div id="sim-surface-stage" class="sim-surface-stage" data-stage-mode="popover">
+              <div class="sim-glass-surface">
+                <div id="sim-surface-kicker" class="sim-surface-kicker">OPTICAL GLASS V5 · MENU-BAR POPOVER</div>
+                <h3 id="sim-surface-heading" class="sim-surface-heading">Monitoring active · Quiet 400px Guardian</h3>
+                <p id="sim-surface-body" class="sim-surface-body">No SaaS sidebar or window chrome. Your Audit Binder updates in the background; Spotlight (⌘K), diffs, and release receipts appear only on request.</p>
+                <div class="sim-metrics-grid">
+                  <div class="sim-metric">
+                    <span class="sim-metric-label">Rendered Surface</span>
+                    <span id="sim-metric-surface" class="sim-metric-val">os_layer.html</span>
+                  </div>
+                  <div class="sim-metric">
+                    <span class="sim-metric-label">macOS Posture</span>
+                    <span id="sim-metric-shell" class="sim-metric-val">Menu-Bar Accessory</span>
+                  </div>
+                  <div class="sim-metric">
+                    <span class="sim-metric-label">Onboarding / Covenant</span>
+                    <span id="sim-metric-onboard" class="sim-metric-val">15s V5 → Gate Covenant</span>
+                  </div>
+                  <div class="sim-metric">
+                    <span class="sim-metric-label">Release Step-Up</span>
+                    <span id="sim-metric-ceremony" class="sim-metric-val">Touch ID + Watch Code</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sim-dock-wrap">
+              <div class="sim-dock-icons">
+                <span class="dock-app">Finder</span>
+                <span class="dock-app">Terminal</span>
+                <span class="dock-app">Editor</span>
+                <span id="sim-dock-ca" class="dock-app ca-dock" hidden>CompliAhead</span>
+              </div>
+              <span id="sim-dock-caption" class="sim-dock-caption">Dock: 0 CompliAhead icons (Invisible OS Layer)</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="ballot-card" aria-labelledby="ballot-heading">
+          <h3 id="ballot-heading">Your Item 1 Decision Ballot</h3>
+          <p class="ballot-sub">Updates live as you click options above. Add any optional nuances below, then copy and paste into chat.</p>
+          <label class="notes-label" for="custom-notes">Optional Notes or Tweaks</label>
+          <textarea id="custom-notes" class="notes-input" placeholder="e.g., Love 1A + 2A, and let's make sure Floating Islands remembers my light field..."></textarea>
+          <pre id="ballot-output" class="ballot-well"></pre>
+          <div class="ballot-actions">
+            <button type="button" id="copy-ballot-btn" class="btn-primary">Copy Decision Ballot</button>
+            <button type="button" id="reset-recommended-btn" class="btn-secondary">Reset to Recommended (1A · 2A · 3A · 4A)</button>
+            <span id="copy-feedback" class="copy-feedback" aria-live="polite"></span>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <p class="footer-disclaimer">Interactive offline engineering decision studio on loopback port 8433 (<code>connect-src 'none'</code>, zero inline scripts/styles). Conformity is not claimed.</p>
+  </main>
+  <script src="decision_studio.js"></script>
+</body>
+</html>

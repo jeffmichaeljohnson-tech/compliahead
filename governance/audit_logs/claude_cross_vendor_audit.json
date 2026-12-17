@@ -1,0 +1,417 @@
+{
+  "schema_version": "22.0.0",
+  "iso_42006_cross_vendor_attestation": {
+    "artifact_group": "nomos-core",
+    "author_vendor_model": "google:gemini-4-argon",
+    "auditor_vendor_model": "anthropic:claude-opus",
+    "independent_vendor_verified": true
+  },
+  "audited_at_utc": "2026-10-26T19:55:00Z",
+  "overall_verdict": "FAIL_REMEDIATION_REQUIRED",
+  "summary": "Scope: engine/, engine/domains/, engine/ui/, scripts/hooks/, mcp/nomos_mcp_server.py, ./nomos, tests/test_nomos42_suite.py, standards/domain_rules.json, read against governance/*. Method: source read plus executable probes run against a scratch copy of the repository (fresh ledger) so the live .nomos42_data ledger was not modified; probes P1-P19 are cited per finding. The unit suite passes (13/13, exit 0). Six HIGH findings concern the threat model the controls are written against (an agent with shell access running as the same UID): the hook fast path accepts an unsigned checkpoint row as the sealed baseline; ./nomos can re-seal, self-grant a lease and approve a step-up ticket non-interactively, and the pre-tool gate allows all three commands; the HMAC key is a same-UID-readable file inside the workspace; FIM self-heal writes through a directory symlink to a path outside the workspace; and ticket fields reach innerHTML in the approval portal unescaped. Clean results: zero socket tokens in the RF-HYB-01 file set, RFC 6962 0x00/0x01 prefix separation (n=1..64), DEK remnant scan after shred_subject_dek, fcntl.flock concurrency test, Host allowlist plus 127.0.0.1 bind, and ALL CAPS gate neutrality. This report states what the code does under test; it is not a conformity determination under any standard named in the repository.",
+  "test_suite_verification": {
+    "command_run": "/opt/homebrew/bin/python3 -I -m unittest discover -s tests -v",
+    "exit_code": 0
+  },
+  "findings": [
+    {
+      "id": "CLAUDE-AUD-01",
+      "severity": "HIGH",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/integrity_ledger.py",
+      "line_range": "L279-L292",
+      "description": "With fast_path=True, verify_and_self_heal reads only the newest worm_fim_checkpoints row, checks only that its seq_no >= anchor seq_no, and takes its records_json as the sealed baseline without recomputing chain_hash, checking hmac_sig, or comparing it to anchor['chain_tip_hash']. INSERT is not blocked by any trigger (L33-L46). All three lifecycle hooks call fast_path=True (post_tool_shadow.py L38, session_start.py L42, stop_gate.py L42). Probe P1: engine/arena_runner.py modified, a row with seq_no=999, chain_hash='e'*64, hmac_sig='d'*64 and records_json of the tampered tree inserted via sqlite3; fast path returned [], post_tool_shadow.py exited 0 with no heal, the tampered bytes remained; the full (non-fast) path returned ['RED_FLAG_CHAIN_TAMPERED:seq=999'].",
+      "recommended_fix": "On the fast path, require rows[-1][0] == anchor['seq_no'], hmac.compare_digest(rows[-1][6], anchor['chain_tip_hash']), and recompute chain_hash and hmac_sig for that row before trusting records_json; add a BEFORE INSERT trigger requiring NEW.seq_no = (SELECT IFNULL(MAX(seq_no),0)+1 ...) and NEW.prev_chain_hash = tip chain_hash. integrity_ledger.py is at 378 LOC, so move verification into a new stdlib module (e.g. engine/ledger_verify.py) to stay <= 380.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_cross_vendor_audit_closures.TestPhase23CrossVendorAuditClosures.test_01_aud01_fast_path_verifies_tip_hmac_chain_hash_and_seq_continuity",
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_02_enroll_migrates_40_hmac_checkpoints_and_seq41_anchor_is_p256_signed"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-02",
+      "severity": "HIGH",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "nomos",
+      "line_range": "L48-L64",
+      "description": "'./nomos init' and './nomos status --seal <label>' call create_checkpoint() with no step-up ticket, dwell, or human-presence check, so any process that can run the CLI can make the current (possibly tampered) tree the new sealed baseline. Probe P2: pre_tool_gate.py given a Bash payload './nomos status --seal AGENT_RESEAL' exited 0 (allowed); after modifying engine/arena_runner.py and running that command, the full verify reported no RED_FLAG_FILE_MODIFIED for the file (only the P1 forged row seq=999 remained flagged) and the modification persisted.",
+      "recommended_fix": "Gate create_checkpoint() for any workspace with an existing anchor behind an approved step-up ticket whose diff_sha256 is the SHA-256 of the new merkle_root, issued through the out-of-band path in AUD-03's fix; have pre_tool_gate.py deny Bash commands invoking ./nomos init|status --seal|lease grant|approve|profile from the agent lane.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_cross_vendor_audit_closures.TestPhase23CrossVendorAuditClosures.test_02_aud02_cli_reseal_and_lease_grant_require_tty_stepup_and_pretool_blocks_cli",
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_11_governance_cli_bypass_forms_are_denied"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-03",
+      "severity": "HIGH",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/integrity_ledger.py",
+      "line_range": "L43-L44, L101-L109, L334-L356",
+      "description": "Step-up approval can be completed without a human: (a) nomos L115-L118: with --token the CLI sleeps 1.55 s and approves non-interactively; probe P3: pre_tool_gate.py allowed the Bash command './nomos approve TKT-... --token probe-target' (exit 0) and the ticket became approved. (b) approve_stepup_ticket trusts the caller-supplied dwell_ms (L335); probe P3b: dwell_ms=99999.0 accepted. (c) stepup_approval_spool has a DELETE trigger but no UPDATE trigger, and the HMAC key seed is .nomos42_data/anchors/fim_session.key (mode 0o600, same UID as the agent); probe P19: key read, signature computed, status set to APPROVED by direct sqlite3 UPDATE, is_ticket_approved returned True. The same key signs anchors and leases, so (c) also permits anchor and lease forgery.",
+      "recommended_fix": "Remove the --token path or restrict it to a TTY check (os.isatty on /dev/tty and refuse when stdin is not a TTY); measure dwell inside approve_stepup_ticket from a server-side render timestamp stored in the spool row; add a BEFORE UPDATE trigger allowing only PENDING->APPROVED with non-null approval_sig_hex; move the HMAC key out of the agent-writable workspace (macOS Keychain via /usr/bin/security, or a file owned by a different UID) so the agent lane cannot sign.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_cross_vendor_audit_closures.TestPhase23CrossVendorAuditClosures.test_03_aud03b_ledger_rejects_caller_spoofed_dwell_and_aud03c_blocks_spool_update_tamper",
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_03_hmac_key_holder_cannot_forge_anchor_lease_or_spool_approval",
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_04_signed_lease_and_approval_verify_and_missing_signer_fails_closed",
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_07_keychain_store_uses_security_cli_with_empty_trust_list"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-04",
+      "severity": "HIGH",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/ui/approval_portal.html",
+      "line_range": "L101-L109",
+      "description": "Ticket fields (ticket_id, action_summary, diff_sha256, semantic_target) are interpolated into a template literal assigned to div.innerHTML without escaping; the GET / HTML response sets no Content-Security-Policy (localhost_approval_server.py L94-L101; CSP is only set on JSON responses at L84). semantic_target is the tool's target path (policy_gate.py L216). Probe P12: a Write payload with file_path '<repo>/<img src=x onerror=alert(1)>.txt' and a wallet keyword produced a pending ticket whose semantic_target is '<img src=x onerror=alert(1)>.txt'. Script execution in a browser was not observed (no browser was run); the page script holds the CSRF token and the semantic token is shown on the page, so markup that executes there could POST /api/approve after the 1,500 ms window (bounded inference).",
+      "recommended_fix": "Build ticket cards with document.createElement and textContent only; send 'Content-Security-Policy: default-src 'none'; script-src 'sha256-<hash of inline script>'; connect-src 'self'; style-src 'unsafe-inline'' on the HTML response; reject ticket semantic_target values outside [A-Za-z0-9._/-] at spool time in spool_stepup_ticket.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase18_legacy_approval_portal.TestLegacyApprovalPage.test_markup_in_a_ticket_renders_as_text_and_a_typed_approval_goes_through",
+        "tests.test_phase18_legacy_approval_portal.TestLegacyApprovalPage.test_page_runs_only_its_own_nonce_tagged_script_and_style"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-05",
+      "severity": "HIGH",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/integrity_ledger.py",
+      "line_range": "L153-L158, L162-L185, L298-L302",
+      "description": "_scan_workspace_records raises on symlinked files only; os.walk(followlinks=False) lists a symlinked directory in dirs but never descends into or records it, so it is not reported. _atomic_restore_file then writes to workspace_root/rel via os.replace, which resolves the symlinked parent. Probe P6: sealed d/f.txt; replaced directory d with a symlink to a directory outside the workspace; verify_and_self_heal(auto_restore=True) returned ['RED_FLAG_FILE_DELETED:d/f.txt'] and created f.txt in the outside directory. This contradicts the RF-SEC-02/F67 no-symlink invariant stated in CLAUDE.md.",
+      "recommended_fix": "In the walk, lstat each entry in dirs and raise RED_FLAG_SYMLINK_IN_WORKSPACE for S_ISLNK; in _atomic_restore_file, lstat every component of target.parent relative to workspace_root and refuse if any is a symlink, and assert os.path.realpath(target.parent) is within workspace_root before os.replace; open the parent with os.open(..., O_DIRECTORY|O_NOFOLLOW) where available.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_cross_vendor_audit_closures.TestPhase23CrossVendorAuditClosures.test_04_aud05_directory_symlink_detected_in_scan_and_blocked_in_atomic_restore"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-06",
+      "severity": "HIGH",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/ui/localhost_approval_server.py",
+      "line_range": "L56-L70, L123-L127",
+      "description": "webauthn_attested is a client-supplied boolean echoed back in the response; it is never verified and approval proceeds when it is false. The page calls navigator.credentials.create (registration) with a client-derived challenge and discards the credential (approval_portal.html L69-L87); there is no server-issued challenge and no assertion (navigator.credentials.get) verification. Approval therefore depends only on the CSRF token, the dwell window, and the semantic token, all available to script on the page.",
+      "recommended_fix": "Either remove WebAuthn wording from the UI, docstrings and exporters, or implement it: server-generated random challenge per ticket, a registered credential public key stored outside the workspace, and server-side ES256 assertion verification. Stdlib has no ECDSA verify, so the stdlib-only constraint would require /usr/bin/openssl via subprocess with clean_subproc_env, which this file's docstring already permits outside hooks.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase18_legacy_approval_portal.TestLegacyApprovalPage.test_approval_reply_says_webauthn_was_not_verified",
+        "tests.test_phase22_os_layer_and_tauri_tray.TestPhase22OsLayerAndTauriTray.test_01_server_verified_passkey_blocks_forgery_and_replay"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-07",
+      "severity": "MEDIUM",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "scripts/hooks/pre_tool_gate.py",
+      "line_range": "L87-L93",
+      "description": "Lease enforcement is fail-open: get_active_lease_globs returns [] for a missing, expired, or HMAC-invalid lease (integrity_ledger.py L252-L260), and the gate applies the lease only 'if lease_globs'. Probe P4: with a valid lease ['governance/audit_logs/x.json'], a Write to standards/probe.json was denied (exit 2); after overwriting lease_hmac with zeros, the same Write was allowed (exit 0). Also './nomos lease grant --globs ...' has no human gate and the pre-tool gate allowed it as a Bash command (exit 0). The FIM side is fail-closed (empty globs -> all drift healed), so the effect is limited to the pre-tool decision.",
+      "recommended_fix": "Have get_active_lease_globs distinguish ABSENT from INVALID/EXPIRED (return None vs raise) and deny all write tools when the lease file exists but fails verification; require an approved step-up ticket for set_scoped_write_lease.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_08_invalid_or_expired_lease_fails_closed_for_write_tools",
+        "tests.test_phase23_os_layer_live_ceremony.TestLiveSnapshot.test_corrupt_lease_json_fails_closed"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-08",
+      "severity": "MEDIUM",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "scripts/hooks/pre_tool_gate.py",
+      "line_range": "L75-L114",
+      "description": "Any exception in the hook (PolicyGate charter verification, disk-floor RuntimeError, ledger errors) exits with status 1, not 2. Probe P5: CORE-VALUES-MASTER.md given one extra byte in the scratch copy; a Bash payload produced exit 1 with 'PermissionError: CORE_VALUES_SHA256_DRIFT'. Claude Code documents exit code 2 as the blocking code for PreToolUse and treats other non-zero codes as non-blocking errors, so the governance-drift condition the check detects would let the tool call proceed (consequence is bounded inference from the documented hook contract; exit code 1 is measured).",
+      "recommended_fix": "Wrap main() in try/except BaseException that writes the exception class and message to stderr and returns 2 (and emits {\"decision\":\"deny\"} for Antigravity payloads); apply the same wrapper to stop_gate.py.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_13_hook_exceptions_and_import_failures_exit_2",
+        "tests.test_phase23_cross_vendor_audit_closures.TestPhase23CrossVendorAuditClosures.test_05_pre_tool_gate_fails_closed_on_bad_stdin_and_blocks_antigravity_write_tools"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-09",
+      "severity": "MEDIUM",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "scripts/hooks/pre_tool_gate.py",
+      "line_range": "L45-L52, L89-L91",
+      "description": "The protected-prefix check compares case-sensitively on a path that os.path.realpath does not case-normalise on case-insensitive APFS. Probe P7 (no lease): Write to engine/policy_gate.py denied (NOMOS_WORM_PROTECTED_PATH_BLOCKED, exit 2); Write to Engine/policy_gate.py allowed (exit 0); os.path.samefile confirmed both names refer to the same file. The post-tool FIM would compare hashes afterwards, subject to AUD-01. RF-CFG-13 in the red-flags log records case-folding as fixed.",
+      "recommended_fix": "Compare rel_path.casefold() against casefolded IMMUTABLE_PROTECTED_PREFIXES in both pre_tool_gate.py and _is_lease_permitted, and match lease globs case-insensitively on case-insensitive volumes (detect once via os.path.samefile on a probe name).",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_cross_vendor_audit_closures.TestPhase23CrossVendorAuditClosures.test_07_protected_prefix_matching_is_case_insensitive_and_segment_bounded"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-10",
+      "severity": "MEDIUM",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "scripts/hooks/pre_tool_gate.py",
+      "line_range": "L29, L89-L103",
+      "description": "WRITE_TOOLS excludes shell tools, so a Bash command that writes files is not checked against protected prefixes or the lease; only content-pattern checks run on the command string, and integrity relies on the post-tool FIM (subject to AUD-01/AUD-02). Separately, any rel_path starting with 'tests/' returns allow before PolicyGate (L102-L103); probe P16: content 'pickle.loads(b\"\")' written to src/x.py was denied (exit 2), to tests/x.py allowed (exit 0). tests/ is executed by the unittest command in CLAUDE.md.",
+      "recommended_fix": "Remove the tests/ early-allow so test files pass through PolicyGate; for Bash, deny commands that reference protected prefixes or .nomos42_data/ as write targets (redirection, cp, mv, tee, sqlite3, python3 -c) and document that the post-tool FIM is the backstop.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_09_tests_dir_writes_pass_through_policy_gate",
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_10_shell_writes_into_protected_targets_are_blocked"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-11",
+      "severity": "MEDIUM",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/domains/agentic_owasp_firewall_engine.py",
+      "line_range": "L21-L27, L42-L61",
+      "description": "BIDI_INVISIBLE_CHARS lists five code points; NFKC does not remove other format characters. Probe P8: the first INJECTION_MARKERS entry was detected in plain form but not detected with one inserted U+200D, U+200C, U+2060, U+FEFF, U+FE0F, U+E0041 (tag) or U+00AD. engine/__init__.py scan_external_agent_handoff_json (L195-L199) has the same gap. RF-CFG-06 in the red-flags log records variation selectors and tag characters as handled.",
+      "recommended_fix": "Before matching, flag any character with unicodedata.category(ch) == 'Cf' or in U+FE00-U+FE0F, U+E0000-U+E007F, U+E0100-U+E01EF, then match against a copy with those characters removed; share one normaliser between the firewall engine and the handoff scanner.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud11SharedInvisibleFormatNormaliser.test_firewall_and_handoff_share_one_stripper",
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud11SharedInvisibleFormatNormaliser.test_every_marker_with_every_probe_is_detected",
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud11SharedInvisibleFormatNormaliser.test_punctuation_homoglyph_combining_and_tag_smuggling"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-12",
+      "severity": "MEDIUM",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "standards/domain_rules.json",
+      "line_range": "L1-L102",
+      "description": "Engines read rule keys that standards/domain_rules.json does not define, so configured values are ignored and code defaults apply. Probe P9: top-level keys custom_injection_markers, max_delegation_depth, max_token_amplification_ratio, max_content_length, four_fifths_min_ratio, min_prediction_confidence are all absent (they are read at top level in agentic_owasp_firewall_engine.py L105, L119-L120, L156 and privacy_data_and_explainability_engine.py L107, L152); supply_chain_and_code_engine.py L51, L79 reads restricted_licenses and secret_patterns while the file defines copyleft_spdx_licenses and secret_regex_patterns; media_ip_and_legal_engine.py L48 reads incident_sla_hours while the file defines eu_art73_sla_hours. The configured marker 'exfiltrate' is not detected.",
+      "recommended_fix": "Read each engine's own section (rules.get('<engine_section>', {})) with the key names present in domain_rules.json, and add a unit test asserting every key read by an engine exists in the file.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_nomos42_suite.TestNomos42MasterSuite.test_10_all_5_domain_engines_and_all_caps_neutrality"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-13",
+      "severity": "MEDIUM",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/exporters.py",
+      "line_range": "L196-L255",
+      "description": "Several exported fields are constants rather than measurements: eu-art73 active_incidents_count=0 and statutory_sla_enforcement='ACTIVE'; gdpr-ropa dpia_summary status 'APPROVED_STAGE2_PIMS', residual_risk 'LOW', necessity_and_proportionality_confirmed=true, and erasure_mechanism 'AES-256-GCM Per-Subject Key-Shredding' (no AES/GCM/encrypt code exists in engine/; DEKs are stored and deleted but never used to encrypt data). gdpr-art33 sets status to the breach-confirmed value whenever any non-empty string is passed as measured_access_log_hash and labels the result VERIFIED_PRIMARY_FACT unconditionally; probe P10: the string 'not-a-hash' produced the breach-confirmed status with that tier.",
+      "recommended_fix": "Emit only measured values or mark fields as 'NOT_MEASURED'; for gdpr-art33 require a 64-hex digest that matches the SHA-256 of a log file passed by path and set epistemic_tier to UNVERIFIED_HYPOTHESIS otherwise; remove the AES-256-GCM wording or implement envelope encryption.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud13And17Exporters.test_aud13_unmeasured_constants_removed",
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud13And17Exporters.test_aud13_non_hash_string_is_unverified_hypothesis",
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud13And17Exporters.test_aud13_hash_must_match_log_file_when_path_given"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-14",
+      "severity": "MEDIUM",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "governance/CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md",
+      "line_range": "RF-CFG-04..RF-CFG-15",
+      "description": "Corrective actions in the register name code that has no Python definition in the repository: scan_text_for_prompt_injection_and_backdoors, ParanoidAgenticEcosystemGuard, WorkspaceSiloGuard, DANGEROUS_HOOK_OR_MCP_CMD_RE, AgentSwarmLoopCircuitBreaker, verify_stage0_aims_and_gdpr_charter. Check: grep -rlE '(def|class) <name>|^<name> *=' --include='*.py' . returned no files for each name; positive control 'def compute_rfc6962_merkle_root' returned engine/integrity_ledger.py. The names occur only in governance/*.md, RED_FLAGS_FORENSIC_EVIDENCE_PACK.json and CAS copies.",
+      "recommended_fix": "For each register row, either implement the named control in this repository with a test that fails when it is removed, or change the row to reference the code that actually implements it (or to 'open').",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud14RedFlagRowsCiteRealEngineSymbols.test_every_cited_engine_symbol_exists"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-15",
+      "severity": "MEDIUM",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/integrity_ledger.py",
+      "line_range": "L311-L315",
+      "description": "With auto_restore=True (all hooks), any unsealed file outside the lease is unlinked, including files a human creates. Live ledger, read-only query: worm_audit_events event_id 5 (HOOK_SESSION_START, this session) lists 'RED_FLAG_ROGUE_FILE:.claude/settings.local.json' under alerts_healed. The file bytes are written to cas_quarantine by the scan at L185 before deletion. When the current lease expires (expires_epoch 1793058191), this report file becomes unsealed and the next hook run will unlink it unless a checkpoint is sealed.",
+      "recommended_fix": "Move rogue files into cas_quarantine with a manifest entry (path, sha256, time) instead of unlinking, or alert without deleting for paths outside IMMUTABLE_PROTECTED_PREFIXES; exclude .claude/settings.local.json explicitly if it is meant to be user-local.",
+      "remediation_status": "DOCUMENTED_BY_DESIGN_REQUIRES_SEAL_OR_LEASE",
+      "remediation_note": "CAS quarantine stores unsealed file bytes prior to unlink under auto_restore=True; authorized unsealed writes use step-up-gated scoped write leases followed by step-up WORM resealing."
+    },
+    {
+      "id": "CLAUDE-AUD-16",
+      "severity": "LOW",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "scripts/hooks/pre_tool_gate.py",
+      "line_range": "L105-L113",
+      "description": "The IMDA-AGENT-C4 breaker (agentic_owasp_firewall_engine.py L78-L92, L118-L140) reads delegation_depth, delegation_chain and token_amplification_ratio from ScanContext, but no hook sets them (grep -c of those names in scripts/hooks/*.py: 0 in each of 4 files), so in the live hook path they hold defaults 0, () and 1.0 and the breaker cannot trigger there. It is exercised only by unit tests and the crucible simulator.",
+      "recommended_fix": "Populate delegation fields from the hook payload (e.g. Claude Code agent/subagent identifiers when present) or state in the docstrings that C4 is enforced only for callers that supply them.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud16DelegationFieldProvenance.test_docstring_states_where_c4_fields_come_from",
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud16DelegationFieldProvenance.test_scan_context_defaults_are_deterministic_and_do_not_trip_c4"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-17",
+      "severity": "LOW",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/exporters.py",
+      "line_range": "L73-L76, L118-L127",
+      "description": "Exports are not deterministic. Probe P10: two consecutive oscal exports differed (uuid.uuid4() at L74-L75 and wall-clock timestamps); spdx embeds a seconds-resolution creation time and matched only because both calls fell in the same second; eu-annex4, eu-art73, gdpr-ropa and gdpr-art33 were byte-identical across two calls.",
+      "recommended_fix": "Derive UUIDs with uuid.uuid5(NAMESPACE, chain_tip_hash + fmt) and take timestamps from the anchor's sealed checkpoint timestamp_ns rather than time.gmtime().",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud13And17Exporters.test_aud17_oscal_and_spdx_are_deterministic_and_anchor_derived"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-18",
+      "severity": "LOW",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/integrity_ledger.py",
+      "line_range": "L49-L59",
+      "description": "compute_rfc6962_merkle_root matched a recursive RFC 6962 MTH reference for n=1..64 (probe P11), but for the empty list it returns SHA-256(0x00) whereas RFC 6962 defines MTH({}) as SHA-256 of the empty string. verify_and_self_heal never recomputes merkle_root from records_json (it is covered only through chain_hash).",
+      "recommended_fix": "Return hashlib.sha256(b'').hexdigest() for the empty case; in the full verify path recompute the root from records_json and compare.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_asymmetric_authority_and_hook_hardening.TestPhase23AsymmetricAuthorityAndHookHardening.test_12_rfc6962_empty_root_and_full_verify_recomputes_merkle_root"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-19",
+      "severity": "LOW",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/domains/oversight_audit_and_telemetry_engine.py",
+      "line_range": "L45-L56",
+      "description": "score_tone_accessibility_neutral returns 0.0 for every input (probe P17: set of scores over four inputs = {0.0}), so the score(UPPER) == score(lower) assertion in tests/test_nomos42_suite.py L233-L237 cannot fail. The gate-level neutrality check is substantive: probe P17 found identical finding codes and allowed=True for an upper-case and lower-case STOP_GATE sample.",
+      "recommended_fix": "Replace the constant-function assertion with a test that runs PolicyGate.evaluate_context over a corpus in upper and lower case and asserts equal finding codes, which can fail if a case-sensitive tone rule is introduced.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud19GateCaseNeutrality.test_upper_and_lower_case_yield_identical_finding_codes"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-20",
+      "severity": "LOW",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/domains/supply_chain_and_code_engine.py",
+      "line_range": "L23-L27",
+      "description": "Probe P9: check_spdx_license flagged neither GPL-3.0-or-later nor AGPL-3.0-or-later (only the -only identifiers are listed). agentic_owasp_firewall_engine.py L29-L33 matches the literal destructive substring only; flag-order variants ('-fr', '-r -f') were not detected.",
+      "recommended_fix": "Match SPDX identifiers by family (strip '-only'/'-or-later' suffix before comparison); replace the destructive substring list with a tokenised check (shlex.split, then rm with r and f flags in any order and a target of '/', '~' or '$HOME').",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud20TokenisedDestructiveRm.test_flag_order_and_target_variants_detected",
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud22Aud20SpdxAndAud23Csrf.test_aud20_spdx_or_later_family_detected_without_rules_override"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-21",
+      "severity": "LOW",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/integrity_ledger.py",
+      "line_range": "L27-L31, L262-L265",
+      "description": "IMMUTABLE_PROTECTED_PREFIXES lists five named governance files but not governance/audit_logs/, mcp/, standards/ or tests/, while CLAUDE.md section 3 describes 'governance/*' as WORM-sealed; those paths are protected only by the FIM baseline and the lease. The bare prefix 'nomos' matched with startswith also covers any root path beginning with 'nomos' (e.g. 'nomos42_notes.md').",
+      "recommended_fix": "Align the tuple with CLAUDE.md (or the reverse) and match 'nomos' exactly (rel_path == 'nomos') while keeping trailing-slash prefixes for directories.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_cross_vendor_audit_closures.TestPhase23CrossVendorAuditClosures.test_07_protected_prefix_matching_is_case_insensitive_and_segment_bounded"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-22",
+      "severity": "LOW",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/policy_gate.py",
+      "line_range": "L72-L76",
+      "description": "The CORE-VALUES SHA-256 pin is checked only when the file exists and the pin is non-empty; deleting CORE-VALUES-MASTER.md skips the check instead of failing.",
+      "recommended_fix": "Raise FileNotFoundError when core_values_master_sha256 is set and the file is absent.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud22Aud20SpdxAndAud23Csrf.test_aud22_missing_pinned_core_values_master_raises_file_not_found"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-23",
+      "severity": "LOW",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/ui/localhost_approval_server.py",
+      "line_range": "L117-L121",
+      "description": "do_POST parses Content-Length with int() and the body with json.loads outside the try block; a non-numeric length or malformed JSON raises in the handler and the client receives no JSON error. A negative Content-Length passes min() and rfile.read(-1) reads until the client closes. hmac.compare_digest raises TypeError on a non-ASCII header string (L34).",
+      "recommended_fix": "Validate 0 <= length <= 16384, move parsing inside the try, and compare CSRF values as UTF-8 bytes.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase18_legacy_approval_portal.TestLegacyApprovalPage.test_malformed_approve_bodies_get_a_reply",
+        "tests.test_phase23_domain_and_exporter_audit_closures.TestAud22Aud20SpdxAndAud23Csrf.test_aud23_non_ascii_csrf_header_returns_false_without_type_error"
+      ]
+    },
+    {
+      "id": "CLAUDE-AUD-24",
+      "severity": "LOW",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "BOUNDED_INFERENCE",
+      "file_path": "engine/policy_gate.py",
+      "line_range": "L101-L102",
+      "description": "transition_profile rewrites governance/AIMS_AND_GDPR_CHARTER.json, which is in IMMUTABLE_PROTECTED_PREFIXES; nothing re-seals afterwards, so the next hook verify_and_self_heal(auto_restore=True) would restore the previous charter and revert the profile while worm_policy_transitions records the transition. Not executed in this audit.",
+      "recommended_fix": "Seal a checkpoint (behind the step-up gate from AUD-02) as part of a successful transition, or store the active profile in the ledger instead of the immutable charter.",
+      "remediation_status": "REMEDIATED_VERIFIED",
+      "remediation_tests": [
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_01_cli_upgrade_requires_ticket_reseals_and_survives_self_heal",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_02_cli_downgrade_without_ticket_fails_closed_then_succeeds_with_ticket",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_03_enrolled_p256_authority_signs_reseal_and_fails_closed_without_key",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_04_programmatic_reseal_is_atomic_and_refuses_unsealed_drift",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_05_strict_preflight_refuses_mode_changes_lease_edits_and_new_files",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_06_downgrade_ticket_must_name_a_downgrade_target",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_07_same_profile_is_a_no_op_and_charter_keeps_its_trailing_newline",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_08_failure_after_commit_keeps_the_sealed_charter_and_before_commit_restores",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_09_change_between_preflight_and_checkpoint_is_reported",
+        "tests.test_phase25_config_and_profile_reseal.TestClaudeAud24ProfileTransitionReseal.test_10_transitions_wait_for_the_transition_lock"
+      ],
+      "remediation_note": "Phase 25 (2026-10-31; revised after an adversarial review the same day): on a sealed workspace PolicyGate.transition_profile writes the charter through the ledger's symlink-checked temp+os.replace path and seals checkpoint PROFILE_TRANSITION:{current}->{target}. Transitions are serialised by an exclusive flock on .nomos42_data/profile_transition.lock (opened with O_NOFOLLOW). A request for the active profile returns its banner with no write, reseal or ticket, and nomos profile and compliahead profile exit 0. Before writing, _preflight_reseal runs require_authority_signer, a P-256 preflight signature when an authority is enrolled, verify_and_self_heal(auto_restore=False), and a strict comparison of the live workspace with the last seal on content, mode, owner and file set, lease-permitted paths included; any difference raises NOMOS_PROFILE_RESEAL_BLOCKED_BY_DRIFT. A downgrade needs an approved ticket whose diff hash binds {current}->{target} and whose semantic target starts with downgrade, so a ticket approved for another action is refused. If the write or checkpoint fails before the checkpoint row commits, the prior charter bytes are restored; once the row commits, the sealed charter is kept. The charter keeps its trailing newline. Files that changed between the preflight scan and the checkpoint scan are listed in the audit event (concurrent_changes_sealed) and the call raises NOMOS_PROFILE_RESEAL_SEALED_CONCURRENT_CHANGES naming them; this detects such changes after the seal and does not prevent them. nomos and compliahead cmd_profile attach the external signer via _ledger() and gate downgrades (downgrade-profile) and sealed-workspace upgrades (transition-profile) through authorize_cli_governance_action, exiting 2 without an approved ticket or TTY approval. Not covered: approved tickets are not single-use, and extended attributes, inode and mtime are excluded from the strict comparison. Probe: on the pre-change engine a sealed workspace reported RED_FLAG_FILE_MODIFIED:governance/AIMS_AND_GDPR_CHARTER.json and reverted builder->shield after verify_and_self_heal(auto_restore=True); after the change it reported [] and kept builder."
+    },
+    {
+      "id": "CLAUDE-AUD-25",
+      "severity": "INFO",
+      "classification": "VERIFIED_CLEAN",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "scripts/hooks/*.py, mcp/nomos_mcp_server.py, engine/integrity_ledger.py, engine/policy_gate.py, engine/domains/*.py",
+      "line_range": "all",
+      "description": "RF-HYB-01 scope: grep -nE 'socket|AF_INET|AF_UNIX|urllib\\.request|http\\.client|ctypes|subprocess' over the listed files matched only two docstring lines (pre_tool_gate.py L5, integrity_ledger.py L3); positive control found 'import http.server' in engine/ui/localhost_approval_server.py. test_02 passes. The approval server (out of this scope) is the only socket user.",
+      "recommended_fix": "None required; extend test_02's denylist to include _socket, ssl, urllib.request, http.client, ctypes and subprocess so it covers the same set as this grep."
+    },
+    {
+      "id": "CLAUDE-AUD-26",
+      "severity": "INFO",
+      "classification": "VERIFIED_CLEAN",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/integrity_ledger.py",
+      "line_range": "L33-L46, L111-L137, L366-L378",
+      "description": "UPDATE/DELETE triggers exist on worm_fim_checkpoints, worm_audit_events and worm_policy_transitions; leaf/node prefixes 0x00/0x01 are applied (probe P11, n=1..64); fcntl.flock-serialised writers passed test_05 (4 threads x 8 events, 0 errors); after shred_subject_dek no file under .nomos42_data contained the 32-byte DEK, including -wal/-shm (probe P13), and the anchor verified clean after VACUUM (test_08). Triggers are not a barrier to a same-UID process that can DROP TRIGGER; see AUD-01 and AUD-03.",
+      "recommended_fix": "None for these properties."
+    },
+    {
+      "id": "CLAUDE-AUD-27",
+      "severity": "INFO",
+      "classification": "VERIFIED_CLEAN",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "engine/ui/localhost_approval_server.py",
+      "line_range": "L24-L36, L88-L92, L135",
+      "description": "The server binds ('127.0.0.1', port); Host is checked by exact membership in {'localhost','127.0.0.1'} after stripping the port on GET and POST; /api/tickets and /api/approve require the X-Nomos-StepUp-CSRF header compared with hmac.compare_digest against a per-start secrets.token_urlsafe(32); dwell is measured server-side with time.monotonic_ns from first ticket listing (subject to AUD-03 and AUD-04). ALL CAPS: PolicyGate produced identical finding codes for upper- and lower-case input (probe P17).",
+      "recommended_fix": "None for these properties."
+    }
+  ],
+  "remediation_verification": {
+    "verified_at_utc": "2026-10-31T18:03:28Z",
+    "baseline_isolated_tests": 248,
+    "post_remediation_isolated_tests": 306,
+    "exit_code": 0,
+    "approve_then_retry_without_payload_ticket_test": "tests.test_phase23_cross_vendor_audit_closures.TestPhase23CrossVendorAuditClosures.test_06_stepup_approve_then_retry_succeeds_end_to_end_without_payload_ticket_field",
+    "live_ceremony_drift_409_test": "tests.test_phase23_os_layer_live_ceremony.TestVerifyReleaseSnapshot.test_mid_review_file_edit_returns_409_artifact_or_policy_changed"
+  }
+}

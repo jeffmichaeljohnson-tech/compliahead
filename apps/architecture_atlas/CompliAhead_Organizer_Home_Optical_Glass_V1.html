@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="description" content="CompliAhead Organizer Home — an offline interactive optical-glass window specimen using illustrative evidence data.">
+  <title>CompliAhead — Organizer Home / Optical Glass V1</title>
+  <link rel="stylesheet" href="optical_glass_v1.css">
+</head>
+<body data-scene="glacier" data-seamless="true" data-layout="window">
+  <svg class="sr-only" aria-hidden="true" focusable="false">
+    <symbol id="ico-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></symbol>
+    <symbol id="ico-shield" viewBox="0 0 24 24"><path d="M12 2.8 20 6v5.7c0 5-3.5 8.2-8 9.5-4.5-1.3-8-4.5-8-9.5V6z"/><path d="m9 12 2.1 2.1L15.7 9"/></symbol>
+    <symbol id="ico-doc" viewBox="0 0 24 24"><path d="M6 2.8h8l4.5 4.5v13.9H6a2 2 0 0 1-2-2V4.8a2 2 0 0 1-2-2z"/><path d="M14 3v5h4.5M8 12h7M8 16h6"/></symbol>
+    <symbol id="ico-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="ico-sliders" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.1" fill="#14231b"/><circle cx="16" cy="12" r="2.1" fill="#14231b"/><circle cx="8" cy="18" r="2.1" fill="#14231b"/></symbol>
+    <symbol id="ico-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.2 6M3 4v7h7"/><path d="M12 7v5l3.3 1.9"/></symbol>
+    <symbol id="ico-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></symbol>
+    <symbol id="ico-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="ico-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4"/></symbol>
+    <symbol id="ico-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="ico-close" viewBox="0 0 24 24"><path d="M5 5 19 19M19 5 5 19"/></symbol>
+    <symbol id="ico-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="ico-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v3"/></symbol>
+    <symbol id="ico-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/></symbol>
+    <symbol id="ico-code" viewBox="0 0 24 24"><path d="m8 5-6 7 6 7m8-14 6 7-6 7m-3-16-3 18"/></symbol>
+    <symbol id="ico-spark" viewBox="0 0 24 24"><path d="m12 2 2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z"/></symbol>
+    <symbol id="ico-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+  </svg>
+  <div class="ambient-field" aria-hidden="true"><div class="wallpaper-ribbon"></div><div class="wallpaper-ribbon secondary"></div><div class="wallpaper-grain"></div></div>
+  <main class="stage">
+    <section class="application" id="application" aria-label="CompliAhead Organizer Home illustrative interactive specimen">
+      <div class="window-bar"><div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div><div class="window-name">CompliAhead / Organizer Home (V1)</div><div class="window-demo"><i></i> <a href="index.html">Atlas Hub</a> · <a href="CompliAhead_OS_Layer_Optical_Glass_V5.html">Open V5 OS Layer</a></div></div>
+      <div class="application-body">
+        <aside class="sidebar" id="sidebar">
+          <a class="brand" href="#home" aria-label="CompliAhead Home"><span class="brand-mark"><svg class="icon icon-lg"><use href="#ico-shield"/></svg></span><span><span class="brand-name">Compli<span>Ahead</span></span><span class="brand-subtitle">Your quiet back office</span></span></a>
+          <p class="nav-label">Workspace</p>
+          <nav class="nav-list" aria-label="Main navigation">
+            <button class="nav-button" data-nav="Home" aria-current="page"><svg class="icon"><use href="#ico-grid"/></svg>Home</button>
+            <button class="nav-button" data-nav="Projects"><svg class="icon"><use href="#ico-folder"/></svg>Projects</button>
+            <button class="nav-button" data-nav="Evidence"><svg class="icon"><use href="#ico-doc"/></svg>Evidence<span class="nav-count">5</span></button>
+            <button class="nav-button" data-nav="Controls"><svg class="icon"><use href="#ico-shield"/></svg>Controls</button>
+            <button class="nav-button" data-nav="Activity"><svg class="icon"><use href="#ico-history"/></svg>Activity</button>
+            <button class="nav-button" data-nav="Settings"><svg class="icon"><use href="#ico-settings"/></svg>Settings</button>
+          </nav>
+          <div class="sidebar-rule"></div>
+          <p class="nav-label">In your orbit</p>
+          <button class="project-row" id="project-chooser"><span class="project-dot"></span><span class="project-name">Atlas workspace<span class="project-meta">12 repositories in scope</span></span><svg class="icon icon-sm"><use href="#ico-chevron"/></svg></button>
+          <div class="sidebar-bottom">
+            <section class="local-card" aria-label="Local guardian settings">
+              <div class="local-card-head"><span>Local Guardian</span><svg class="icon icon-sm"><use href="#ico-shield"/></svg></div>
+              <p id="cpu-description">Quiet monitoring. Local file access stays within your chosen scope.</p>
+              <div class="toggle-line"><span>Eco CPU mode</span><button class="switch" id="eco-switch" role="switch" aria-label="Eco CPU mode" aria-checked="false"></button></div>
+            </section>
+            <div class="profile"><span class="avatar">JJ</span><span><strong>Jeffrey Johnson</strong><small>Workspace owner</small></span><svg class="icon icon-sm"><use href="#ico-chevron"/></svg></div>
+          </div>
+        </aside>
+        <div class="workspace" id="workspace">
+          <header class="topbar">
+            <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon"><use href="#ico-menu"/></svg></button>
+            <div class="breadcrumb">Workspace<svg class="icon"><use href="#ico-chevron"/></svg><strong>Overview</strong></div>
+            <label class="search-wrap"><svg class="icon icon-sm"><use href="#ico-search"/></svg><input type="search" id="search" aria-label="Search evidence artifacts" placeholder="Search evidence, projects..."><kbd>⌘ K</kbd></label>
+            <button class="top-icon" id="notifications" aria-label="View notifications"><svg class="icon icon-sm"><use href="#ico-bell"/></svg><span class="notch"></span></button>
+            <span class="top-divider" aria-hidden="true"></span>
+            <button class="top-icon" id="display-options" aria-label="Display options"><svg class="icon icon-sm"><use href="#ico-sliders"/></svg></button>
+          </header>
+          <div class="workspace-content" id="home">
+            <div class="eyebrow"><span class="line"></span>YOUR CONTROL CENTER <span class="sr-only">Illustrative sample data</span></div>
+            <section class="hero" aria-labelledby="hero-title">
+              <h1 class="hero-title" id="hero-title">Monitoring is <span>active.</span></h1>
+              <div class="hero-sub"><i class="online-dot" id="monitor-dot" aria-hidden="true"></i><span id="monitor-description">12 repositories in scope · Checked 2 min ago</span><button class="scope-button" id="scope-trigger">Inspect scope <svg class="icon icon-sm"><use href="#ico-arrow"/></svg></button></div>
+              <div class="metrics" aria-label="Monitoring overview, sample data">
+                <div class="metric"><div class="metric-label">Watched sources</div><div class="metric-number"><strong id="source-count">12</strong><span>repositories</span></div></div>
+                <div class="metric"><div class="metric-label">Binder artifacts</div><div class="metric-number"><strong>05</strong><span>available</span></div></div>
+                <div class="metric"><div class="metric-label">Needs your review</div><div class="metric-number"><strong>01</strong><span>advisory</span></div></div>
+              </div>
+            </section>
+            <section class="binder-section" aria-labelledby="binder-title">
+              <div class="section-head"><div><h2 id="binder-title">Your Audit Binder</h2><p>Continuously organized evidence, grounded in connected sources.</p></div><button class="subtle-link" id="see-binder">View binder <svg class="icon icon-sm"><use href="#ico-arrow"/></svg></button></div>
+              <div class="binder-list" id="binder-list" aria-label="Evidence artifacts">
+                <button class="binder-row" data-doc="ropa" data-selected="false"><span class="doc-icon"><svg class="icon"><use href="#ico-doc"/></svg></span><span><span class="doc-name">GDPR Record of Processing</span><span class="doc-meta">RoPA · Atlas / customer data · 2m ago</span></span><span class="doc-state">Updated</span><svg class="icon icon-sm doc-chevron"><use href="#ico-chevron"/></svg></button>
+                <button class="binder-row" data-doc="sbom" data-selected="false"><span class="doc-icon violet"><svg class="icon"><use href="#ico-code"/></svg></span><span><span class="doc-name">AI Software Bill of Materials</span><span class="doc-meta">SPDX 3.0 · Atlas / production · 4m ago</span></span><span class="doc-state">Available</span><svg class="icon icon-sm doc-chevron"><use href="#ico-chevron"/></svg></button>
+                <button class="binder-row" data-doc="soa" data-selected="false"><span class="doc-icon cyan"><svg class="icon"><use href="#ico-shield"/></svg></span><span><span class="doc-name">AI Management Statement</span><span class="doc-meta">ISO/IEC 42001 SoA · All projects · 9m ago</span></span><span class="doc-state">Available</span><svg class="icon icon-sm doc-chevron"><use href="#ico-chevron"/></svg></button>
+                <button class="binder-row" data-doc="annex" data-selected="false"><span class="doc-icon amber"><svg class="icon"><use href="#ico-folder"/></svg></span><span><span class="doc-name">EU AI Act Technical File</span><span class="doc-meta">Annex IV · Applicability under review · 14m ago</span></span><span class="doc-state review">Needs review</span><svg class="icon icon-sm doc-chevron"><use href="#ico-chevron"/></svg></button>
+                <button class="binder-row" data-doc="oscal" data-selected="false"><span class="doc-icon mint"><svg class="icon"><use href="#ico-lock"/></svg></span><span><span class="doc-name">Machine-Readable Controls</span><span class="doc-meta">NIST OSCAL · Atlas / baseline · 18m ago</span></span><span class="doc-state">Available</span><svg class="icon icon-sm doc-chevron"><use href="#ico-chevron"/></svg></button>
+                <div class="empty-search" id="empty-search" hidden>No matching artifacts. Try a framework or document name.</div>
+              </div>
+              <section class="advisory" aria-label="Suggested change"><div class="advisory-symbol"><svg class="icon"><use href="#ico-spark"/></svg></div><div><strong>One small improvement identified</strong><p>Advisory / non-blocking suggestion · Reduce sensitive logging in Atlas.</p></div><button class="advisory-action" id="open-advisory">Review change <svg class="icon icon-sm"><use href="#ico-arrow"/></svg></button></section>
+              <p class="footer-note"><strong>Design specimen.</strong> All repository, evidence and scan states are illustrative; no live sources or backend are connected.</p>
+            </section>
+          </div>
+          <button class="drawer-scrim" id="drawer-scrim" aria-label="Close evidence inspector" tabindex="-1"></button>
+          <aside class="inspector drawer-diff" id="inspector" role="dialog" aria-modal="true" aria-labelledby="inspector-title" aria-hidden="true" tabindex="-1">
+            <div class="inspector-top"><div class="inspector-kicker"><span id="inspector-kicker">SUGGESTED IMPROVEMENT / 01</span><button class="close-drawer" id="close-drawer" aria-label="Close inspector"><svg class="icon icon-sm"><use href="#ico-close"/></svg></button></div><h2 id="inspector-title">Review suggested change</h2><p class="inspector-sub" id="inspector-sub">A thoughtful fix, ready for a human decision.</p></div>
+            <div class="inspector-scroll">
+              <div class="diff-only">
+                <div class="chip-row"><span class="chip amber"><i class="dot"></i>Advisory · Non-blocking</span><span class="chip"><svg class="icon icon-sm"><use href="#ico-code"/></svg>Atlas / API</span></div>
+                <div class="label-row"><span>Proposed code adjustment</span><span>5 changed lines</span></div>
+                <div class="diff-box" aria-label="Before and after proposed code diff"><div class="code-head"><svg class="icon"><use href="#ico-code"/></svg> src/middleware/audit.py <em>Python</em></div><div class="code-line neutral"><span>12</span><span>def capture_event(request):</span></div><div class="code-line remove"><span>−</span><span>log_event(request.body)</span></div><div class="code-line add"><span>+</span><span>log_event({</span></div><div class="code-line add"><span>+</span><span>  "event": "release_check",</span></div><div class="code-line add"><span>+</span><span>  "request_id": request.id</span></div><div class="code-line add"><span>+</span><span>})</span></div></div>
+                <div class="label-row"><span>Why this matters</span><span>Privacy guardrail</span></div><p class="explain">Request bodies can include personal or secret data. This proposal limits logging to allowlisted metadata while retaining an event reference.</p>
+                <div class="fine-card"><strong><svg class="icon icon-sm"><use href="#ico-shield"/></svg>Bounded suggestion</strong><p>No file has been changed. Requires write permission, code-owner review, and your normal tests before a merge. The six release gates remain separate.</p></div>
+                <div class="label-row"><span>Review context</span><span>Illustrative</span></div>
+                <dl class="data-list"><div><dt>Repository</dt><dd>atlas-api</dd></div><div><dt>Scope</dt><dd>src/middleware/audit.py</dd></div><div><dt>Automated tests</dt><dd>Not run in this specimen</dd></div><div><dt>Suggestion status</dt><dd>Advisory only</dd></div></dl>
+              </div>
+              <div class="doc-only">
+                <div class="chip-row"><span class="chip green" id="doc-status-chip"><i class="dot"></i>Available</span><span class="chip">Illustrative artifact</span></div>
+                <div class="document-preview"><small>Audit Binder / Artifact preview</small><h3 id="doc-preview-title">GDPR Record of Processing</h3><p id="doc-preview-description">An inspectable record assembled from connected source observations. Human validation of legal scope remains necessary.</p><div class="document-rule"></div><div class="document-mini-row"><span>Evidence scope</span><span id="doc-preview-scope">Atlas / customer data</span></div><div class="document-mini-row"><span>Source type</span><span id="doc-preview-source">Read-only connector</span></div><div class="document-mini-row"><span>Revision</span><span id="doc-preview-revision">Draft / 04</span></div></div>
+                <div class="label-row"><span>Source references</span><span>Sample data</span></div><dl class="data-list"><div><dt>Connected source</dt><dd id="doc-source">atlas-api / schema inventory</dd></div><div><dt>Last successful observation</dt><dd id="doc-checked">2 minutes ago</dd></div><div><dt>Evidence state</dt><dd id="doc-state">Available / inspectable</dd></div><div><dt>Legal conformity</dt><dd>Not assessed by this specimen</dd></div></dl>
+                <div class="fine-card"><strong><svg class="icon icon-sm"><use href="#ico-info"/></svg>Proof vocabulary</strong><p>Artifact availability and recorded source references do not establish legal conformity or independent verification. Review source evidence and applicability before relying on this draft.</p></div>
+              </div>
+            </div>
+            <div class="inspector-bottom"><div class="micro"><svg class="icon icon-sm"><use href="#ico-info"/></svg><span id="drawer-footnote">Reviewing this suggestion does not write code or authorize a release.</span></div><div class="action-row"><button class="button-primary" id="drawer-primary"><span id="drawer-primary-label">Review change</span> <svg class="icon icon-sm"><use href="#ico-arrow"/></svg></button><button class="button-secondary" id="drawer-secondary">Later</button></div></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div class="overlay" id="scope-overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="scope-title" tabindex="-1"><div class="modal-head"><div><span class="modal-sub">Scope disclosure</span><h2 id="scope-title">What we're watching</h2></div><button class="close-drawer" data-close-overlay aria-label="Close scope disclosure"><svg class="icon icon-sm"><use href="#ico-close"/></svg></button></div><p>Monitoring describes only sources you connected and authorized. It is not a claim that every system or legal obligation is covered.</p><ul class="scope-list"><li><span>Workspace</span><strong>Atlas</strong></li><li><span>Monitored repositories</span><strong>12 / selected</strong></li><li><span>Last successful check</span><strong id="scope-last-check">2 min ago</strong></li><li><span>Access</span><strong>Read-only observation</strong></li><li><span>Local file scope</span><strong>Selected folders only</strong></li><li><span>Excluded</span><strong>Unconnected sources</strong></li></ul><div class="modal-notice"><svg class="icon icon-sm"><use href="#ico-info"/></svg>Pausing preserves historical binder artifacts, but stops new observations in this illustrative workspace.</div><div class="modal-actions"><button class="button-secondary" id="simulate-stale">Simulate stale scan</button><button class="button-primary" id="pause-toggle">Pause monitoring</button></div></section></div>
+  <div class="overlay" id="review-overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="review-title" tabindex="-1"><div class="modal-head"><div><span class="modal-sub">Human-in-the-loop</span><h2 id="review-title">Review the proposal</h2></div><button class="close-drawer" data-close-overlay aria-label="Close review dialog"><svg class="icon icon-sm"><use href="#ico-close"/></svg></button></div><p>This specimen can show the decision boundary. It cannot create a pull request, run repository tests, or authorize release execution.</p><ul class="scope-list"><li><span>Environment</span><strong>Production</strong></li><li><span>Project / Release</span><strong>Atlas v23</strong></li><li><span>Proposal</span><strong>Allowlisted event logging</strong></li><li><span>Write permission</span><strong>Not connected</strong></li><li><span>Review state</span><strong>Advisory only</strong></li></ul><div class="modal-notice"><svg class="icon icon-sm"><use href="#ico-lock"/></svg>A real implementation must bind the exact commit digest and policy revision to an authenticated, server-validated review flow before any consequential action.</div><div class="modal-actions"><button class="button-secondary" data-close-overlay>Back to diff</button><button class="button-primary" id="acknowledge">Acknowledge proposal</button></div></section></div>
+  <div class="overlay" id="display-overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="display-title" tabindex="-1"><div class="modal-head"><div><span class="modal-sub">Window materials</span><h2 id="display-title">Connected to your space</h2></div><button class="close-drawer" data-close-overlay aria-label="Close display options"><svg class="icon icon-sm"><use href="#ico-close"/></svg></button></div><p>The surface belongs in your environment. Preview the same glass against three desktop contexts; evidence stays readable in opaque panels.</p><div class="scene-section-heading" id="scene-heading">Illustrative desktop context</div><div class="scene-options" role="radiogroup" aria-labelledby="scene-heading"><button class="scene-choice" type="button" role="radio" data-scene-choice="glacier" aria-checked="true"><span class="scene-swatch glacier"></span><strong>Blue Hour</strong><small>Cool &amp; luminous</small></button><button class="scene-choice" type="button" role="radio" data-scene-choice="midnight" aria-checked="false"><span class="scene-swatch midnight"></span><strong>Midnight</strong><small>Deep violet</small></button><button class="scene-choice" type="button" role="radio" data-scene-choice="graphite" aria-checked="false"><span class="scene-swatch graphite"></span><strong>Graphite</strong><small>Quiet &amp; neutral</small></button></div><ul class="scope-list"><li><span>Seamless window material</span><button class="switch" role="switch" id="seamless-switch" aria-label="Seamless window material" aria-checked="true"></button></li><li><span>Opaque high-contrast</span><button class="switch" role="switch" id="opaque-switch" aria-label="Opaque high-contrast" aria-checked="false"></button></li><li><span>Reduced motion</span><button class="switch" role="switch" id="motion-switch" aria-label="Reduced motion" aria-checked="false"></button></li></ul><p class="reality-note">The wallpaper here is a local simulation. True transparency into a Mac desktop requires native system window materials; HTML alone cannot see behind the browser window.</p><div class="modal-actions"><button class="button-primary" data-close-overlay>Done</button></div></section></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><svg class="icon icon-sm"><use href="#ico-check"/></svg><span id="toast-message"></span></div>
+  <script src="optical_glass_v1.js" defer></script>
+</body>
+</html>

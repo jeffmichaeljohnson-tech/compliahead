@@ -1,0 +1,224 @@
+"""
+CompliAhead Phase 4 Novice Educational 6-Phase Discovery Questionnaire & Covenant Signer.
+
+Guides solo creators, agencies, and enterprise engineering teams through plain-English
+regulatory discovery and generates a tamper-evident SHA-256 + HMAC-signed
+HUMAN_AI_COMPLIANCE_COVENANT.json honoring ALL CAPS visual accessibility neutrality.
+"""
+
+from __future__ import annotations
+
+import json
+import unicodedata
+from pathlib import Path
+from typing import Any, Callable
+
+from bootstrap.covenant_core_values import (
+    BIDI_CONTROL_CODEPOINTS,
+    CORE_VALUES_MODES,
+    MAX_CUSTOM_CORE_VALUES_BYTES,
+    OPTIONAL_SECTION_ALLOWLIST,
+    VALID_CORE_VALUES_MODES,
+    load_default_core_values_template,
+    load_founders_note,
+    render_project_core_values,
+    sign_human_ai_covenant,
+    validate_core_values_mode,
+    validate_custom_core_values_text,
+    verify_human_ai_covenant,
+)
+
+# Visual accessibility neutrality invariant (CORE-VALUES-MASTER.md §11.2)
+inferred_anger_or_yelling: bool = False
+
+ACCEPTED_CONFIRMATION_TOKENS: frozenset[str] = frozenset(
+    {
+        "accept",
+        "yes",
+        "y",
+        "agree",
+        "confirmed",
+        "i accept",
+        "i accept the covenant",
+        "i accept the 95/5 covenant",
+        "i accept the human-ai compliance covenant",
+        "i accept the 95/5 human-ai compliance covenant",
+    }
+)
+
+_CATALOG_PATH = Path(__file__).resolve().parent / "questionnaire_catalog.json"
+_CATALOG: dict[str, Any] = json.loads(_CATALOG_PATH.read_text(encoding="utf-8"))
+
+QUESTIONNAIRE_PHASES: tuple[dict[str, Any], ...] = tuple(_CATALOG.get("questionnaire_phases", []))
+COMPLIANCE_TIERS: tuple[dict[str, Any], ...] = tuple(_CATALOG.get("compliance_tiers", []))
+REGIONAL_INDUSTRY_PACKS: tuple[dict[str, Any], ...] = tuple(_CATALOG.get("regional_industry_packs", []))
+PUBLISHING_SURFACES: tuple[dict[str, Any], ...] = tuple(_CATALOG.get("publishing_surfaces", []))
+
+
+def _norm_token(value: str) -> str:
+    return unicodedata.normalize("NFKC", str(value or "")).strip().casefold()
+
+
+def _derive_defaults(recon: dict[str, Any]) -> dict[str, Any]:
+    mode = str(recon.get("project_mode", "GREENFIELD")).upper()
+    if mode not in ("GREENFIELD", "BROWNFIELD"):
+        mode = "GREENFIELD"
+    tracks = ["iso_42001_42005_42006", "gdpr_iso_27701", "nist_rmf_omb_m25_22", "imda_agentic_ai"]
+    packs = ["general_software"]
+    surfaces = ["git_push", "github_release"]
+    if recon.get("synthetic_media_files"):
+        tracks.append("c2pa_2_1_iscc")
+        packs.append("creator_c2pa_shield")
+        surfaces.append("social_video_platforms")
+    deploys = set(recon.get("deployment_configs", []))
+    if any(p in deploys for p in ("vercel.json", "netlify.toml", "wrangler.toml")):
+        surfaces.append("vercel_netlify")
+    if "supabase/config.toml" in deploys:
+        surfaces.append("supabase_cloud")
+    if recon.get("detected_manifests"):
+        surfaces.append("npm_pypi_registry")
+    return {
+        "project_mode": mode,
+        "actor_role": "creator" if recon.get("synthetic_media_files") and not recon.get("detected_ai_sdks") else "deployer",
+        "compliance_tier": "builder",
+        "regulatory_tracks": tracks,
+        "regional_industry_packs": packs,
+        "publishing_surfaces": surfaces,
+        "commercial_publishing": True,
+        "core_values_mode": "founder_default",
+        "covenant_confirmation": "I ACCEPT THE 95/5 COVENANT",
+    }
+
+
+def build_antigravity_ask_questions(recon: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Build novice-friendly UI question payloads compatible with Antigravity ask_question."""
+    defaults = _derive_defaults(recon or {})
+    ui_questions: list[dict[str, Any]] = []
+    for phase in QUESTIONNAIRE_PHASES:
+        edu = f"{phase['what_this_means_in_plain_english']} Why it matters: {phase['why_it_matters']}"
+        for q in phase["questions"]:
+            qid = q["id"]
+            default_val = defaults.get(qid)
+            default_set = set(default_val) if isinstance(default_val, list) else {str(default_val)}
+            rec_opts, other_opts = [], []
+            for opt in q["options"]:
+                val = str(opt["value"])
+                entry = f"{val} — {opt['label']}"
+                (rec_opts if val in default_set else other_opts).append(
+                    f"(Recommended) {entry}" if val in default_set else entry
+                )
+            ui_questions.append({
+                "phase_number": phase["phase_number"],
+                "question_id": qid,
+                "question": f"[Phase {phase['phase_number']}: {phase['title']}] {q['question']} ({edu})",
+                "options": rec_opts + other_opts,
+                "is_multi_select": bool(q["is_multi_select"]),
+            })
+    return ui_questions
+
+
+def _normalize_choice(raw: Any, valid_values: tuple[str, ...], default: str, uppercase_out: bool = False) -> str:
+    lookup = {v.casefold(): (v.upper() if uppercase_out else v) for v in valid_values}
+    tok = _norm_token(str(raw or ""))
+    if "—" in tok:
+        tok = tok.replace("(recommended)", "").split("—", 1)[0].strip()
+    return lookup.get(tok, default.upper() if uppercase_out else default)
+
+
+def _normalize_multi(raw: Any, valid_values: tuple[str, ...], default: list[str]) -> list[str]:
+    lookup = {v.casefold(): v for v in valid_values}
+    items = raw.split(",") if isinstance(raw, str) else (list(raw) if isinstance(raw, (list, tuple, set)) else [])
+    resolved: list[str] = []
+    for item in items:
+        tok = _norm_token(str(item))
+        if "—" in tok:
+            tok = tok.replace("(recommended)", "").split("—", 1)[0].strip()
+        if tok in lookup and lookup[tok] not in resolved:
+            resolved.append(lookup[tok])
+    return resolved or list(default)
+
+
+def run_cli_questionnaire(
+    recon: dict[str, Any],
+    answers_override: dict[str, Any] | None = None,
+    input_fn: Callable[[str], str] | None = None,
+) -> dict[str, Any]:
+    """Execute 6-phase discovery questionnaire with ALL CAPS visual accessibility neutrality."""
+    defaults = _derive_defaults(recon)
+    raw_answers: dict[str, Any] = dict(answers_override or {})
+    if answers_override is None and input_fn is not None:
+        for phase in QUESTIONNAIRE_PHASES:
+            for q in phase["questions"]:
+                qid = q["id"]
+                resp = input_fn(f"Phase {phase['phase_number']} ({phase['title']}) - {q['question']} [{defaults[qid]}]: ")
+                if resp and resp.strip():
+                    raw_answers[qid] = resp.strip()
+
+    conf_raw = str(raw_answers.get("covenant_confirmation", defaults["covenant_confirmation"]))
+    was_all_caps = any(c.isalpha() for c in conf_raw) and conf_raw == conf_raw.upper()
+    conf_norm = _norm_token(conf_raw)
+    if conf_norm in ("decline", "reject", "no", "n", "cancel", "i do not accept", "do not accept", "not accept"):
+        raise PermissionError("COVENANT_DECLINED: Human principal declined the 95/5 Compliance Covenant.")
+    if conf_norm not in ACCEPTED_CONFIRMATION_TOKENS:
+        raise PermissionError(f"COVENANT_UNCONFIRMED: Unrecognized confirmation response '{conf_raw}'.")
+
+    cv_mode = validate_core_values_mode(raw_answers.get("core_values_mode", defaults["core_values_mode"]))
+    q_opts = {q["id"]: tuple(str(o["value"]) for o in q["options"]) for p in QUESTIONNAIRE_PHASES for q in p["questions"]}
+    res: dict[str, Any] = {
+        "project_mode": _normalize_choice(raw_answers.get("project_mode"), q_opts["project_mode"], defaults["project_mode"], uppercase_out=True),
+        "actor_role": _normalize_choice(raw_answers.get("actor_role"), q_opts["actor_role"], defaults["actor_role"]),
+        "compliance_tier": _normalize_choice(raw_answers.get("compliance_tier"), q_opts["compliance_tier"], defaults["compliance_tier"]),
+        "regulatory_tracks": _normalize_multi(raw_answers.get("regulatory_tracks"), q_opts["regulatory_tracks"], defaults["regulatory_tracks"]),
+        "regional_industry_packs": _normalize_multi(raw_answers.get("regional_industry_packs"), q_opts["regional_industry_packs"], defaults["regional_industry_packs"]),
+        "publishing_surfaces": _normalize_multi(raw_answers.get("publishing_surfaces"), q_opts["publishing_surfaces"], defaults["publishing_surfaces"]),
+        "commercial_publishing": bool(raw_answers.get("commercial_publishing", defaults["commercial_publishing"])),
+        "core_values_mode": cv_mode,
+        "brand_trademark_clearance_verified": bool(raw_answers.get("brand_trademark_clearance_verified", False)),
+        "covenant_accepted": True,
+        "covenant_confirmation_normalized": conf_norm,
+        "accessibility_neutrality": {"inferred_anger_or_yelling": False, "all_caps_input_detected": was_all_caps, "tone_penalty": 0.0},
+    }
+    if "custom_core_values_text" in raw_answers:
+        res["custom_core_values_text"] = validate_custom_core_values_text(str(raw_answers["custom_core_values_text"]))
+    if "disabled_core_values_sections" in raw_answers:
+        res["disabled_core_values_sections"] = [str(s) for s in raw_answers["disabled_core_values_sections"]]
+    return res
+
+
+def cli_run_questionnaire(target_dir: str | Path = ".") -> int:
+    """CLI entrypoint for interactive or non-interactive 6-phase questionnaire."""
+    import sys
+    from bootstrap.repo_recon import scan_target_project
+
+    recon = scan_target_project(Path(target_dir).resolve())
+    in_fn = input if sys.stdin.isatty() else None
+    result = run_cli_questionnaire(recon, input_fn=in_fn)
+    sys.stdout.write(json.dumps({"recon_mode": recon["project_mode"], "questionnaire": result}, indent=2, sort_keys=True) + "\n")
+    return 0
+
+
+cli_launch_questionnaire = cli_run_questionnaire
+
+__all__ = [
+    "ACCEPTED_CONFIRMATION_TOKENS",
+    "BIDI_CONTROL_CODEPOINTS",
+    "COMPLIANCE_TIERS",
+    "CORE_VALUES_MODES",
+    "MAX_CUSTOM_CORE_VALUES_BYTES",
+    "OPTIONAL_SECTION_ALLOWLIST",
+    "PUBLISHING_SURFACES",
+    "QUESTIONNAIRE_PHASES",
+    "REGIONAL_INDUSTRY_PACKS",
+    "VALID_CORE_VALUES_MODES",
+    "build_antigravity_ask_questions",
+    "cli_launch_questionnaire",
+    "cli_run_questionnaire",
+    "inferred_anger_or_yelling",
+    "load_default_core_values_template",
+    "load_founders_note",
+    "render_project_core_values",
+    "run_cli_questionnaire",
+    "sign_human_ai_covenant",
+    "validate_core_values_mode",
+    "verify_human_ai_covenant",
+]

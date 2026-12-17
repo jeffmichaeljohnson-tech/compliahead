@@ -1,0 +1,179 @@
+{
+  "document": "WIN32_OWNER_CUTOVER_CHECKLIST",
+  "version": "1.4",
+  "conformity": "Conformity: NOT CLAIMED",
+  "inferred_anger_or_yelling": false,
+  "scope": "Owner physical-TTY sequence for the canonical owner checkout: seal the integrated lane merge (owner TTY seal 1), promote the staged win32 protected-path patches (W3-GAP-02) into engine/policy_gate.py, engine/integrity_ledger.py, engine/stepup_review.py and nomos, then seal the patched files (owner TTY seal 2).",
+  "route": "Two routes reach owner TTY seal 1. With the stage promoter, governance/STAGE_PROMOTION_AND_CUTOVER_CHECKLIST.json steps 0-4 are steps 0-1 here: skip steps 0-1 and start at step 2 once `./nomos status` reports CLEAN at seq_no 46 (that checklist's steps 6-9 repeat steps 2-4 here). Without it, run every step here. Never run both seal-1 steps: a second seal moves seal 2 to seq_no 48.",
+  "owner_checkout": "<WORKSPACE_ROOT>",
+  "working_directory": "Run every command from <WORKSPACE_ROOT>: ./nomos, scripts/apply_win32_protected_locks.py and the stat paths are relative to it.",
+  "applicator": "scripts/apply_win32_protected_locks.py",
+  "seal_event": "WIN32_PROTECTED_LOCKS_V23",
+  "seal_records_as_is": "For --seal, cmd_status in nomos calls create_checkpoint, which records the scanned tree, and never calls verify_and_self_heal, so the seal does not compare the tree first. A plain `./nomos status` runs that comparison (auto_restore off), and it raises no alert for a path the active lease covers (verify_and_self_heal in engine/integrity_ledger.py). The win32 patches leave it unchanged: the integrity_ledger patch changes only the database lock and the nomos patch only the console the approval prompt opens (patches/staged/integrity_ledger_v23_win32_lock.py and stepup_review_v23_win32_tty.py in the stage). All read on 2026-11-01. So steps 1 and 3 run a plain `./nomos status` and seal only when it shows the expected alerts.",
+  "target_seq_no": 47,
+  "prerequisites": [
+    "governance/STAGE_PROMOTION_AND_CUTOVER_CHECKLIST.json steps 0-4: the staged lane files are promoted with scripts/promote_stage_to_canonical.py and sealed at owner TTY seal 1 (seq_no 45 -> 46). On that route they replace steps 0-1 here, which are then skipped (route).",
+    "The promotion never writes a protected path, so engine/policy_gate.py, engine/integrity_ledger.py, engine/stepup_review.py and nomos still hold their seq_no 45 contents when step 2 starts."
+  ],
+  "protected_targets": [
+    {
+      "path": "engine/policy_gate.py",
+      "canonical_mode": "0o600"
+    },
+    {
+      "path": "engine/integrity_ledger.py",
+      "canonical_mode": "0o600"
+    },
+    {
+      "path": "engine/stepup_review.py",
+      "canonical_mode": "0o644"
+    },
+    {
+      "path": "nomos",
+      "canonical_mode": "0o700"
+    }
+  ],
+  "seq_no_sequence": {
+    "display": "seq_no = 45 -> 46 -> 47",
+    "baseline_seq_no": 45,
+    "after_owner_tty_seal_1": 46,
+    "after_owner_tty_seal_2": 47,
+    "baseline_epistemic_status": "VERIFIED_PRIMARY_FACT",
+    "baseline_basis": "seq_no field of <WORKSPACE_ROOT>/.nomos42_data/anchors/fim_anchor.json, read on 2026-11-01. No stage receipt is cited for this value: the Wave 2, 3, 5 and next-wave receipts that carried a matching sealed_reference_seq_no are held out of the stage (owner decision Q14, 2026-11-02).",
+    "increment_basis": "VERIFIED_PRIMARY_FACT: engine/integrity_ledger.py trigger trg_worm_fim_seq_continuity accepts a checkpoint only at MAX(seq_no) + 1, so each `./nomos status --seal` advances seq_no by exactly one.",
+    "transitions": [
+      {
+        "owner_tty_seal": 1,
+        "from": 45,
+        "to": 46,
+        "event": "chosen by the integrator; no event label is recorded in this repository",
+        "basis": "apps/architecture_atlas/CompliAhead_Architecture_and_Roadmap_Atlas.html:887 in /tmp/ca_v1_next_wave_stage lists 'Host Quarantine Integrator Seal (seq_no = 46)': the lanes are merged, then the WORM checkpoint advances 45 -> 46. The owner anchor still read 45 on 2026-11-01."
+      },
+      {
+        "owner_tty_seal": 2,
+        "from": 46,
+        "to": 47,
+        "event": "WIN32_PROTECTED_LOCKS_V23",
+        "basis": "patches/staged/integrity_ledger_v23_win32_lock.py:5 names the Human Owner step-up promotion `seq_no = 46 -> 47`."
+      }
+    ],
+    "precondition": "Stop at step 0 if `./nomos status` reports a seq_no other than 45, and reconcile the ledger history first. On the stage-promoter route step 0 is skipped and step 2 expects seq_no 46 instead (route). Any other baseline shifts both targets; the applicator does not check seq_no."
+  },
+  "expected_file_modes": {
+    "engine/policy_gate.py": "0o600",
+    "engine/integrity_ledger.py": "0o600",
+    "engine/stepup_review.py": "0o644",
+    "nomos": "0o700",
+    "epistemic_status": "VERIFIED_PRIMARY_FACT",
+    "basis": "stat of <WORKSPACE_ROOT> at 2026-11-01T13:51Z (rw-------, rw-------, rw-r--r--, rwx------); the same values are the TARGETS fallback modes in scripts/apply_win32_protected_locks.py.",
+    "mode_policy": "Step 2 passes --enforce-canonical-modes, so every file that run replaces is written with its TARGETS mode (the canonical_mode_enforcement table); targets that are already patched are not touched. Without the flag each replaced file keeps its current non-zero mode on disk and a zero mode falls back to the TARGETS mode. Rollback always restores each file's prior mode. The ledger's drift check compares sha256 and link count only, so a mode-only change is not reported as drift; step 4 checks the modes with stat."
+  },
+  "canonical_mode_enforcement": {
+    "flag": "--enforce-canonical-modes",
+    "used_in_step": 2,
+    "modes": {
+      "engine/policy_gate.py": "0o600",
+      "engine/integrity_ledger.py": "0o600",
+      "engine/stepup_review.py": "0o644",
+      "nomos": "0o700"
+    },
+    "epistemic_status": "VERIFIED_PRIMARY_FACT",
+    "basis": "TARGETS in scripts/apply_win32_protected_locks.py (lines 31-36) and its --enforce-canonical-modes argument (line 273), read on 2026-11-01.",
+    "note": "engine/policy_gate.py and engine/integrity_ledger.py are written 0o600 and nomos 0o700. engine/stepup_review.py is 0o644 in TARGETS and on the owner checkout, so the flag writes 0o644 for it, not 0o600.",
+    "why": "A widened mode on a staged copy (0o644/0o755) never reaches these files: the promoter skips content-identical files and refuses protected paths, and this flag pins the modes of the files the applicator replaces."
+  },
+  "authority_key": {
+    "env_var": "NOMOS42_AUTHORITY_PRIVKEY_PATH",
+    "default_when_unset_or_empty": "$HOME/.nomos42/keys/iso42001_authority.pem (used only if that file exists)",
+    "requirements": [
+      "absolute path to a regular single-link file, not a symlink",
+      "mode 0o600 and owned by the owner account (POSIX)",
+      "outside the workspace (inode walk over the real path and its parents)",
+      "unencrypted PEM private key",
+      "P-256 (qx, qy) equal to .nomos42_data/anchors/fim_authority_pub.json"
+    ],
+    "check": "--apply always runs the authority-key check (with or without --verify-authority-key) before the confirmation prompt, so a missing or mismatched key stops it before any protected file is written. With --dry-run or --verify the flag prints the result under authority_key. The pin must pass the engine's own normalize_authority_pub (alg ES256, on-curve point, key_id = first 32 hex of SHA-256 over the 64 raw bytes qx || qy). With no fim_authority_pub.json present the check reports NO_AUTHORITY_PIN and passes; with store keychain it reports AUTHORITY_KEY_IN_KEYCHAIN_NOT_CHECKED.",
+    "default_path_note": "The check falls back to the default path when the variable is unset, but the seal step (bootstrap/authority_signer) reads only NOMOS42_AUTHORITY_PRIVKEY_PATH, so export it before each seal; a default-sourced result carries seal_step_requires_export.",
+    "observed_on_owner_checkout": {
+      "epistemic_status": "VERIFIED_PRIMARY_FACT",
+      "basis": "read of the public file and stat of the default key path on 2026-11-01; the private key's contents were not read, so its PEM form and the (qx, qy) match are checked only by --verify-authority-key at the owner TTY.",
+      "fim_authority_pub_json_present": true,
+      "pinned_key_id": "c5a51fc33ed35b611de4132630b4e8d8",
+      "default_key_path_stat": "regular file, mode 0o600, 1 link, owned by the owner account"
+    }
+  },
+  "never_during_this_sequence": [
+    "`./nomos status --heal` before owner TTY seal 1: verify_and_self_heal(auto_restore=True) restores files changed since seq_no 45 and deletes files that checkpoint does not record, which removes the merged lane files.",
+    "`./nomos status --heal` between step 2 and owner TTY seal 2: it restores the four targets to their sealed seq_no 46 contents, which reverts the patch.",
+    "An agent session that loads the ISO-42001 repository hooks (.claude/settings.json -> scripts/hooks/post_tool_shadow.py, session_start.py, stop_gate.py), from the lane merge until owner TTY seal 2: each hook sets ROOT to the owner checkout and calls verify_and_self_heal(auto_restore=True, fast_path=True), which can revert the merged or patched files the same way `--heal` does. Step 3 re-runs --verify and a plain status right before the seal to catch this."
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "title": "Read-only preflight, after the lane merge has landed in the owner checkout",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --dry-run --verify-authority-key"
+      ],
+      "expect": "status reports seq_no 45, with DRIFT_DETECTED alerts only for the merged lane files; dry-run exits 0 with authority_key.status AUTHORITY_KEY_MATCHES_PIN and, for every target, ast_valid true, already_applied false and post_loc <= 380",
+      "seq_no_after": 45,
+      "skip_when": "governance/STAGE_PROMOTION_AND_CUTOVER_CHECKLIST.json steps 0-4 already ran (route): skip this step.",
+      "writes": "Neither command changes a workspace file. `./nomos status` without --heal restores and deletes nothing, but it stores content blobs under .nomos42_data/cas_quarantine (_scan_workspace_records -> _store_cas in engine/integrity_ledger.py)."
+    },
+    {
+      "step": 1,
+      "owner_tty_seal": 1,
+      "title": "Seal the integrated lane merge",
+      "commands": [
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "/opt/homebrew/bin/python3 -I ./nomos status --seal <INTEGRATOR_EVENT>"
+      ],
+      "placeholder": "<INTEGRATOR_EVENT> is the integrator's event label for the merge seal; this repository records none.",
+      "typed_confirmation": "reseal-ledger (exact lowercase), typed at the physical TTY after reviewing the printed step-up ticket for >= 1.5s",
+      "expect": "status still reports seq_no 45 with DRIFT_DETECTED alerts only for the merged lane files, as in step 0 (do not seal otherwise: seal_records_as_is); then status CHECKPOINT_SEALED with anchor seq_no 46; `./nomos status` then reports CLEAN at seq_no 46",
+      "seq_no_after": 46,
+      "skip_when": "governance/STAGE_PROMOTION_AND_CUTOVER_CHECKLIST.json steps 0-4 already ran (route): skip this step. Sealing again here would advance seq_no to 47 before the patches exist."
+    },
+    {
+      "step": 2,
+      "title": "Apply the staged patches at the physical owner TTY",
+      "commands": [
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --apply --verify-authority-key --enforce-canonical-modes"
+      ],
+      "typed_confirmation": "the printed APPLY-WIN32-XXXXXXXX token, typed at /dev/tty (CONIN$ on win32); stdin is not read for it",
+      "signals": "SIGINT, SIGTERM, SIGHUP and SIGQUIT (plus SIGBREAK on win32) are held during the 4-file replace/rollback block and while the outcome JSON is printed, then each one received is re-raised once in arrival order. SIGKILL and power loss cannot be held; after either, run --verify before anything else.",
+      "expect": "status WIN32_PATCHES_APPLIED with authority_key.status AUTHORITY_KEY_MATCHES_PIN; `./nomos status` then reports DRIFT_DETECTED for the four targets until step 3; each replaced target carries its canonical_mode_enforcement mode",
+      "seq_no_after": 46,
+      "note": "The applicator never reseals the WORM anchor.",
+      "precondition": "`./nomos status` reports CLEAN at seq_no 46 (after step 1 here, or after the stage checklist's step 5)."
+    },
+    {
+      "step": 3,
+      "owner_tty_seal": 2,
+      "title": "Seal the patched protected files",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --verify",
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "/opt/homebrew/bin/python3 -I ./nomos status --seal WIN32_PROTECTED_LOCKS_V23"
+      ],
+      "typed_confirmation": "reseal-ledger (exact lowercase), typed at the physical TTY after reviewing the printed step-up ticket for >= 1.5s",
+      "expect": "--verify exits 0 (do not seal otherwise: a non-zero exit means the patch is missing or was reverted), and status reports DRIFT_DETECTED at seq_no 46 with exactly four alerts, RED_FLAG_FILE_MODIFIED for engine/policy_gate.py, engine/integrity_ledger.py, engine/stepup_review.py and nomos (do not seal otherwise: any other alert names a change the seal would also record, seal_records_as_is); then status CHECKPOINT_SEALED with anchor seq_no 47",
+      "seq_no_after": 47
+    },
+    {
+      "step": 4,
+      "title": "Post-seal verification",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --verify",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "stat -f '%Lp %N' engine/policy_gate.py engine/integrity_ledger.py engine/stepup_review.py nomos"
+      ],
+      "expect": "--verify exit 0 (every target already_applied); status CLEAN at seq_no 47; stat prints 600, 600, 644 and 700, the expected_file_modes (stat -c '%a %n' on GNU systems)",
+      "seq_no_after": 47
+    }
+  ],
+  "rollback": "Before step 3, a failed write inside --apply restores every replaced target automatically (prior text and mode). If a restore also fails, the error WIN32_ROLLBACK_INCOMPLETE:<paths> names the files left patched; stop, run --verify and --dry-run, and do not seal. After step 3 the patched files are sealed; reverting them is a new owner step-up change, not an edit."
+}

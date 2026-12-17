@@ -1,0 +1,429 @@
+{
+  "active_governance_profile": "shield",
+  "byoc_socket_delegations": {},
+  "cli_binary": "./nomos",
+  "cross_vendor_impartiality_pair": {
+    "extensions_auditor": "google:gemini-4-argon",
+    "extensions_author": "anthropic:claude-opus",
+    "nomos_core_auditor": "anthropic:claude-opus",
+    "nomos_core_author": "google:gemini-4-argon"
+  },
+  "epistemic_status": "Verified Stage 0 Governance & WORM Ledger Scaffolding",
+  "eu_ai_act_and_pren_18286": {
+    "articles_bound": [
+      "Art_9",
+      "Art_10",
+      "Art_11_Annex_IV",
+      "Art_12",
+      "Art_13",
+      "Art_14",
+      "Art_15",
+      "Art_17",
+      "Art_26",
+      "Art_50_4",
+      "Art_72",
+      "Art_73",
+      "Art_86"
+    ],
+    "clauses_4_to_10_and_annex_za": [
+      "Cl_4",
+      "Cl_5",
+      "Cl_6",
+      "Cl_7",
+      "Cl_8",
+      "Cl_9",
+      "Cl_10",
+      "Annex_ZA"
+    ],
+    "harmonised_standard": "CEN-CENELEC prEN 18286 (EN 18286:2026)",
+    "regulation": "Regulation (EU) 2024/1689"
+  },
+  "gdpr_and_iso_27701_pims": {
+    "art_17_erasure_mechanism": "AES_256_GCM_Per_Subject_Key_Shredding_and_SQLite_Secure_Delete",
+    "art_25_privacy_by_design": "Local_First_Zero_Telemetry_Default",
+    "art_30_ropa_enabled": true,
+    "art_35_dpia_enabled": true,
+    "art_6_lawful_basis": "Explicit_User_Consent_and_Legitimate_Security_Governance",
+    "pims_role": "Local_Sovereign_Controller_Cl7_and_Zero_Knowledge_Processor_Cl8",
+    "pims_standard": "ISO/IEC 27701:2019",
+    "regulation": "Regulation (EU) 2016/679 (GDPR)"
+  },
+  "imda_and_ai_verify": {
+    "agentic_controls_2026": {
+      "IMDA_AGENT_C1": "Action_Space_Bounding",
+      "IMDA_AGENT_C2": "Step_Up_Human_Checkpoints",
+      "IMDA_AGENT_C3": "Cryptographic_Agent_Attribution",
+      "IMDA_AGENT_C4": {
+        "control": "Multi_Agent_Swarm_Loop_Circuit_Breaker",
+        "forbid_cyclic_delegation": true,
+        "max_delegation_depth": 3,
+        "max_token_amplification_ratio": 4.0
+      }
+    },
+    "ai_verify_11_pillars": [
+      "P1_Transparency",
+      "P2_Explainability",
+      "P3_Repeatability_Reproducibility",
+      "P4_Safety",
+      "P5_Security",
+      "P6_Robustness",
+      "P7_Fairness",
+      "P8_Data_Governance",
+      "P9_Accountability",
+      "P10_Human_Agency_Oversight",
+      "P11_Inclusive_Growth_Societal_Environmental_Wellbeing"
+    ],
+    "framework": "Singapore IMDA Model AI / GenAI / 2026 Agentic AI Framework"
+  },
+  "iso_42001_aims": {
+    "annex_a_controls_count": 38,
+    "clauses_4_to_10_bound": [
+      "Clause_4",
+      "Clause_5",
+      "Clause_6",
+      "Clause_7",
+      "Clause_8",
+      "Clause_9",
+      "Clause_10"
+    ],
+    "soa_controls": {
+      "A.10.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.10.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.10.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.10.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.10.4": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.10.4)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.2.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.2.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.2.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.2.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.2.4": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.2.4)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.3.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.3.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.3.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.3.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.4.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.4.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.4.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.4.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.4.4": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.4.4)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.4.5": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.4.5)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.4.6": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.4.6)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.5.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.5.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.5.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.5.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.5.4": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.5.4)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.5.5": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.5.5)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.1.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.1.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.1.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.1.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.2.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.2.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.2.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.2.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.2.4": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.2.4)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.2.5": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.2.5)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.2.6": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.2.6)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.2.7": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.2.7)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.6.2.8": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.6.2.8)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.7.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.7.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.7.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.7.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.7.4": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.7.4)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.7.5": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.7.5)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.7.6": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.7.6)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.8.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.8.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.8.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.8.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.8.4": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.8.4)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.8.5": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.8.5)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.9.2": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.9.2)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.9.3": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.9.3)",
+        "stage_gate": "Stage_0_to_5"
+      },
+      "A.9.4": {
+        "applicable": true,
+        "justification": "Mandatory Stage 0-5 AIMS control (A.9.4)",
+        "stage_gate": "Stage_0_to_5"
+      }
+    },
+    "standard": "ISO/IEC 42001:2023"
+  },
+  "iso_42005_aisia": {
+    "five_pillars": {
+      "1_system_context_and_intended_use": "Universal model-agnostic AI governance & compliance engine",
+      "2_affected_stakeholders_and_human_rights": "Developers, rights holders, data subjects, auditors (CORE-VALUES-MASTER v2.0)",
+      "3_severity_and_likelihood_matrix": "Deterministic 5x5 severity-likelihood gate with fail-closed circuit breaker",
+      "4_reversibility_and_cas_rollback": "Instant byte-for-byte rollback via .nomos42_data/cas_quarantine/",
+      "5_residual_risk_signoff": "Requires explicit human step-up confirmation check (\u00a711.1)"
+    },
+    "standard": "ISO/IEC 42005:2025"
+  },
+  "iso_42006_audit_ledger": {
+    "enforce_independent_did": true,
+    "invariant": "author_did != auditor_did",
+    "stage1_documentation_readiness": "Verified via AIMS_AND_GDPR_CHARTER.json",
+    "stage2_worm_evidence_ledger": ".nomos42_data/worm_ledger.sqlite3",
+    "standard": "ISO/IEC 42006:2025"
+  },
+  "lf_ai_and_data_foundation": {
+    "foundation": "LF AI & Data Foundation (Linux Foundation)",
+    "integrated_projects_count": 11,
+    "projects": [
+      {
+        "id": "AIF360",
+        "license": "Apache-2.0",
+        "repo": "Trusted-AI/AIF360",
+        "surface": "Fairness & Bias Mitigation"
+      },
+      {
+        "id": "ART",
+        "license": "MIT",
+        "repo": "Trusted-AI/adversarial-robustness-toolbox",
+        "surface": "Adversarial Evasion/Poisoning Defense"
+      },
+      {
+        "id": "AIX360",
+        "license": "Apache-2.0",
+        "repo": "Trusted-AI/AIX360",
+        "surface": "Explainability & Art. 86 Counterfactuals"
+      },
+      {
+        "id": "UQ360",
+        "license": "Apache-2.0",
+        "repo": "Trusted-AI/UQ360",
+        "surface": "Uncertainty Quantification (NIST MEASURE 2.6 / ISO A.8.5)"
+      },
+      {
+        "id": "OpenLineage_Marquez",
+        "license": "Apache-2.0",
+        "repo": "OpenLineage/OpenLineage",
+        "surface": "Data & Dataset Lineage (ISO A.7.4)"
+      },
+      {
+        "id": "Docling",
+        "license": "MIT",
+        "repo": "DS4SD/docling",
+        "surface": "Layout-Aware Document Parsing"
+      },
+      {
+        "id": "Feast",
+        "license": "Apache-2.0",
+        "repo": "feast-dev/feast",
+        "surface": "Feature Store Parity & Drift"
+      },
+      {
+        "id": "Milvus",
+        "license": "Apache-2.0",
+        "repo": "milvus-io/milvus",
+        "surface": "Vector Store with GDPR Art. 17 Deletion Receipts"
+      },
+      {
+        "id": "Flyte",
+        "license": "Apache-2.0",
+        "repo": "flyteorg/flyte",
+        "surface": "Reproducible DAG Workflow Lineage"
+      },
+      {
+        "id": "ONNX_Runtime",
+        "license": "Apache-2.0",
+        "repo": "onnx/onnx",
+        "surface": "Sandboxed Portable Model Format"
+      },
+      {
+        "id": "Compliance_Trestle",
+        "license": "Apache-2.0",
+        "repo": "oscal-compass/compliance-trestle",
+        "surface": "NIST OSCAL v1.1.2 Compilers"
+      }
+    ]
+  },
+  "measured_date_utc": "2026-10-26",
+  "nist_ai_rmf_and_omb": {
+    "framework": "NIST AI RMF 1.0 (NIST AI 100-1) & NIST AI 600-1 GenAI Profile",
+    "genai_600_1_risk_domains": [
+      "CBRN_Information_or_Capabilities",
+      "Confabulation",
+      "Dangerous_Violent_or_Hate_Content",
+      "Data_Privacy",
+      "Environmental_Impacts",
+      "Harmful_Bias_and_Homogenization",
+      "Human_AI_Configuration",
+      "Information_Integrity",
+      "Information_Security",
+      "Intellectual_Property",
+      "Obscene_Degrading_or_Abusive_Content",
+      "Value_Chain_and_Component_Integration"
+    ],
+    "omb_directives": {
+      "M_24_10": "Advancing Governance, Innovation, and Risk Management for Agency Use of AI",
+      "M_25_21": "Accelerating Federal Use of AI through Innovation, Governance, and Public Trust (High-Impact AI)",
+      "M_25_22": {
+        "gates": [
+          "M25_22_DATA_PORTABILITY",
+          "M25_22_IP_RETENTION",
+          "M25_22_ANTI_PROPRIETARY_FENCING"
+        ],
+        "title": "Driving Efficient Acquisition of AI in Government (April 3, 2025)"
+      }
+    },
+    "oscal_version": "1.1.2",
+    "subcategory_counts": {
+      "GOVERN": 19,
+      "MANAGE": 13,
+      "MAP": 18,
+      "MEASURE": 22,
+      "TOTAL": 72
+    }
+  },
+  "profile_monotonic_ratchet_enforced": true,
+  "project_codename": "Nomos-42",
+  "s20_domain_partition": {
+    "S20.A": "privacy_data_and_explainability_engine.py (Cross-Store DSAR Purge & Weight Unlearning)",
+    "S20.B": "agentic_owasp_firewall_engine.py (IMDA-AGENT-C3 Principal-Bound OBO Delegation)",
+    "S20.C": "agentic_owasp_firewall_engine.py (EU AI Act Art. 55 & NIST AI 600-1 CBRN/Cyber Uplift Gate)"
+  },
+  "schema_version": "22.0.0",
+  "socketless_hook_invariant": true,
+  "upstream_constitutional_bindings": {
+    "core_values_master_path": "governance/CORE-VALUES-MASTER.md",
+    "core_values_master_sha256": "b402c7b083f580c809ba4a8e6782c10cf571eec5c95f7e091c5f0e838f8b3f1c",
+    "core_values_master_version": "2.0",
+    "forensic_evidence_pack_path": "governance/audit_logs/RED_FLAGS_FORENSIC_EVIDENCE_PACK.json",
+    "forensic_evidence_pack_sha256": "2deb3b7d4fb1336207497273d13b18224db1119c52a62e7a7db0e38fb0e7f1f4",
+    "red_flags_log_path": "governance/CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md",
+    "red_flags_log_sha256": "c09549fa1b1fba9fc47e2f186046b866da23e0ec326c3d93551d0136ac72b51f"
+  },
+  "workspace_root": "."
+}

@@ -1,0 +1,85 @@
+{
+  "schema_version": "v1",
+  "name_for_human": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
+  "name_for_model": "compliahead_compliance_gate",
+  "description_for_human": "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA with tamper-evident WORM gates.",
+  "description_for_model": "CompliAhead provides real-time deterministic compliance checking, gap analysis, and publishing readiness across ISO/IEC 42001, EU AI Act, GDPR, and NIST AI RMF. Call check_compliance_gaps, run_compliance_check, start_compliance_questionnaire, vet_brand_trademark_ipa, verify_publish_readiness, compliahead_autopilot_binder, verify_compliance_binder, check_brand_alignment, and get_readiness_summary. Conformity: NOT CLAIMED.",
+  "tools": [
+    {
+      "name": "check_compliance_gaps",
+      "description": "Runs live repo recon + readiness/publish gap check across all statutory standards.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "run_compliance_check",
+      "description": "Scans code/prompt/manifest text across all 20 compliance surfaces (PolicyGate).",
+      "readOnlyHint": true
+    },
+    {
+      "name": "start_compliance_questionnaire",
+      "description": "Returns the 6-slide Obsidian-and-Lime onboarding flow (Slide 6: completion preview + GET /api/autopilot/binder.zip) at http://localhost:8432/, the 6-phase discovery questionnaire, and the optional Founder's beliefs modes by Jeffrey Michael Johnson.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "vet_brand_trademark_ipa",
+      "description": "Runs 21-feature IPA phonetic + homoglyph + Class 9/42 trademark clearance on candidate app/brand names.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "verify_publish_readiness",
+      "description": "Evaluates 7-gate publishing readiness for a target command (git push, vercel --prod, npm publish, etc.).",
+      "readOnlyHint": true
+    },
+    {
+      "name": "compliahead_autopilot_binder",
+      "description": "Synthesizes or retrieves the live 24/7 Audit Binder (GDPR RoPA, SPDX 3.0.1 AI-SBOM, ISO 42001 SoA, EU AI Act Annex IV, NIST OSCAL) and staged auto-fixes.",
+      "readOnlyHint": false
+    },
+    {
+      "name": "verify_compliance_binder",
+      "description": "Read-only binder check: per-file SHA-256, WORM chain binding, clause section presence and pinned ES256 signature. Conformity: NOT CLAIMED.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "check_brand_alignment",
+      "description": "Read-only check that every distribution and discovery manifest matches governance/brand_tokens.json.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "get_readiness_summary",
+      "description": "Read-only summary of the requirements lock, enrolled ES256 authority key and MCP registry name. Conformity: NOT CLAIMED.",
+      "readOnlyHint": true
+    }
+  ],
+  "auth": {
+    "type": "oauth",
+    "client_url": "https://compliahead.org/oauth/authorize",
+    "scope": "mcp:read mcp:write",
+    "authorization_url": "https://compliahead.org/oauth/token",
+    "authorization_content_type": "application/json",
+    "verification_tokens": {
+      "openai": "openai-verification-token-compliahead-2026"
+    },
+    "pkce_required": true
+  },
+  "api": {
+    "type": "openapi",
+    "url": "https://compliahead.org/v1/openapi.json"
+  },
+  "mcp_endpoint": "https://compliahead.org/mcp",
+  "logo_url": "https://compliahead.org/assets/logo.png",
+  "contact_email": "compliance@compliahead.org",
+  "legal_info_url": "https://compliahead.org/legal/privacy",
+  "conversation_starters": [
+    "Check compliance gaps across my project",
+    "Run a compliance check for GDPR, EU AI Act & ISO 42001",
+    "Start the interactive compliance questionnaire",
+    "Check if my app name has trademark or phonetic conflicts"
+  ],
+  "domain_verification": {
+    "txt_record_name": "_openai-domain-verification",
+    "txt_record_value": "openai-domain-verification=ov-compliahead-42001-gate-2026",
+    "well_known_challenge_path": "/.well-known/openai-apps-challenge"
+  },
+  "agent_plugin_manifest": "platforms/codex_plugin/plugin.json"
+}

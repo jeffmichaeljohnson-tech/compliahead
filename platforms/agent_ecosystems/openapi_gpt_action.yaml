@@ -1,0 +1,268 @@
+openapi: 3.1.0
+info:
+  title: CompliAhead — AI Compliance, Gaps & ISO 42001 Check Action API
+  version: 23.0.0
+  description: >
+    Deterministic ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, OMB M-25-22, and IMDA Agentic AI
+    governance gateway for OpenAI Custom GPT Actions and Enterprise Agents. The /v1 operations run on the
+    owner-started loopback REST gateway (rest_openapi_gateway.py); GET /v1/openapi.json returns the same
+    operations as JSON. The remote MCP server serves only GET /v1/openapi.json; its other /v1 paths return 404.
+    Conformity: NOT CLAIMED.
+servers:
+  - url: https://nomos-local-gateway.internal
+    description: Placeholder for an owner-run TLS tunnel to the loopback REST gateway
+security:
+  - BearerAuth: []
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    ScanRequest:
+      type: object
+      required:
+        - content_text
+      properties:
+        action_type:
+          type: string
+          default: REST_OPENAPI_SCAN
+        tool_name:
+          type: string
+          default: rest_client
+        target_path:
+          type: string
+          default: ""
+        content_text:
+          type: string
+        delegation_depth:
+          type: integer
+          default: 0
+        metadata:
+          type: object
+          additionalProperties: true
+    ScanResponse:
+      type: object
+      required:
+        - allowed
+        - requires_stepup
+        - profile
+        - conformity_banner
+        - findings
+      properties:
+        allowed:
+          type: boolean
+        requires_stepup:
+          type: boolean
+        profile:
+          type: string
+        conformity_banner:
+          type: string
+        stepup_ticket_id:
+          type: string
+        findings:
+          type: array
+          items:
+            type: object
+    StepUpRequest:
+      type: object
+      required:
+        - action_summary
+        - diff_sha256
+        - semantic_target
+      properties:
+        action_summary:
+          type: string
+        diff_sha256:
+          type: string
+        semantic_target:
+          type: string
+    VerifyBinderRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of binder_path, binder_json or binder_zip_b64.
+      properties:
+        binder_path:
+          type: string
+          maxLength: 4096
+          description: Workspace-relative path to a regular, non-symlink .zip auditor pack or .json binder document (<= 16 MiB).
+        binder_json:
+          type: ['object', 'string']
+          description: 'Binder document (object or JSON text): {"entries": {"<zip member name>": "<base64 member bytes>"}}'
+        expected_key_id:
+          type: string
+          pattern: "^[0-9a-f]{32}$"
+          description: Pinned ES256 signer key_id (32 lowercase hex)
+        authority_pub_path:
+          type: string
+          maxLength: 4096
+          description: Workspace-relative path to a regular, non-symlink .json ES256 public key
+        binder_zip_b64:
+          type: string
+          maxLength: 4194304
+          description: Base64 auditor pack .zip bytes (MCP stdio requests stop at 1 MiB per line)
+        authority_pub:
+          type: ['object', 'string']
+          description: ES256 public key {alg, qx, qy, key_id} as an object or JSON text
+paths:
+  /v1/health:
+    get:
+      operationId: getGatewayHealth
+      summary: Gateway liveness and version; reads no ledger state.
+      security: []
+      responses:
+        "200":
+          description: OK
+  /v1/openapi.json:
+    get:
+      operationId: getOpenApiDocument
+      summary: This OpenAPI 3.1 document as JSON.
+      security: []
+      responses:
+        "200":
+          description: OK
+  /v1/compliance-check:
+    post:
+      operationId: runComplianceCheck
+      summary: Scan code, prompts, tool calls or manifests across S1-S20 (same handler as /v1/scan).
+      x-openai-isConsequential: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanRequest"
+      responses:
+        "200":
+          description: Deterministic policy decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanResponse"
+        "400":
+          description: Invalid request
+        "401":
+          description: Missing or invalid Bearer token
+        "413":
+          description: Request body exceeds the size limit (4 MiB for /v1/verify-binder with a valid Bearer token, 256 KiB otherwise)
+  /v1/audit-trail:
+    get:
+      operationId: getAuditTrail
+      summary: Read-only WORM checkpoint chain status and pending step-up tickets.
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Missing or invalid Bearer token
+  /v1/brand-sync:
+    get:
+      operationId: getBrandSyncStatus
+      summary: Read-only brand surface alignment check.
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Missing or invalid Bearer token
+  /v1/readiness-status:
+    get:
+      operationId: getReadinessStatus
+      summary: Read-only requirements lock, authority key and MCP registry summary.
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Missing or invalid Bearer token
+  /v1/verify-binder:
+    post:
+      operationId: verifyComplianceBinder
+      summary: Verify a .zip auditor pack or binder JSON document (application/json, <= 4 MiB body).
+      x-openai-isConsequential: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyBinderRequest"
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: Invalid request
+        "401":
+          description: Missing or invalid Bearer token
+        "413":
+          description: Request body exceeds the size limit (4 MiB for /v1/verify-binder with a valid Bearer token, 256 KiB otherwise)
+        "415":
+          description: Content-Type must be application/json
+  /v1/status:
+    get:
+      operationId: getNomosLedgerStatus
+      summary: WORM ledger drift alerts, active governance profile and conformity banner.
+      responses:
+        "200":
+          description: Current WORM FIM status and conformity banner.
+        "401":
+          description: Missing or invalid Bearer token
+  /v1/scan:
+    post:
+      operationId: evaluateNomosPolicyScan
+      summary: Scan code, prompts, tool calls, or publishing payloads across S1-S20 and CORE-VALUES v2.0.
+      x-openai-isConsequential: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanRequest"
+      responses:
+        "200":
+          description: Deterministic policy decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanResponse"
+        "400":
+          description: Invalid request
+        "401":
+          description: Missing or invalid Bearer token
+        "413":
+          description: Request body exceeds the size limit (4 MiB for /v1/verify-binder with a valid Bearer token, 256 KiB otherwise)
+  /v1/stepup:
+    post:
+      operationId: spoolHumanStepUpTicket
+      summary: Spool a consequential action ticket requiring multi-modal human approval.
+      x-openai-isConsequential: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StepUpRequest"
+      responses:
+        "200":
+          description: Spooled step-up ticket identifier.
+        "400":
+          description: Invalid request
+        "401":
+          description: Missing or invalid Bearer token
+        "413":
+          description: Request body exceeds the size limit (4 MiB for /v1/verify-binder with a valid Bearer token, 256 KiB otherwise)
+  /v1/export:
+    get:
+      operationId: exportComplianceEvidence
+      summary: Export anchor-bound OSCAL, SPDX 3.0.1, EU Annex IV, Art. 73, or GDPR RoPA JSON.
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [oscal, spdx, eu-annex4, eu-art73, gdpr-ropa, gdpr-art33]
+            default: oscal
+      responses:
+        "200":
+          description: Cryptographically anchored evidence bundle.
+        "400":
+          description: Invalid request
+        "401":
+          description: Missing or invalid Bearer token

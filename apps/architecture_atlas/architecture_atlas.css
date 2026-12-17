@@ -1,0 +1,928 @@
+:root {
+  --ca-bg-deep: #0b1326;
+  --ca-reading-dark: #101A18;
+  --ca-accent-sage: #C6F36B;
+  --ca-accent-sage-dim: rgba(198, 243, 107, 0.15);
+  --ca-accent-mint: #5EEAD4;
+  --ca-status-glacier: #78DAE5;
+  --ca-status-glacier-dim: rgba(120, 218, 229, 0.16);
+  --ca-status-amber: #F5C56A;
+  --ca-status-amber-dim: rgba(245, 197, 106, 0.15);
+  --ca-status-coral: #FF827B;
+  --ca-text-primary: #F3F7F4;
+  --ca-text-secondary: #BDD0D9;
+  --ca-text-muted: #8FA6B2;
+  --ca-glass-base: rgba(24, 45, 66, 0.34);
+  --ca-glass-elevated: rgba(16, 33, 51, 0.62);
+  --ca-glass-button: rgba(23, 48, 70, 0.38);
+  --ca-specular: linear-gradient(
+    136deg,
+    rgba(235, 250, 255, 0.44),
+    rgba(215, 239, 251, 0.15) 32%,
+    rgba(196, 228, 246, 0.06) 62%,
+    rgba(223, 246, 255, 0.28)
+  );
+  --ca-radius-lg: 22px;
+  --ca-radius-md: 14px;
+  --ca-radius-sm: 10px;
+  --ca-ease: cubic-bezier(0.22, 0.9, 0.25, 1);
+  --ca-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  --ca-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  min-width: 320px;
+  background: var(--ca-bg-deep);
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  overflow-x: hidden;
+  font: 12.5px/1.5 var(--ca-font-sans);
+  color: var(--ca-text-primary);
+  letter-spacing: -0.008em;
+  background: transparent;
+}
+
+button, a {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #d5f5e4;
+  outline-offset: 3px;
+}
+
+/* V5 Ambient Light Fields (Glacier Default, Midnight, Graphite) */
+.wallpaper {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 58% 64% at 85% 20%, rgba(88, 139, 190, 0.52), transparent 75%),
+    radial-gradient(ellipse 66% 83% at 6% 88%, rgba(59, 78, 151, 0.56), transparent 76%),
+    linear-gradient(130deg, #0b1326, #233557 43%, #132338 74%, #0c1424);
+  z-index: -3;
+  transition: background 0.35s var(--ca-ease);
+}
+
+.wallpaper::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: conic-gradient(
+    from 212deg at 53% 55%,
+    transparent 0 17%,
+    rgba(179, 212, 239, 0.14) 24%,
+    rgba(58, 105, 163, 0.24) 31%,
+    transparent 40% 66%,
+    rgba(148, 167, 209, 0.13) 75%,
+    transparent 89%
+  );
+  filter: blur(32px);
+  transform: rotate(-14deg);
+}
+
+.wallpaper::after {
+  content: "";
+  position: absolute;
+  left: -13%;
+  top: 34%;
+  width: 132%;
+  height: 63%;
+  border-radius: 50%;
+  transform: rotate(-20deg);
+  background: linear-gradient(
+    167deg,
+    transparent 21%,
+    rgba(164, 196, 232, 0.10) 43%,
+    rgba(47, 83, 142, 0.17) 53%,
+    transparent 79%
+  );
+}
+
+body[data-scene="midnight"] .wallpaper {
+  background:
+    radial-gradient(ellipse 66% 69% at 16% 82%, rgba(84, 66, 134, 0.57), transparent 75%),
+    radial-gradient(ellipse 65% 65% at 84% 20%, rgba(45, 81, 133, 0.48), transparent 76%),
+    linear-gradient(130deg, #090c1a, #191e40 49%, #0d1930 86%);
+}
+
+body[data-scene="aurora"] .wallpaper {
+  background:
+    radial-gradient(ellipse 70% 60% at 22% 18%, rgba(94, 234, 212, 0.42), transparent 72%),
+    radial-gradient(ellipse 60% 70% at 82% 76%, rgba(126, 96, 196, 0.44), transparent 74%),
+    linear-gradient(140deg, #071a1f, #123247 46%, #1a1a3c 88%);
+}
+
+body[data-scene="tahoe"] .wallpaper {
+  background:
+    radial-gradient(ellipse 68% 62% at 78% 16%, rgba(245, 197, 106, 0.30), transparent 70%),
+    radial-gradient(ellipse 72% 66% at 18% 84%, rgba(56, 132, 168, 0.50), transparent 76%),
+    linear-gradient(135deg, #0b1a26, #1d4258 48%, #0e2b3a 90%);
+}
+
+body[data-scene="graphite"] .wallpaper {
+  background:
+    radial-gradient(ellipse 62% 80% at 86% 12%, rgba(108, 133, 143, 0.51), transparent 74%),
+    radial-gradient(ellipse 55% 79% at 10% 83%, rgba(64, 89, 98, 0.45), transparent 78%),
+    linear-gradient(133deg, #0a1015, #273640 45%, #111d25);
+}
+
+#bg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: -2;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+/* Untinted V5 Optical Glass Primitives */
+.glass {
+  border: 1px solid transparent;
+  border-radius: var(--ca-radius-lg);
+  background: var(--ca-glass-base) padding-box, var(--ca-specular) border-box;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 24px 62px rgba(0, 0, 0, 0.36),
+    0 5px 17px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(22px) saturate(132%);
+  -webkit-backdrop-filter: blur(22px) saturate(132%);
+}
+
+/* 28px macOS Menu-Bar Guardian Strip (2A Accessory Posture) */
+.os-menubar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  background: rgba(10, 20, 31, 0.46);
+  border-bottom: 1px solid rgba(218, 239, 255, 0.10);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 11px;
+}
+
+.os-menubar-left,
+.os-menubar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.os-menubar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: #eef7fa;
+  text-decoration: none;
+}
+
+.os-menubar-link {
+  color: #c8dce6;
+  text-decoration: none;
+  font-size: 10.5px;
+  transition: color 0.16s ease;
+}
+
+.os-menubar-link:hover {
+  color: #ffffff;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ca-accent-sage);
+  box-shadow: 0 0 0 3px rgba(198, 243, 107, 0.16);
+}
+
+.menubar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(220, 244, 255, 0.22);
+  background: rgba(44, 75, 96, 0.34);
+  color: #eff9fa;
+  font-family: var(--ca-font-mono);
+  font-size: 10px;
+}
+
+/* Sticky Atlas Command Header */
+.topbar {
+  position: sticky;
+  top: 28px;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 24px;
+  background: rgba(12, 24, 39, 0.72);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border-bottom: 1px solid rgba(222, 246, 255, 0.13);
+}
+
+.brand-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(222, 248, 255, 0.28);
+  background: rgba(42, 76, 99, 0.30);
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.brand-title {
+  font-size: 15.5px;
+  font-weight: 680;
+  letter-spacing: -0.025em;
+  color: var(--ca-text-primary);
+}
+
+.brand-sub {
+  font-family: var(--ca-font-mono);
+  font-size: 10.5px;
+  color: var(--ca-text-secondary);
+  margin-top: 2px;
+}
+
+.controls-cluster {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.segmented-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 11px;
+  background: rgba(10, 25, 42, 0.48);
+  border: 1px solid rgba(220, 244, 255, 0.16);
+}
+
+.filter-btn,
+.scene-btn,
+.utility-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ca-text-secondary);
+  font-family: var(--ca-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 8px;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.filter-btn:hover,
+.scene-btn:hover,
+.utility-btn:hover {
+  color: #ffffff;
+  background: rgba(149, 199, 223, 0.12);
+}
+
+.filter-btn.active[data-status-filter="all"] {
+  background: rgba(149, 199, 223, 0.20);
+  color: #ffffff;
+  border-color: rgba(231, 251, 255, 0.36);
+}
+
+.filter-btn.active[data-status-filter="repo"] {
+  background: var(--ca-accent-sage-dim);
+  color: var(--ca-accent-sage);
+  border-color: rgba(198, 243, 107, 0.44);
+}
+
+.filter-btn.active[data-status-filter="external"] {
+  background: var(--ca-status-amber-dim);
+  color: var(--ca-status-amber);
+  border-color: rgba(245, 197, 106, 0.50);
+}
+
+.scene-btn[aria-pressed="true"] {
+  background: rgba(95, 136, 158, 0.34);
+  color: #ffffff;
+  border-color: rgba(234, 251, 255, 0.46);
+}
+
+.utility-btn {
+  background: var(--ca-glass-button);
+  border-color: rgba(216, 239, 250, 0.22);
+  color: #e8f4f5;
+}
+
+.utility-btn[aria-pressed="true"] {
+  border-color: rgba(245, 197, 106, 0.52);
+  color: var(--ca-status-amber);
+  background: rgba(58, 48, 28, 0.42);
+}
+
+/* Main Content Offset Under 28px OS Menu Bar */
+.atlas-shell {
+  padding-top: 28px;
+}
+
+/* 7-Pill KPI Telemetry Ribbon */
+.kpi-ribbon {
+  position: relative;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(140px, 1fr));
+  gap: 10px;
+  padding: 14px 24px 6px;
+  max-width: 1580px;
+  margin: 0 auto;
+}
+
+.kpi-pill {
+  padding: 11px 13px;
+  border-radius: var(--ca-radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.kpi-val {
+  font-family: var(--ca-font-mono);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ca-accent-sage);
+  letter-spacing: -0.02em;
+}
+
+.kpi-pill.external-kpi .kpi-val {
+  color: var(--ca-status-amber);
+}
+
+.menubar-pill-conformity {
+  color: var(--ca-status-amber);
+  border-color: rgba(245, 197, 106, 0.46);
+}
+
+.kpi-lbl {
+  font-size: 10.5px;
+  color: var(--ca-text-secondary);
+}
+
+/* Atlas Scene Stack */
+.atlas-grid {
+  position: relative;
+  z-index: 10;
+  max-width: 1580px;
+  margin: 0 auto;
+  padding: 10px 24px 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.scene-card {
+  padding: 16px 18px 18px;
+  transition: border-color 0.24s ease, opacity 0.24s ease;
+}
+
+
+.scene-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-bottom: 11px;
+}
+
+.scene-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.eyebrow-idx {
+  font-family: var(--ca-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--ca-accent-sage-dim);
+  color: var(--ca-accent-sage);
+  border: 1px solid rgba(198, 243, 107, 0.36);
+}
+
+.scene-title {
+  font-size: 15px;
+  font-weight: 670;
+  letter-spacing: -0.02em;
+  color: #f4fafb;
+}
+
+.badge-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.epistemic-tag {
+  font-family: var(--ca-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.epistemic-tag.gate-repo {
+  background: rgba(22, 62, 52, 0.55);
+  color: var(--ca-accent-sage);
+  border: 1px solid rgba(198, 243, 107, 0.38);
+}
+
+.epistemic-tag.gate-external {
+  background: var(--ca-status-amber-dim);
+  color: var(--ca-status-amber);
+  border: 1px dashed rgba(245, 197, 106, 0.52);
+}
+
+/* Dark Pine / Deep Glacier SVG Stage */
+.diagram-stage {
+  width: 100%;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(25, 48, 72, 0.58), rgba(10, 19, 31, 0.90));
+  border: 1px solid rgba(224, 246, 255, 0.13);
+  border-radius: 15px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+svg.atlas-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+/* Motion-Animated Conduits */
+.conduit-sage {
+  fill: none;
+  stroke: var(--ca-accent-sage);
+  stroke-width: 2.1;
+  stroke-dasharray: 10 6;
+  animation: streamFlow 1.5s linear infinite;
+}
+
+.conduit-mint {
+  fill: none;
+  stroke: var(--ca-accent-mint);
+  stroke-width: 1.9;
+  stroke-dasharray: 8 6;
+  animation: streamFlow 1.9s linear infinite;
+}
+
+.conduit-glacier {
+  fill: none;
+  stroke: var(--ca-status-glacier);
+  stroke-width: 2;
+  stroke-dasharray: 7 6;
+  animation: streamFlow 2.4s linear infinite;
+}
+
+.conduit-amber {
+  fill: none;
+  stroke: var(--ca-status-amber);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 6;
+  animation: streamFlow 2.8s linear infinite;
+}
+
+.pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: beaconPulse 2.4s ease-out infinite;
+}
+
+.arch-node {
+  cursor: pointer;
+  transition: filter 0.18s ease, opacity 0.22s ease;
+}
+
+.arch-node:hover,
+.arch-node:focus-visible {
+  filter: drop-shadow(0 0 10px rgba(198, 243, 107, 0.58));
+  outline: none;
+}
+
+.arch-node[data-epistemic="external"]:hover,
+.arch-node[data-epistemic="external"]:focus-visible {
+  filter: drop-shadow(0 0 10px rgba(245, 197, 106, 0.66));
+}
+
+.arch-node.selected rect,
+.arch-node.selected circle {
+  stroke-width: 2.8;
+}
+
+body[data-status-view="repo"] svg [data-epistemic="external"],
+body[data-status-view="external"] svg [data-epistemic="repo"] {
+  opacity: 0.15;
+  pointer-events: none;
+}
+
+/* Scene 07: Interactive v1 Cross-Platform Ship Matrix */
+.matrix-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.matrix-lead {
+  font-size: 12px;
+  color: var(--ca-text-secondary);
+  max-width: 760px;
+}
+
+.status-filter-bar {
+  display: flex;
+  gap: 4px;
+}
+
+.track-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.track-chip {
+  appearance: none;
+  border: 1px solid rgba(218, 242, 255, 0.20);
+  background: rgba(16, 36, 56, 0.42);
+  color: var(--ca-text-secondary);
+  font-family: var(--ca-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 8px;
+  transition: all 0.16s ease;
+}
+
+.track-chip:hover {
+  color: #ffffff;
+  background: rgba(120, 218, 229, 0.14);
+}
+
+.track-chip.active {
+  color: #ffffff;
+  background: rgba(95, 136, 158, 0.36);
+  border-color: rgba(120, 218, 229, 0.56);
+}
+
+.tracks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.track-card {
+  border-radius: 16px;
+  border: 1px solid rgba(220, 244, 255, 0.16);
+  background: rgba(13, 28, 44, 0.64);
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.track-card[data-track-priority="immediate"] {
+  border-color: rgba(198, 243, 107, 0.36);
+}
+
+.track-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.track-kicker {
+  font-family: var(--ca-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ca-status-glacier);
+  text-transform: uppercase;
+}
+
+.track-card[data-track-priority="immediate"] .track-kicker {
+  color: var(--ca-accent-sage);
+}
+
+.track-name {
+  font-size: 14.5px;
+  font-weight: 670;
+  letter-spacing: -0.02em;
+  color: #f3fafb;
+  margin-top: 2px;
+}
+
+.track-surfaces {
+  font-family: var(--ca-font-mono);
+  font-size: 10px;
+  color: var(--ca-text-muted);
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(220, 244, 255, 0.14);
+  background: rgba(8, 20, 34, 0.54);
+  white-space: nowrap;
+}
+
+/* Dark Pine Evidence Well for Built Baseline */
+.built-well {
+  background: var(--ca-reading-dark);
+  border: 1px solid rgba(198, 243, 107, 0.22);
+  border-radius: 11px;
+  padding: 9px 11px;
+}
+
+.built-well-label {
+  font-family: var(--ca-font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ca-accent-sage);
+  letter-spacing: 0.06em;
+  display: block;
+  margin-bottom: 3px;
+}
+
+.built-well-copy {
+  font-size: 11.5px;
+  color: #d8ece2;
+  line-height: 1.48;
+}
+
+.built-well-copy code,
+.task-copy code {
+  font-family: var(--ca-font-mono);
+  font-size: 10.5px;
+  color: #e8f6fb;
+  background: rgba(255, 255, 255, 0.07);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.task-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  padding-top: 8px;
+  border-top: 1px solid rgba(220, 244, 255, 0.09);
+}
+
+.task-gate-pill {
+  font-family: var(--ca-font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.gate-repo {
+  background: var(--ca-accent-sage-dim);
+  color: var(--ca-accent-sage);
+  border: 1px solid rgba(198, 243, 107, 0.34);
+}
+
+.gate-build {
+  background: var(--ca-status-glacier-dim);
+  color: var(--ca-status-glacier);
+  border: 1px solid rgba(120, 218, 229, 0.38);
+}
+
+.gate-external {
+  background: var(--ca-status-amber-dim);
+  color: var(--ca-status-amber);
+  border: 1px solid rgba(245, 197, 106, 0.40);
+}
+
+.task-copy strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 660;
+  color: #eef7fa;
+  margin-bottom: 2px;
+}
+
+.task-copy span {
+  display: block;
+  font-size: 11.2px;
+  color: var(--ca-text-secondary);
+  line-height: 1.48;
+}
+
+/* Floating Optical Glass Node Inspector Bar */
+.inspector-bar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  width: min(1220px, calc(100vw - 32px));
+  padding: 11px 16px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: rgba(13, 28, 44, 0.86) padding-box, var(--ca-specular) border-box;
+}
+
+.inspector-bar.external-focus {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 20px 50px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(245, 197, 106, 0.42);
+}
+
+.insp-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.insp-title {
+  font-size: 13px;
+  font-weight: 680;
+  color: #f4fafb;
+}
+
+.insp-path {
+  font-family: var(--ca-font-mono);
+  font-size: 11px;
+  color: var(--ca-accent-sage);
+}
+
+.inspector-bar.external-focus .insp-path {
+  color: var(--ca-status-amber);
+}
+
+.insp-verify {
+  font-family: var(--ca-font-mono);
+  font-size: 10.5px;
+  color: var(--ca-text-secondary);
+  background: rgba(8, 20, 32, 0.58);
+  border: 1px solid rgba(220, 244, 255, 0.14);
+  border-radius: 6px;
+  padding: 2px 7px;
+  overflow-wrap: anywhere;
+}
+
+.insp-desc {
+  font-size: 12px;
+  color: var(--ca-text-secondary);
+}
+
+/* Opaque Glass & Reduced Motion Modes */
+body[data-opaque="true"] .glass,
+body[data-opaque="true"] .topbar,
+body[data-opaque="true"] .os-menubar,
+body[data-opaque="true"] .inspector-bar {
+  background: #122735;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: #a8c6d4;
+}
+
+body.motion-paused *,
+body.motion-paused *::before,
+body.motion-paused *::after {
+  animation-play-state: paused !important;
+}
+
+@keyframes streamFlow {
+  from { stroke-dashoffset: 32; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes beaconPulse {
+  0% { transform: scale(0.88); opacity: 0.85; }
+  75% { transform: scale(1.38); opacity: 0; }
+  100% { transform: scale(1.38); opacity: 0; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .topbar, .os-menubar, .inspector-bar {
+    background: #122735;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass, .track-card, .built-well, .diagram-stage {
+    border-color: #d8eaf0 !important;
+  }
+  .brand-sub, .kpi-lbl, .matrix-lead, .task-copy span, .insp-desc {
+    color: #ebf5f7 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 1120px) {
+  .kpi-ribbon {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .tracks-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .os-menubar-right {
+    display: none;
+  }
+  .kpi-ribbon {
+    grid-template-columns: repeat(2, 1fr);
+    padding-inline: 14px;
+  }
+  .atlas-grid {
+    padding-inline: 14px;
+  }
+  .topbar {
+    padding-inline: 14px;
+  }
+  .inspector-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

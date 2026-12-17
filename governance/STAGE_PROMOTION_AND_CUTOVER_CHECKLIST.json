@@ -1,0 +1,264 @@
+{
+  "document": "STAGE_PROMOTION_AND_CUTOVER_CHECKLIST",
+  "version": "1.4",
+  "conformity": "Conformity: NOT CLAIMED",
+  "inferred_anger_or_yelling": false,
+  "scope": "Owner physical-TTY three-seal sequence for the canonical owner checkout: promote the unprotected staged lane files by content diff only and seal them (owner TTY seal 1, STAGE_PROMOTION_V23, seq_no 47 -> 48), apply the staged win32 protected-path patches with canonical modes and seal them (owner TTY seal 2, WIN32_PROTECTED_LOCKS_V23, seq_no 49 -> 50, governance/WIN32_OWNER_CUTOVER_CHECKLIST.json), then install the staged v23 protected wiring (.claude-plugin/plugin.json, .claude-plugin/marketplace.json, .mcp.json and the other patches/apply_protected_wiring.py WIRING_TARGETS) and seal it (owner TTY seal 3, PROTECTED_WIRING_V23, seq_no 50 -> 51). Seals 2 and 3 wait for Wave-7 (seq_no_sequence.seal_order).",
+  "route": "This checklist is the whole sequence. Its steps 0-4 take the place of governance/WIN32_OWNER_CUTOVER_CHECKLIST.json steps 0-1 (the lane-merge preflight and owner TTY seal 1), and its steps 6-9 are that checklist's steps 2-4. Do not also run the WIN32 checklist's steps 0-1: running its step 1 would seal a second time and move seals 2 and 3 one seq_no later. Its seq_no values (45 -> 46 -> 47) predate seal order B; use this checklist's values; steps 10-12 here (seal 3) have no counterpart there.",
+  "owner_checkout": "<WORKSPACE_ROOT>",
+  "working_directory": "Run every command from <WORKSPACE_ROOT> (step 0 starts with the cd): ./nomos, scripts/apply_win32_protected_locks.py and the stat paths are relative to it.",
+  "stage_dir": "/private/tmp/ca_v1_w6_final/stage",
+  "promoter": "scripts/promote_stage_to_canonical.py, run from the stage copy (/private/tmp/ca_v1_w6_final/stage/scripts/) in steps 0-4",
+  "prerequisites": [
+    "The Wave-6 merge (Waves 2-6 and the reconciled autopilot crash-loop fix of checkpoints 46-47), scripts/promote_stage_to_canonical.py included, is in /private/tmp/ca_v1_w6_final/stage, and its gates have passed, before step 0.",
+    "Steps 0-4 run the promoter from the stage because the owner checkout holds neither it nor scripts/apply_win32_protected_locks.py (which it imports) until step 3 promotes them (VERIFIED_PRIMARY_FACT: both absent from <WORKSPACE_ROOT> and the applicator present in the stage, 2026-11-01).",
+    "The stage engine/ is identical to the owner checkout's engine/ (VERIFIED_PRIMARY_FACT: diff -rq -x __pycache__ over both engine/ trees, 20 files, exit 0, re-run for this stage on 2026-11-01), so the protected-prefix and lease checks run the owner's own engine code. Re-check with diff -rq on the day."
+  ],
+  "applicator": "scripts/apply_win32_protected_locks.py",
+  "seq_no_sequence": {
+    "display": "seq_no = 47 -> 48 -> 49 -> 50 -> 51",
+    "baseline_seq_no": 47,
+    "after_owner_tty_seal_1": 48,
+    "after_wave7_promotion_seal": 49,
+    "after_owner_tty_seal_2": 50,
+    "after_owner_tty_seal_3": 51,
+    "seals": [
+      {"owner_tty_seal": 1, "seal": "STAGE_PROMOTION_V23", "tool": "promote_stage_to_canonical.py", "seq_no_after": 48},
+      {"owner_tty_seal": 2, "seal": "WIN32_PROTECTED_LOCKS_V23", "tool": "apply_win32_protected_locks.py", "seq_no_after": 50},
+      {"owner_tty_seal": 3, "seal": "PROTECTED_WIRING_V23", "tool": "apply_protected_wiring.py", "seq_no_after": 51}
+    ],
+    "seal_order": "B, the owner decision of 2026-11-01: seal 1 (steps 0-5) follows the Wave-6 promotion; seals 2 and 3 (steps 6-12) wait until Wave-7 is merged, promoted and sealed under its own checklist (one seal, seq_no 48 -> 49); then seal 2, seal 3, the v23.0.0 tag and a post-sign checksum seal (seq_no 51 -> 52).",
+    "basis": "seq_no field of the owner .nomos42_data/anchors/fim_anchor.json, read on 2026-11-01 (47; checkpoints 46 and 47 are AUTOPILOT_CRASHLOOP_FIX and AUTOPILOT_CRASHLOOP_FIX_PASS2); each seal advances seq_no by exactly one (trg_worm_fim_seq_continuity in engine/integrity_ledger.py). Values after 48 hold only if no other seal happens in between.",
+    "precondition": "Stop at step 0 if `./nomos status` reports a seq_no other than 47, and at step 6 if it reports one other than 49. On any other value, recompute this sequence from the anchor before going on."
+  },
+  "seal_command_note": {
+    "epistemic_status": "VERIFIED_PRIMARY_FACT",
+    "fact": "nomos has no `checkpoint` subcommand; the WORM seal is `./nomos status --seal <EVENT>` (the status parser's --seal argument in nomos, read on 2026-11-01). Every seal below uses that form.",
+    "records_as_is": "For --seal, cmd_status in nomos calls create_checkpoint, which records the scanned tree, and never calls verify_and_self_heal, so the seal does not compare the tree first. A plain `./nomos status` runs that comparison (auto_restore off), and it raises no alert for a path the active lease covers (verify_and_self_heal in engine/integrity_ledger.py). The win32 patches leave it unchanged: the integrity_ledger patch changes only the database lock and the nomos patch only the console the approval prompt opens (patches/staged/integrity_ledger_v23_win32_lock.py and stepup_review_v23_win32_tty.py in the stage). All read on 2026-11-01. So steps 0, 4, 8 and 11 run a plain `./nomos status`, and each seal follows only when that status shows the expected alerts. The seal 3 installer (step 11) also records the tree as it is after its writes (create_checkpoint in apply_protected_wiring)."
+  },
+  "stepup_note": {
+    "epistemic_status": "VERIFIED_PRIMARY_FACT",
+    "basis": "authorize_cli_governance_action and close_pending_stepup_ticket in engine/stepup_review.py, _ext_key_path in bootstrap/authority_signer.py and cmd_lease/cmd_status in nomos, read on 2026-11-01.",
+    "tty": "`lease grant`, `lease clear` and `status --seal` each spool a step-up ticket and read its semantic target from /dev/tty, so stdin must be a terminal. Otherwise the command exits 2 with NOMOS_TTY_STEPUP_REQUIRED [TKT-...]; approve that ticket with `./nomos approve TKT-...` at the physical TTY, then re-run the same command with --ticket TKT-....",
+    "dwell": "An approval typed less than 1500 ms after the ticket was printed is refused (RF-APP-06_DWELL_TOO_SHORT).",
+    "authority_key": "While fim_authority_pub.json is enrolled (it is on the owner checkout), every approval is also signed with the authority key, which the signer reads only from NOMOS42_AUTHORITY_PRIVKEY_PATH (no default path). So steps 1, 4, 5 and 8 export it before their step-up command (the plain status in steps 4 and 8 then also runs the authority pin check, _pin_alerts in nomos); step 7 exports it for the applicator's own authority-key check, and steps 11-12 export it before any `nomos` command and for the wiring installer's signer (cli_signer_for in patches/apply_protected_wiring.py)."
+  },
+  "promotion_rules": {
+    "content_identical": "A path in both trees with equal SHA-256 is skipped whatever its mode, and counted in mode_only_unchanged_skipped_count when the modes differ. It is never written, so a widened stage mode (0o644/0o755) never replaces a canonical 0o600/0o400/0o700 mode.",
+    "refused_exit_2": [
+      "an unreadable directory in either tree (the walk stops instead of skipping it)",
+      "a stage directory and workspace root that are the same or nested",
+      "a symlink, hardlink (st_nlink != 1) or non-regular file in the stage tree",
+      "a workspace target that is a symlink, a hardlink, or under a symlink or a non-directory",
+      "a workspace path component spelled differently from the stage (case-insensitive or Unicode-normalising volumes, the macOS default), and an added path that already exists in the workspace (for example as a directory)",
+      "an added or modified path under IMMUTABLE_PROTECTED_PREFIXES (.nomos42_data/ is never walked, so it cannot be staged at all)",
+      "untracked_in_stage paths when --fail-on-missing-in-stage is passed"
+    ],
+    "skipped_directories": [
+      ".git",
+      ".nomos42_data",
+      ".compliahead_data",
+      "__pycache__",
+      ".pytest_cache",
+      "target",
+      ".claude",
+      ".DS_Store"
+    ],
+    "skipped_stage_dirs_report": "--dry-run lists every skipped stage directory except __pycache__ and .pytest_cache under skipped_stage_dirs. Nothing inside them is compared or written, so review that list in step 0: a change staged there stays behind.",
+    "skipped_files": [
+      ".DS_Store",
+      ".git (a worktree pointer)",
+      "*.pyc",
+      "*.pyo"
+    ],
+    "never_deleted": "Workspace files missing from the stage are reported as untracked_in_stage and left in place.",
+    "added_mode": "0o755 when the stage file has an execute bit, else 0o644; new parent directories 0o755.",
+    "modified_mode": "the canonical mode, plus owner execute (or 0o755 when group/world can read) only when the stage file newly gained an execute bit.",
+    "verify_mode": "--verify exits 0 only when every stage file the walk compares (skipped directories and files left out) has the same SHA-256 as its workspace copy, and 1 when an unprotected one differs or is missing from the workspace; modes are not compared. A differing protected path makes the plan refused (exit 2), so --verify is not run after step 7, where the four protected targets differ from their stage copies by design."
+  },
+  "observed_stage_diff": {
+    "epistemic_status": "VERIFIED_PRIMARY_FACT",
+    "basis": "`promote_stage_to_canonical.py --dry-run` over /private/tmp/ca_v1_w6_final/stage against <WORKSPACE_ROOT>, run 2026-11-01 on the gated Wave-6 stage before this checklist's seq_no update, exit 0, no refusals; plus sha256 and stat of every file under the stage's skipped directories.",
+    "added_count": 100,
+    "modified_count": 128,
+    "unchanged_count": 278,
+    "mode_only_unchanged_skipped_count": 31,
+    "mode_only_protected_count": 11,
+    "untracked_in_stage_count": 0,
+    "skipped_stage_dirs": [
+      ".claude"
+    ],
+    "skipped_content": "The stage's .claude/ holds 2 files, both content-identical to the owner's, and it is the only non-cache directory the walk skips in the stage; the owner's only target/ directory is apps/desktop_shell/src-tauri/target, with 535 empty directories and no files.",
+    "fd_03_reconciliation": "FD-03a/b reported 32 content-identical files with widened modes, 12 of them protected. The walk skips .claude/, which holds the 32nd: .claude/skills/ai-governance-architect/SKILL.md, content-identical, 0o644 in the stage and 0o600 in the owner checkout. .claude/settings.json is content-identical with equal modes. The promoter writes neither.",
+    "snapshot_only": "These counts belong to the trees as read on 2026-11-01. Any change to either tree changes manifest_digest and the confirm phrase, so step 0 is re-run on the day."
+  },
+  "never_during_this_sequence": [
+    "`./nomos status --heal` between step 3 and owner TTY seal 1: verify_and_self_heal(auto_restore=True) restores changed files and deletes files the seq_no 47 checkpoint does not record, unless the active lease covers them.",
+    "`./nomos lease clear` before owner TTY seal 1: the promoted files would lose lease cover against self-heal before they are sealed.",
+    "An agent session that loads the ISO-42001 repository hooks between step 3 and the lease clear in step 5, or between step 7 and owner TTY seal 2 (each hook calls verify_and_self_heal(auto_restore=True); see governance/WIN32_OWNER_CUTOVER_CHECKLIST.json never_during_this_sequence). Once seal 1 records the promoted files, a hook no longer reverts them. Steps 4 and 8 re-run --verify and a plain status right before each seal to catch a revert."
+  ],
+  "steps": [
+    {
+      "step": 0,
+      "title": "Preflight (changes no workspace file)",
+      "commands": [
+        "cd <WORKSPACE_ROOT>",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "/opt/homebrew/bin/python3 -I /private/tmp/ca_v1_w6_final/stage/scripts/promote_stage_to_canonical.py --stage-dir /private/tmp/ca_v1_w6_final/stage --workspace-root <WORKSPACE_ROOT> --dry-run --fail-on-missing-in-stage"
+      ],
+      "writes": "Neither command changes a workspace file. `./nomos status` without --heal restores and deletes nothing, but it stores content blobs under .nomos42_data/cas_quarantine (_scan_workspace_records -> _store_cas in engine/integrity_ledger.py).",
+      "expect": "status reports CLEAN at seq_no 47 (an alert names a change since seq_no 47 that seal 1 would also record: reconcile it first, seal_command_note.records_as_is); dry-run exits 0 with problems [] and untracked_in_stage_count 0, skipped_stage_dirs holds only directories meant to stay behind, and the owner has reviewed the added and modified lists. Record confirm_phrase and recommended_lease_globs from this output.",
+      "seq_no_after": 47
+    },
+    {
+      "step": 1,
+      "title": "Grant a narrow write lease for exactly the promoted paths",
+      "commands": [
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I ./nomos lease grant --label stage_promotion_v23 --ttl 3600 --globs <each recommended_lease_globs entry from step 0, single-quoted>"
+      ],
+      "quoting": "Single-quote every glob: an escaped name such as 'docs/a[[]1].md' would otherwise be expanded by zsh (or abort the command with 'no matches found'). The ledger matches globs with fnmatch, so the [c] escapes match the literal path.",
+      "typed_confirmation": "grant-write-lease (the step-up semantic target), typed at the physical TTY after reviewing the printed ticket for >= 1.5s",
+      "basis": "authorize_cli_governance_action in engine/stepup_review.py. With fim_authority_pub.json enrolled, the lease is also signed with the authority key (nomos _ledger; grant_scoped_write_lease in engine/stepup_review.py).",
+      "expect": "the lease JSON lists only the recommended paths; protected paths are never leased (is_immutable_protected_path)",
+      "seq_no_after": 47
+    },
+    {
+      "step": 2,
+      "title": "Verify the lease covers every promoted path",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I /private/tmp/ca_v1_w6_final/stage/scripts/promote_stage_to_canonical.py --stage-dir /private/tmp/ca_v1_w6_final/stage --workspace-root <WORKSPACE_ROOT> --verify-lease"
+      ],
+      "expect": "exit 0 with unleased_paths []; exit 2 with ACTIVE_WRITE_LEASE_MISSING or PATHS_NOT_LEASED means return to step 1",
+      "seq_no_after": 47
+    },
+    {
+      "step": 3,
+      "title": "Promote at the physical owner TTY",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I /private/tmp/ca_v1_w6_final/stage/scripts/promote_stage_to_canonical.py --stage-dir /private/tmp/ca_v1_w6_final/stage --workspace-root <WORKSPACE_ROOT> --apply --prune-empty-tauri-target"
+      ],
+      "typed_confirmation": "the confirm_phrase recorded in step 0, typed at /dev/tty (CONIN$ on win32); stdin is not read for it. The prompt shows the counts and the first 16 hex of manifest_digest but not the phrase, so a plan that changed since the review cannot be confirmed.",
+      "signals": "Ctrl-C at the prompt aborts with INTERRUPTED_BEFORE_WRITE and nothing written. From the moment the phrase is accepted, SIGINT, SIGTERM, SIGHUP and SIGQUIT (plus SIGBREAK on win32) are held while files are written or rolled back and while the outcome JSON is printed, then delivered. A failed write restores every modified file (bytes and mode) and removes every added file and created directory. SIGKILL and power loss cannot be held; after either, run --dry-run before anything else.",
+      "expect": "status STAGE_PROMOTED; written lists every added and modified path; pruned_dirs lists the empty directories removed under apps/desktop_shell/src-tauri/target",
+      "seq_no_after": 47
+    },
+    {
+      "step": 4,
+      "owner_tty_seal": 1,
+      "title": "Verify and seal the promotion",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I /private/tmp/ca_v1_w6_final/stage/scripts/promote_stage_to_canonical.py --stage-dir /private/tmp/ca_v1_w6_final/stage --workspace-root <WORKSPACE_ROOT> --verify",
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "/opt/homebrew/bin/python3 -I ./nomos status --seal STAGE_PROMOTION_V23"
+      ],
+      "seal_label": "STAGE_PROMOTION_V23 is this checklist's event label for owner TTY seal 1 (seq_no_sequence.seals); governance/WIN32_OWNER_CUTOVER_CHECKLIST.json leaves the seal 1 label to the integrator.",
+      "typed_confirmation": "reseal-ledger (exact lowercase), typed at the physical TTY after reviewing the printed step-up ticket for >= 1.5s",
+      "expect": "--verify exits 0, and status reports CLEAN at seq_no 47: the active lease covers the promoted paths, so any alert names another change since seq_no 47 that the seal would also record (seal_command_note.records_as_is). Do not seal otherwise. Then status CHECKPOINT_SEALED with anchor seq_no 48",
+      "timing": "Seal before the step 1 lease expires (--ttl 3600 seconds). The seal itself does not read the lease (create_checkpoint records the tree as it is), but once the lease lapses `./nomos status` reports the added files as RED_FLAG_ROGUE_FILE and the modified ones as RED_FLAG_FILE_MODIFIED, and any self-heal (--heal, or a repository hook) deletes or restores them (verify_and_self_heal in engine/integrity_ledger.py).",
+      "seq_no_after": 48
+    },
+    {
+      "step": 5,
+      "title": "Close the lease",
+      "commands": [
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I ./nomos lease clear",
+        "/opt/homebrew/bin/python3 -I ./nomos status"
+      ],
+      "typed_confirmation": "clear-write-lease (the step-up semantic target), typed at the physical TTY after reviewing the printed ticket for >= 1.5s",
+      "basis": "the approval of the clear-write-lease ticket is signed with the authority key (stepup_note), so the export is needed here as well",
+      "expect": "LEASE_CLEARED; status CLEAN at seq_no 48",
+      "seq_no_after": 48
+    },
+    {
+      "step": 6,
+      "title": "Protected win32 lock cutover preflight",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --dry-run --verify-authority-key"
+      ],
+      "expect": "exit 0 with authority_key.status AUTHORITY_KEY_MATCHES_PIN and already_applied false for every target",
+      "seq_no_after": 49
+    },
+    {
+      "step": 7,
+      "title": "Apply the protected patches with canonical modes",
+      "commands": [
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --apply --verify-authority-key --enforce-canonical-modes"
+      ],
+      "typed_confirmation": "the printed APPLY-WIN32-XXXXXXXX token, typed at /dev/tty (CONIN$ on win32)",
+      "expect": "status WIN32_PATCHES_APPLIED; engine/policy_gate.py and engine/integrity_ledger.py written 0o600, engine/stepup_review.py 0o644, nomos 0o700 (the TARGETS modes)",
+      "seq_no_after": 49
+    },
+    {
+      "step": 8,
+      "owner_tty_seal": 2,
+      "title": "Verify and seal the protected patches",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --verify",
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "/opt/homebrew/bin/python3 -I ./nomos status --seal WIN32_PROTECTED_LOCKS_V23"
+      ],
+      "typed_confirmation": "reseal-ledger (exact lowercase), typed at the physical TTY after reviewing the printed step-up ticket for >= 1.5s",
+      "expect": "--verify exits 0, and status reports DRIFT_DETECTED at seq_no 49 with exactly four alerts, RED_FLAG_FILE_MODIFIED for engine/policy_gate.py, engine/integrity_ledger.py, engine/stepup_review.py and nomos: no lease is active after step 5, so any other alert names a change seal 2 would also record (seal_command_note.records_as_is). Do not seal otherwise. Then status CHECKPOINT_SEALED with anchor seq_no 50",
+      "seq_no_after": 50
+    },
+    {
+      "step": 9,
+      "title": "Post-seal verification",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --verify",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "stat -f '%Lp %N' engine/policy_gate.py engine/integrity_ledger.py engine/stepup_review.py nomos"
+      ],
+      "expect": "--verify exits 0; status CLEAN at seq_no 50; stat prints 600, 600, 644 and 700 (stat -c '%a %n' on GNU systems)",
+      "note": "The promoter's --verify is not repeated here (promotion_rules.verify_mode). Step 8's status showed that nothing outside the four targets had changed since seal 1, and CLEAN at seq_no 50 here means the tree still matches what seal 2 recorded.",
+      "seq_no_after": 50
+    },
+    {
+      "step": 10,
+      "title": "Protected wiring preflight (changes no workspace file)",
+      "commands": [
+        "/opt/homebrew/bin/python3 -I ./patches/apply_protected_wiring.py --verify-only"
+      ],
+      "expect": "exit 0 with valid true, violations [] and files_verified 9 (WIRING_TARGETS: the six v23 engine/hook/skill targets plus claude_plugin_v23.json -> .claude-plugin/plugin.json, claude_marketplace_v23.json -> .claude-plugin/marketplace.json and mcp_root_v23.json -> .mcp.json). Any violation stops the sequence here: MISSING_STAGED_FILE, STAGED_FILE_NOT_REGULAR (a symlink or a hardlinked file), NOT_UTF8, SYNTAX_ERROR, ENGINE_LOC_EXCEEDED, INVALID_SKILL_FRONTMATTER, JSON_PARSE_ERROR (not strict JSON: a BOM, a duplicate key, NaN or Infinity), JSON_SHAPE_ERROR (a missing required member, an empty mcpServers or a skills path that does not start with ./), HOST_PATH_LEAK (a home-directory path in any string, or an absolute MCP command or argument) or STALE_VERSION (a version other than 23.0.0, or a v22 nomos42 identity string). Unknown arguments exit 2 with WIRING_UNKNOWN_ARGUMENTS, so a mistyped --verify-only never applies.",
+      "basis": "verify_staged_bundle in patches/apply_protected_wiring.py; patches/staged/ arrives in the owner checkout through the step 3 promotion (patches/ is not a protected prefix).",
+      "seq_no_after": 50
+    },
+    {
+      "step": 11,
+      "owner_tty_seal": 3,
+      "title": "Apply the protected wiring and seal it (PROTECTED_WIRING_V23)",
+      "commands": [
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "/opt/homebrew/bin/python3 -I ./patches/apply_protected_wiring.py"
+      ],
+      "typed_confirmation": "the printed APPLY-WIRING-XXXXXXXX token, typed at /dev/tty (CONIN$ on win32); stdin must be an interactive terminal (WIRING_APPLY_REQUIRES_OWNER_TTY otherwise) and is not read for it. A wrong token exits 2 with WIRING_APPLY_CONFIRMATION_MISMATCH and writes nothing.",
+      "expect": "status reports CLEAN at seq_no 50 (any alert names a change since seal 2 that the wiring seal would also record: reconcile it first and do not apply). Then the installer prints the verified bundle and the token prompt; after the token it prints status WIRING_APPLIED_AND_SEALED, applied_paths listing all nine destinations, and an anchor with seq_no 51. The anchor JSON has no event_type field: the event OWNER_V23_PROTECTED_WIRING_SEAL is recorded in the ledger's worm_fim_checkpoints row for seq_no 51.",
+      "seal_mechanism": "The installer seals by itself (PersistentWormLedgerFIM.create_checkpoint, event OWNER_V23_PROTECTED_WIRING_SEAL); there is no separate `./nomos status --seal` and no step-up ticket. Two gates come before any write. First the authority key: with fim_authority_pub.json enrolled, the key at NOMOS42_AUTHORITY_PRIVKEY_PATH (or --authority-key <absolute pem path>, 0600, outside the workspace) must match the enrolled pin (preflight_authority_signer, domain WIRING-PREFLIGHT), checked before the prompt. Then the typed token: it is a digest of every destination and the sha256 of the staged bytes verified for it, so a staged file that changes after the review refuses with WIRING_BUNDLE_CHANGED_SINCE_CONFIRMATION, and one that changes between verification and its write refuses with WIRING_STAGED_FILE_CHANGED_AFTER_VERIFY (both followed by the rollback below). SIGINT, SIGTERM, SIGHUP and SIGQUIT (SIGBREAK on win32) are held during the writes and the seal and delivered after the outcome prints.",
+      "writes": "Each destination is written atomically with its WIRING_TARGETS mode (.claude-plugin/plugin.json, .claude-plugin/marketplace.json and .mcp.json 0o600; nomos and scripts/hooks/stop_gate.py 0o700); a missing parent directory is created 0o755; a symlinked or non-directory parent and a non-regular destination are refused before any write. engine/integrity_ledger.py and nomos keep the seal 2 win32 lock/TTY transforms (_render_wiring_payload re-applies them when the prior file holds the marker).",
+      "rollback": "A failed write or a failed seal restores every destination the run wrote to its prior bytes and mode, removes the ones that did not exist and the empty directories the run created, and leaves seq_no at 50. A restore that fails exits 2 with WIRING_ROLLBACK_INCOMPLETE:<paths>: stop, run --verify-only and nomos status, and do not seal.",
+      "seq_no_after": 51
+    },
+    {
+      "step": 12,
+      "title": "Post-seal-3 verification",
+      "commands": [
+        "export NOMOS42_AUTHORITY_PRIVKEY_PATH=\"$HOME/.nomos42/keys/iso42001_authority.pem\"",
+        "/opt/homebrew/bin/python3 -I ./nomos status",
+        "/opt/homebrew/bin/python3 -I scripts/apply_win32_protected_locks.py --verify",
+        "stat -f '%Lp %N' .claude-plugin/plugin.json .claude-plugin/marketplace.json .mcp.json engine/integrity_ledger.py nomos",
+        "cmp patches/staged/claude_marketplace_v23.json .claude-plugin/marketplace.json"
+      ],
+      "expect": "status CLEAN at seq_no 51; --verify exits 0 (the win32 transforms survived the wiring); stat prints 600, 600, 600, 600 and 700 (stat -c '%a %n' on GNU systems); cmp exits 0.",
+      "seq_no_after": 51
+    }
+  ],
+  "detail_for_seal_2": "governance/WIN32_OWNER_CUTOVER_CHECKLIST.json steps 2-4 hold the full detail for steps 7-9 here (authority key requirements, rollback, signals).",
+  "detail_for_seal_3": "patches/apply_protected_wiring.py (WIRING_TARGETS, verify_staged_bundle, apply_protected_wiring) and tests/test_v1_w6_lane1_protected_wiring_and_cutover.py hold the detail for steps 10-12. Before seal 3, .claude-plugin/ and .mcp.json are protected paths an agent cannot write, so the root plugin, marketplace and MCP manifests exist only as patches/staged/claude_plugin_v23.json, claude_marketplace_v23.json and mcp_root_v23.json.",
+  "rollback": "Before step 4, a failed write inside --apply restores the workspace automatically; STAGE_ROLLBACK_INCOMPLETE:<paths> names any file a restore missed: stop, run --dry-run and --verify, and do not seal. Step 11 rolls back by itself on a failed write or seal (step 11 rollback). After a seal the sealed files are sealed; reverting them is a new owner step-up change, not an edit."
+}

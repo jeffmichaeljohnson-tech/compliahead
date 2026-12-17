@@ -1,0 +1,296 @@
+{
+  "core_values_modes": [
+    {
+      "value": "founder_default",
+      "id": "founder_default",
+      "label": "Adopt Shared Humane Core Values (Default — Authored by Jeffrey Michael Johnson)",
+      "title": "Founder's Default Covenant",
+      "summary": "Full nonviolence, human dignity, informed consent, ALL CAPS visual accessibility neutrality, and F57 epistemic rigor.",
+      "invariants": [
+        "rule_1_zero_remarks",
+        "visual_accessibility_all_caps_neutrality",
+        "f57_tripartite_epistemic_separation",
+        "tamper_evident_worm_ledger_integrity",
+        "envelope_encrypted_key_shredding_erasure"
+      ]
+    },
+    {
+      "value": "customize_sections",
+      "id": "customize_sections",
+      "label": "Customize Core Values Sections Interactively",
+      "title": "Customized Sectional Governance",
+      "summary": "Tailor specific governance modules while preserving immutable statutory minimum floors.",
+      "invariants": [
+        "visual_accessibility_all_caps_neutrality",
+        "f57_tripartite_epistemic_separation",
+        "tamper_evident_worm_ledger_integrity",
+        "envelope_encrypted_key_shredding_erasure"
+      ]
+    },
+    {
+      "value": "bring_your_own",
+      "id": "bring_your_own",
+      "label": "Bring Your Own Core Values / Corporate AI Charter",
+      "title": "Bring Your Own (BYO) Enterprise Charter",
+      "summary": "Map custom enterprise corporate governance charters into WORM FIM invariant verification.",
+      "invariants": [
+        "visual_accessibility_all_caps_neutrality",
+        "tamper_evident_worm_ledger_integrity",
+        "envelope_encrypted_key_shredding_erasure"
+      ]
+    },
+    {
+      "value": "statutory_floor_only",
+      "id": "statutory_floor_only",
+      "label": "Statutory & Security Floor Only (ISO 42001, EU AI Act, GDPR, NIST, C2PA technical invariants only)",
+      "title": "Statutory Regulatory Floor Only",
+      "summary": "Strict ISO 42001, EU AI Act, GDPR, and C2PA technical floor without editorial extensions.",
+      "invariants": [
+        "visual_accessibility_all_caps_neutrality",
+        "f57_tripartite_epistemic_separation",
+        "tamper_evident_worm_ledger_integrity",
+        "envelope_encrypted_key_shredding_erasure"
+      ]
+    }
+  ],
+  "compliance_tiers": [
+    {
+      "value": "builder",
+      "label": "Tier 2 — Builder (Security Floor + GDPR Policy Sync + C2PA Media)"
+    },
+    {
+      "value": "shield",
+      "label": "Tier 1 — Shield (Security Floor: WORM FIM, Secrets, License Guard)"
+    },
+    {
+      "value": "enterprise",
+      "label": "Tier 3 — Enterprise (Full ISO 42001, EU AI Act, NIST, IMDA & Brand Clearance)"
+    },
+    {
+      "value": "emergency",
+      "label": "Tier 4 [EMERGENCY] — Zero-Drift Lockdown (Human Step-Up on Every Release)"
+    }
+  ],
+  "regional_industry_packs": [
+    {
+      "value": "general_software",
+      "label": "General Commercial Software & SaaS Baseline"
+    },
+    {
+      "value": "creator_c2pa_shield",
+      "label": "Creator Synthetic Video/Audio C2PA Provenance Shield"
+    },
+    {
+      "value": "colorado_sb24_205",
+      "label": "Colorado SB 24-205 Consequential AI Duty of Care"
+    },
+    {
+      "value": "illinois_nyc_hiring",
+      "label": "Illinois HB 3773 & NYC Local Law 144 Hiring Audit"
+    },
+    {
+      "value": "cpa_irs_7216",
+      "label": "CPA & Tax Preparer IRS §7216 Taxpayer Consent"
+    },
+    {
+      "value": "california_ab3030_health",
+      "label": "California AB 3030 Healthcare GenAI Disclosure"
+    },
+    {
+      "value": "california_ab723_realestate",
+      "label": "California AB 723 Real Estate Altered Media Label"
+    }
+  ],
+  "publishing_surfaces": [
+    {
+      "value": "git_push",
+      "label": "Git Push (Remote repository branches & tags)"
+    },
+    {
+      "value": "vercel_netlify",
+      "label": "Frontend & Edge Hosting (Vercel, Netlify, Wrangler)"
+    },
+    {
+      "value": "npm_pypi_registry",
+      "label": "Package Registries (npm, pnpm, yarn, PyPI, Cargo)"
+    },
+    {
+      "value": "github_release",
+      "label": "GitHub Releases & Container Registries (gh, docker)"
+    },
+    {
+      "value": "supabase_cloud",
+      "label": "Managed Backend & Database Push (Supabase CLI)"
+    },
+    {
+      "value": "social_video_platforms",
+      "label": "Social & Video Platforms (YouTube/TikTok upload CLIs)"
+    }
+  ],
+  "questionnaire_phases": [
+    {
+      "phase_number": 1,
+      "phase_id": "phase_1_stage_and_role",
+      "title": "Project Stage & Operational Role",
+      "what_this_means_in_plain_english": "Identifies whether you are starting a brand-new folder (Greenfield) or securing an existing codebase (Brownfield), and how you build or deploy AI features.",
+      "why_it_matters": "Global AI laws assign different duties depending on whether you train foundational models (Provider), integrate AI APIs into an app (Deployer), or publish media (Creator).",
+      "statutory_and_business_impact": "Maps your repository directly to EU AI Act Art. 3/26 deployer vs. Art. 16 provider obligations and ISO/IEC 42001 Clause 4 organizational context.",
+      "questions": [
+        {
+          "id": "project_mode",
+          "question": "Is this a brand-new (Greenfield) or existing (Brownfield) repository?",
+          "is_multi_select": false,
+          "options": [
+            {"value": "GREENFIELD", "label": "Greenfield (New or <2 source files)"},
+            {"value": "BROWNFIELD", "label": "Brownfield (Existing multi-file codebase)"}
+          ]
+        },
+        {
+          "id": "actor_role",
+          "question": "Which role best describes how you build or publish with AI?",
+          "is_multi_select": false,
+          "options": [
+            {"value": "deployer", "label": "App Deployer (Integrates AI APIs/SDKs into software)"},
+            {"value": "provider", "label": "Model/System Provider (Trains or distributes AI systems)"},
+            {"value": "creator", "label": "Digital Creator (Publishes synthetic video, audio, or images)"},
+            {"value": "solopreneur_agency", "label": "Solopreneur / Client Agency (Ships apps for clients)"},
+            {"value": "enterprise", "label": "Regulated Enterprise (Internal governance & audit teams)"}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_number": 2,
+      "phase_id": "phase_2_rigor_tier",
+      "title": "Compliance Rigor Tier",
+      "what_this_means_in_plain_english": "Selects how strictly the automated compliance gate checks your project before code pushes, deployments, or package releases.",
+      "why_it_matters": "Early prototypes need leak and tamper protection without friction, while production launches need verified privacy policies, media provenance, and human sign-off.",
+      "statutory_and_business_impact": "Governs monotonic profile enforcement from Tier 1 security baseline up to Tier 4 Emergency Zero-Drift lockdown requiring explicit tree-hash human release approval.",
+      "questions": [
+        {
+          "id": "compliance_tier",
+          "question": "Which Compliance Rigor Tier should govern this project?",
+          "is_multi_select": false,
+          "options": [
+            {"value": "builder", "label": "Tier 2 — Builder (Security Floor + GDPR Policy Sync + C2PA Media)"},
+            {"value": "shield", "label": "Tier 1 — Shield (Security Floor: WORM FIM, Secrets, License Guard)"},
+            {"value": "enterprise", "label": "Tier 3 — Enterprise (Full ISO 42001, EU AI Act, NIST, IMDA & Brand Clearance)"},
+            {"value": "emergency", "label": "Tier 4 [EMERGENCY] — Zero-Drift Lockdown (Human Step-Up on Every Release)"}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_number": 3,
+      "phase_id": "phase_3_regulatory_tracks",
+      "title": "Regulatory & Standards Tracks",
+      "what_this_means_in_plain_english": "Chooses which international AI safety, privacy, and content-authenticity standards your evidence ledger will track automatically.",
+      "why_it_matters": "Enterprise buyers, regulators, and app platforms increasingly require structured audit trails rather than ad-hoc spreadsheets.",
+      "statutory_and_business_impact": "Binds automated checks to ISO/IEC 42001/42005/42006, EU AI Act prEN 18286, GDPR Art. 17 envelope-encrypted key-shredding, NIST AI RMF, IMDA Agentic AI, and C2PA 2.1.",
+      "questions": [
+        {
+          "id": "regulatory_tracks",
+          "question": "Which international standards and regulatory tracks apply?",
+          "is_multi_select": true,
+          "options": [
+            {"value": "iso_42001_42005_42006", "label": "ISO/IEC 42001, 42005 (AISIA) & 42006 Audit Impartiality"},
+            {"value": "eu_ai_act_pren_18286", "label": "EU AI Act & CEN-CENELEC prEN 18286 QMS"},
+            {"value": "gdpr_iso_27701", "label": "GDPR & ISO/IEC 27701 Privacy + Key-Shredding"},
+            {"value": "nist_rmf_omb_m25_22", "label": "NIST AI RMF 1.0, AI 600-1 & US OMB M-25-22"},
+            {"value": "imda_agentic_ai", "label": "Singapore IMDA AI Verify & Agentic AI Controls"},
+            {"value": "c2pa_2_1_iscc", "label": "C2PA 2.1 & ISCC ISO 24138 Media Provenance"}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_number": 4,
+      "phase_id": "phase_4_regional_industry_packs",
+      "title": "Regional & Industry Statutory Packs",
+      "what_this_means_in_plain_english": "Adds industry-specific US state and sector disclosures if your app touches hiring, tax preparation, clinical health messages, real estate photos, or synthetic media.",
+      "why_it_matters": "Sector laws impose specialized consent forms and clear consumer labels before serving users in regulated states or professions.",
+      "statutory_and_business_impact": "Activates targeted statutory checks for CO SB 24-205, IL HB 3773 / NYC LL144, IRS §7216 tax consent, CA AB 3030 healthcare, CA AB 723 real estate, and C2PA.",
+      "questions": [
+        {
+          "id": "regional_industry_packs",
+          "question": "Which regional or industry compliance packs apply to your use case?",
+          "is_multi_select": true,
+          "options": [
+            {"value": "general_software", "label": "General Commercial Software & SaaS Baseline"},
+            {"value": "creator_c2pa_shield", "label": "Creator Synthetic Video/Audio C2PA Provenance Shield"},
+            {"value": "colorado_sb24_205", "label": "Colorado SB 24-205 Consequential AI Duty of Care"},
+            {"value": "illinois_nyc_hiring", "label": "Illinois HB 3773 & NYC Local Law 144 Hiring Audit"},
+            {"value": "cpa_irs_7216", "label": "CPA & Tax Preparer IRS §7216 Taxpayer Consent"},
+            {"value": "california_ab3030_health", "label": "California AB 3030 Healthcare GenAI Disclosure"},
+            {"value": "california_ab723_realestate", "label": "California AB 723 Real Estate Altered Media Label"}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_number": 5,
+      "phase_id": "phase_5_publishing_surfaces",
+      "title": "Publishing & Deployment Surfaces to Gate",
+      "what_this_means_in_plain_english": "Selects every release channel where the unfailing publishing blocker will verify readiness before code, packages, or media go live.",
+      "why_it_matters": "Catching leaked API keys, missing privacy disclosures, or unsigned AI videos locally prevents public security exposures and platform takedowns.",
+      "statutory_and_business_impact": "Enforces pre-release conformity across Git hooks, CI workflows, cloud deploy CLIs, package registries, database migrations, and media uploaders.",
+      "questions": [
+        {
+          "id": "publishing_surfaces",
+          "question": "Which publishing and deployment channels should be gated?",
+          "is_multi_select": true,
+          "options": [
+            {"value": "git_push", "label": "Git Push (Remote repository branches & tags)"},
+            {"value": "vercel_netlify", "label": "Frontend & Edge Hosting (Vercel, Netlify, Wrangler)"},
+            {"value": "npm_pypi_registry", "label": "Package Registries (npm, pnpm, yarn, PyPI, Cargo)"},
+            {"value": "github_release", "label": "GitHub Releases & Container Registries (gh, docker)"},
+            {"value": "supabase_cloud", "label": "Managed Backend & Database Push (Supabase CLI)"},
+            {"value": "social_video_platforms", "label": "Social & Video Platforms (YouTube/TikTok upload CLIs)"}
+          ]
+        }
+      ]
+    },
+    {
+      "phase_number": 6,
+      "phase_id": "phase_6_covenant_confirmation",
+      "title": "95/5 Human-AI Compliance Covenant Confirmation",
+      "what_this_means_in_plain_english": "Establishes a clear partnership: Nomos-42 automates 95% of technical verification, while the human owner retains the non-delegable 5% of accountable sign-off.",
+      "why_it_matters": "Software can prove tamper-evident file integrity and policy sync, but only a human principal can hold legal authority, approve step-up tickets, and attest to truth.",
+      "statutory_and_business_impact": "Satisfies EU AI Act Art. 14 human oversight and ISO/IEC 42001 Clause 5 leadership accountability via a cryptographically signed covenant artifact.",
+      "questions": [
+        {
+          "id": "core_values_mode",
+          "question": "Which Core Values & Shared Beliefs Covenant mode should govern this repository?",
+          "is_multi_select": false,
+          "options": [
+            {
+              "value": "founder_default",
+              "label": "Adopt Shared Humane Core Values (Default — Authored by Jeffrey Michael Johnson)"
+            },
+            {
+              "value": "customize_sections",
+              "label": "Customize Core Values Sections Interactively"
+            },
+            {
+              "value": "bring_your_own",
+              "label": "Bring Your Own Core Values / Corporate AI Charter"
+            },
+            {
+              "value": "statutory_floor_only",
+              "label": "Statutory & Security Floor Only (ISO 42001, EU AI Act, GDPR, NIST, C2PA technical invariants only)"
+            }
+          ]
+        },
+        {
+          "id": "covenant_confirmation",
+          "question": "Confirm the 95/5 Human-AI Compliance Covenant (case-insensitive; ALL CAPS welcome):",
+          "is_multi_select": false,
+          "options": [
+            {"value": "I ACCEPT THE 95/5 COVENANT", "label": "Accept and sign HUMAN_AI_COMPLIANCE_COVENANT.json"},
+            {"value": "DECLINE", "label": "Decline (Abort compliance bootstrap)"}
+          ]
+        }
+      ]
+    }
+  ]
+}

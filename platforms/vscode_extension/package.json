@@ -1,0 +1,182 @@
+{
+  "name": "compliahead-governance-extension",
+  "displayName": "CompliAhead — AI Compliance Check & Publish Gate",
+  "description": "Real-time ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, and IMDA Agentic AI diagnostics, WORM FIM status bar, and unfailing publish gate for VS Code, Cursor, Windsurf, and Antigravity IDE.",
+  "version": "23.0.0",
+  "publisher": "compliahead",
+  "license": "Apache-2.0",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#0B1020",
+    "theme": "dark"
+  },
+  "homepage": "https://compliahead.org",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/compliahead/compliahead.git"
+  },
+  "bugs": {
+    "url": "https://github.com/compliahead/compliahead/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "CLI execution and on-save compliance scans are disabled in untrusted workspaces.",
+      "restrictedConfigurations": [
+        "compliahead.pythonPath"
+      ]
+    }
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "Chat",
+    "Other"
+  ],
+  "keywords": [
+    "compliance",
+    "compliance-gaps",
+    "compliance-check",
+    "iso-42001",
+    "eu-ai-act",
+    "gdpr",
+    "nist-ai-rmf",
+    "c2pa",
+    "mcp"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "chatParticipants": [
+      {
+        "id": "compliahead.compliance-gate",
+        "name": "compliance",
+        "description": "CompliAhead AI Compliance Gate, Gap Checker, and IPA Brand Vetter",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "gaps",
+            "description": "Evaluate repository compliance gaps and 7-gate publish readiness"
+          },
+          {
+            "name": "check",
+            "description": "Verify tamper-evident WORM ledger and active governance profile"
+          },
+          {
+            "name": "trademark",
+            "description": "Vet a candidate app or brand name across Class 9/42 IPA phonetics"
+          }
+        ]
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "compliahead-explorer",
+          "title": "CompliAhead",
+          "icon": "media/activitybar-shield.svg"
+        }
+      ]
+    },
+    "views": {
+      "compliahead-explorer": [
+        {
+          "id": "compliahead.studioView",
+          "name": "Compliance Studio",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "nomos42.scanActiveFile",
+        "title": "CompliAhead: Scan Active File (Legacy Alias)"
+      },
+      {
+        "command": "nomos42.verifyWorkspaceIntegrity",
+        "title": "CompliAhead: Verify WORM Ledger & FIM Status (Legacy Alias)"
+      },
+      {
+        "command": "nomos42.checkPublishReadiness",
+        "title": "CompliAhead: Run Unfailing Publish Gate (Legacy Alias)"
+      },
+      {
+        "command": "nomos42.launchQuestionnaire",
+        "title": "CompliAhead: Launch Compliance Discovery Questionnaire (Legacy Alias)"
+      },
+      {
+        "command": "compliahead.scanActiveFile",
+        "title": "CompliAhead: Scan Active File"
+      },
+      {
+        "command": "compliahead.verifyWorkspaceIntegrity",
+        "title": "CompliAhead: Verify WORM Ledger Status"
+      },
+      {
+        "command": "compliahead.checkPublishReadiness",
+        "title": "CompliAhead: Check Publish Readiness"
+      },
+      {
+        "command": "compliahead.launchQuestionnaire",
+        "title": "CompliAhead: Start Discovery Questionnaire"
+      },
+      {
+        "command": "compliahead.vetBrandName",
+        "title": "CompliAhead: Vet Candidate Brand Name (IPA)"
+      },
+      {
+        "command": "compliahead.openAuditBinder",
+        "title": "CompliAhead: Open Autopilot Audit Binder Document"
+      },
+      {
+        "command": "compliahead.reviewStagedFix",
+        "title": "CompliAhead: Review and Apply a Staged Fix"
+      },
+      {
+        "command": "compliahead.openOsLayer",
+        "title": "CompliAhead: Open Invisible OS-Layer Guardian (V5)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "nomos42.scanActiveFile",
+          "when": "false"
+        },
+        {
+          "command": "nomos42.verifyWorkspaceIntegrity",
+          "when": "false"
+        },
+        {
+          "command": "nomos42.checkPublishReadiness",
+          "when": "false"
+        },
+        {
+          "command": "nomos42.launchQuestionnaire",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CompliAhead Governance",
+      "properties": {
+        "compliahead.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Optional machine-scoped absolute path to isolated Python 3 interpreter."
+        },
+        "compliahead.scanOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically scan saved files through the 5 domain engines in trusted workspaces."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,259 @@
+name: CompliAhead Tag-Gated Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compliahead-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-build-distributions:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Seed public template beliefs when private CORE-VALUES-MASTER.md is gitignored
+        shell: bash
+        run: |
+          python -I -c 'import hashlib, json, pathlib, shutil; cv = pathlib.Path("governance/CORE-VALUES-MASTER.md"); ch_p = pathlib.Path("governance/AIMS_AND_GDPR_CHARTER.json"); (shutil.copyfile("governance/templates/DEFAULT_CORE_VALUES.md", cv), ch := json.loads(ch_p.read_text("utf-8")), ch["upstream_constitutional_bindings"].__setitem__("core_values_master_sha256", hashlib.sha256(cv.read_bytes()).hexdigest()), ch_p.write_text(json.dumps(ch, indent=2, sort_keys=True) + "\n", "utf-8")) if not cv.is_file() else None'
+
+      - name: Read package version and match it to the tag
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION="$(python -I -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          if [ "${REF_TYPE}" = "tag" ] && [ "${REF_NAME}" != "v${VERSION}" ]; then
+            echo "Tag ${REF_NAME} does not match pyproject version v${VERSION}" >&2
+            exit 1
+          fi
+
+      - name: Run isolated unit and adversarial test suite
+        run: python -I -m unittest discover -s tests -v
+
+      - name: Verify mechanistic requirement readiness
+        run: python -I ./compliahead readiness
+
+      - name: Verify cross-surface brand alignment (21 surfaces)
+        run: python -I ./compliahead brand-sync --check
+
+      - name: Build deterministic release distributions
+        run: python -I ./compliahead dist
+
+      # Inspects every archive in .nomos42_data/dist before staging. Repository variables are used when configured;
+      # otherwise fixed rehearsal values apply (unsigned draft rehearsals only): a placeholder Apple team ID, two distinct
+      # placeholder Android SHA-256 fingerprints and a non-zero 32-byte placeholder Ed25519 key (bytes 0x01..0x20).
+      # MCP_ED25519_PUBKEY_B64, when set, is base64 of the 32-byte MCP DNS Ed25519 key (distinct from 42-byte TAURI_SIGNING_PUBLIC_KEY_B64).
+      - name: Store-submission preflight over the 13 built archives
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          COMPLIAHEAD_ANDROID_CERT_SHA256: ${{ vars.COMPLIAHEAD_ANDROID_CERT_SHA256 }}
+          TAURI_SIGNING_PUBLIC_KEY_B64: ${{ vars.TAURI_SIGNING_PUBLIC_KEY_B64 }}
+          MCP_ED25519_PUBKEY_B64: ${{ vars.MCP_ED25519_PUBKEY_B64 }}
+          REHEARSAL_ANDROID_CERT_SHA256: "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1,B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2:B2"
+          REHEARSAL_ED25519_PUBKEY_B64: "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
+        run: |
+          if [ -z "${APPLE_TEAM_ID}" ] || [ -z "${COMPLIAHEAD_ANDROID_CERT_SHA256}" ] || [ -z "${MCP_ED25519_PUBKEY_B64}" ]; then
+            echo "::notice title=Store preflight rehearsal::A repository variable is unset, so placeholder rehearsal values were checked."
+          fi
+          python -I scripts/category_b_domain_and_store_preflight.py --dist-dir .nomos42_data/dist --include-applinks \
+            --apple-team-id "${APPLE_TEAM_ID:-A1B2C3D4E5}" \
+            --android-cert-sha256 "${COMPLIAHEAD_ANDROID_CERT_SHA256:-${REHEARSAL_ANDROID_CERT_SHA256}}" \
+            --mcp-ed25519-pubkey-b64 "${MCP_ED25519_PUBKEY_B64:-${REHEARSAL_ED25519_PUBKEY_B64}}" \
+            --plugin-dir platforms/grok_plugin --plugin-dir platforms/cursor_plugin --plugin-dir platforms/windsurf_plugin --plugin-dir platforms/codex_plugin
+          # The preflight CLI keeps only the last --plugin-dir it is given, so each plugin bridge is also checked on its own.
+          for plugin_dir in platforms/grok_plugin platforms/cursor_plugin platforms/windsurf_plugin platforms/codex_plugin; do
+            python -I scripts/category_b_domain_and_store_preflight.py --dist-dir .nomos42_data/dist --plugin-dir "${plugin_dir}"
+          done
+
+      # upload-artifact skips hidden directories such as .nomos42_data, so stage the archives in a visible one.
+      - name: Stage distributions
+        run: |
+          mkdir -p release-dist
+          find .nomos42_data/dist -maxdepth 1 -type f \( -name '*.whl' -o -name '*.tar.gz' -o -name '*.mcpb' -o -name '*.zip' -o -name '*.vsix' \) -exec cp {} release-dist/ \;
+          test -n "$(ls release-dist/*.whl)" && test -n "$(ls release-dist/*.tar.gz)"
+          ls -l release-dist
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compliahead-distributions
+          path: release-dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  build-tauri-desktop-bundles:
+    needs: verify-and-build-distributions
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Linux WebKitGTK build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xdg-utils libssl-dev libxdo-dev build-essential
+          # Ubuntu 24.04 ships FUSE 2 (needed by AppImage tooling) as libfuse2t64; older images name it libfuse2.
+          sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Seed public template beliefs when private CORE-VALUES-MASTER.md is gitignored
+        shell: bash
+        run: |
+          python -I -c 'import hashlib, json, pathlib, shutil; cv = pathlib.Path("governance/CORE-VALUES-MASTER.md"); ch_p = pathlib.Path("governance/AIMS_AND_GDPR_CHARTER.json"); (shutil.copyfile("governance/templates/DEFAULT_CORE_VALUES.md", cv), ch := json.loads(ch_p.read_text("utf-8")), ch["upstream_constitutional_bindings"].__setitem__("core_values_master_sha256", hashlib.sha256(cv.read_bytes()).hexdigest()), ch_p.write_text(json.dumps(ch, indent=2, sort_keys=True) + "\n", "utf-8")) if not cv.is_file() else None'
+
+      - name: Stage the standalone Python runtime for the bundle
+        shell: bash
+        run: python -I scripts/stage_tauri_runtime.py --stage-dir "${RUNNER_TEMP}/tauri_stage"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "~2.2" --locked
+
+      - name: Build Tauri desktop bundle
+        working-directory: apps/desktop_shell/src-tauri
+        shell: bash
+        run: |
+          BUNDLES="$(case "${RUNNER_OS}" in macOS) echo dmg,app;; Linux) echo deb,appimage;; Windows) echo msi,nsis;; esac)"
+          cargo tauri build --bundles "${BUNDLES}" --config "${RUNNER_TEMP}/tauri_stage/tauri.bundle.overlay.json"
+
+      # A .app is a directory, so it travels as a .app.tar.gz; Tauri writes one only when updater artifacts are enabled.
+      - name: Archive the macOS Studio app bundle
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop_shell/src-tauri/target/release/bundle/macos
+        shell: bash
+        run: |
+          for app in *.app; do
+            test -f "${app}.tar.gz" || tar -czf "${app}.tar.gz" "${app}"
+          done
+          ls -l ./*.app.tar.gz
+
+      # `macos-app` writes .nomos42_data/dist/CompliAheadVerifier.app; it has no output-directory flag.
+      - name: Build and archive the macOS offline verifier app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          python -I ./compliahead macos-app
+          mkdir -p dist-macos-verifier
+          tar -czf dist-macos-verifier/CompliAheadVerifier.app.tar.gz -C .nomos42_data/dist CompliAheadVerifier.app
+          ls -l dist-macos-verifier
+
+      # Unsigned: not Gatekeeper-notarized and not Authenticode-signed. Category-B Stage 3 signs these and attaches them to
+      # the draft release; they never enter the github-release job, which downloads only compliahead-distributions.
+      - name: Upload unsigned desktop bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: desktop-unsigned-${{ matrix.os }}
+          path: |
+            apps/desktop_shell/src-tauri/target/release/bundle/dmg/*.dmg
+            apps/desktop_shell/src-tauri/target/release/bundle/macos/*.app.tar.gz
+            dist-macos-verifier/CompliAheadVerifier.app.tar.gz
+            apps/desktop_shell/src-tauri/target/release/bundle/deb/*.deb
+            apps/desktop_shell/src-tauri/target/release/bundle/rpm/*.rpm
+            apps/desktop_shell/src-tauri/target/release/bundle/appimage/*.AppImage
+            apps/desktop_shell/src-tauri/target/release/bundle/msi/*.msi
+            apps/desktop_shell/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # PyPI publishing waits only for the verified wheel and sdist, not for the desktop GUI runners.
+  publish-pypi-oidc:
+    needs: [verify-and-build-distributions, build-tauri-desktop-bundles]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/compliahead/
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: compliahead-distributions
+          path: artifacts
+
+      - name: Select wheel and sdist only
+        run: |
+          mkdir -p dist
+          cp artifacts/*.whl artifacts/*.tar.gz dist/
+          ls -l dist
+
+      - name: Publish to PyPI with trusted publishing (OIDC)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist/
+
+  github-release:
+    needs: [verify-and-build-distributions, build-tauri-desktop-bundles, publish-pypi-oidc]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      # Only the deterministic ready distributions; the unsigned desktop bundles are never attached here.
+      - name: Download ready distributions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: compliahead-distributions
+          path: artifacts/compliahead-distributions
+
+      - name: Collect release files and write SHA256SUMS.txt
+        run: |
+          mkdir -p release-files
+          dupes="$(find artifacts -type f -exec basename {} \; | sort | uniq -d)"
+          if [ -n "${dupes}" ]; then
+            echo "Duplicate release file names: ${dupes}" >&2
+            exit 1
+          fi
+          find artifacts -type f -exec cp {} release-files/ \;
+          cd release-files
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: release-files/*
+
+      # Draft: Category-B Stage 3 attaches the stapled .dmg/.app.tar.gz, signed .msi/.exe, signed latest.json and the
+      # updated SHA256SUMS.txt (checked by `category_b_desktop_notarize.py verify-post-sign`) before publishing it.
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh release create "${GITHUB_REF_NAME}" --draft release-files/* --generate-notes --repo "${REPO}" --title "CompliAhead ${GITHUB_REF_NAME}"

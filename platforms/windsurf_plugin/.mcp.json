@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "compliahead": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["-I", "scripts/run_mcp_bridge.py"],
+      "env": {
+        "PYTHONSAFEPATH": "1",
+        "PYTHONNOUSERSITE": "1"
+      }
+    },
+    "compliahead-remote": {
+      "type": "streamable-http",
+      "url": "https://compliahead.org/mcp"
+    }
+  }
+}

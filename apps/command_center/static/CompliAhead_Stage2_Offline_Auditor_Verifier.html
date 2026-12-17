@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>CompliAhead Stage-2 Offline Auditor Verifier</title>
+  <link rel="stylesheet" href="offline_auditor_verifier.css">
+</head>
+<body class="oav-body">
+  <main class="oav-shell">
+    <header class="oav-glass oav-header">
+      <p class="oav-eyebrow">Stage-2 Lead Auditor Workbench &middot; Offline &middot; Zero-Server</p>
+      <h1 class="oav-title">Evidence Binder Verifier</h1>
+      <p class="oav-lede">Every check runs inside this page. The page's content security policy blocks all network connections, so the binder never leaves this device.</p>
+      <div class="oav-badge oav-badge-warn" id="oav-conformity" role="status">Conformity: NOT CLAIMED &mdash; Accredited Human Lead Auditor Attestation Required</div>
+    </header>
+
+    <section class="oav-glass oav-panel" aria-labelledby="oav-input-heading">
+      <h2 class="oav-heading" id="oav-input-heading">1. Load the Evidence Binder ZIP</h2>
+      <div class="oav-drop" id="oav-drop">
+        <label class="oav-label" for="oav-file">Drop the ZIP here or choose a file</label>
+        <input class="oav-input" type="file" id="oav-file" accept=".zip,application/zip">
+      </div>
+      <label class="oav-label" for="oav-key-id">Expected authority key (optional): paste fim_authority_pub.json or a 32-hex key ID</label>
+      <textarea class="oav-input oav-text oav-pin" id="oav-key-id" rows="3" autocomplete="off" spellcheck="false" maxlength="4096" aria-describedby="oav-key-hint"></textarea>
+      <p class="oav-hint" id="oav-key-hint">Best: paste the whole <code class="oav-code">.nomos42_data/anchors/fim_authority_pub.json</code> object (<code class="oav-code">{"alg": "ES256", "qx": "…", "qy": "…", "key_id": "…"}</code>). The signer's exact P-256 coordinates must then equal qx and qy, and its key_id must equal the first 32 hex characters of SHA-256 over the 64 raw bytes qx || qy (not over the hex text). A 32-hex key ID alone pins only that digest. With either pin, a binder without MANIFEST_SIGNATURE.json fails.</p>
+      <button class="oav-button" id="oav-verify" type="button">Verify Offline</button>
+    </section>
+
+    <section class="oav-glass oav-panel" aria-labelledby="oav-result-heading">
+      <h2 class="oav-heading" id="oav-result-heading">2. Results</h2>
+      <div class="oav-badge oav-badge-warn" id="oav-integrity" role="status" aria-live="polite">Not run</div>
+      <p class="oav-origin" id="oav-origin">Origin: not yet checked</p>
+      <ul class="oav-files" id="oav-files" aria-label="Per-file digest results"></ul>
+      <details class="oav-details">
+        <summary class="oav-summary">Full machine-readable report</summary>
+        <pre class="oav-output" id="oav-output">No verification run yet.</pre>
+      </details>
+    </section>
+
+    <footer class="oav-glass oav-footer">
+      <p class="oav-scope">Checked here: SHA-256 digests (64 hex for audit_binder, 16 hex prefix for auto_fixes), WORM chain_hash links and RFC 6962 Merkle roots from WORM_CHAIN_SNAPSHOT.json, the ECDSA P-256 manifest signature (and, when the full fim_authority_pub.json is pasted, the signer's exact pinned qx and qy), and the structure and message imprint of any RFC 3161 timestamp. Not checked here: ledger HMACs, the TSA's own signature and certificate chain, and the adequacy of any content. A passing result is evidence integrity only; it is not a conformity finding.</p>
+    </footer>
+  </main>
+  <script src="offline_auditor_verifier.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "compliahead-autopilot",
+  "version": "23.0.0",
+  "description": "Autonomous 24/7 AI compliance autopilot that installs persistent OS background services, watches files & cloud projects, auto-drafts fixes, and builds auditor-ready ISO 42001, EU AI Act, GDPR & C2PA binders.",
+  "author": {
+    "name": "Jeffrey Michael Johnson",
+    "email": "compliance@compliahead.org",
+    "url": "https://compliahead.org"
+  },
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json",
+  "extensions": {
+    "com.openai": {
+      "apps": "./.app.json",
+      "hooks": "./hooks/hooks.json",
+      "interface": {
+        "displayName": "CompliAhead — 24/7 Autonomous Compliance & Audit Organizer",
+        "shortDescription": "Autonomous 24/7 compliance autopilot & live audit binder for ISO 42001, EU AI Act, GDPR & C2PA.",
+        "longDescription": "Installs a persistent 24/7 local OS guardian that watches repositories and cloud projects in real time, blocks leaked keys and license/trademark regressions before git push, drafts ready-to-merge fixes, and continuously maintains a cryptographic Auditor Binder.",
+        "developerName": "Jeffrey Michael Johnson",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Interactive",
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://compliahead.org",
+        "privacyPolicyURL": "https://compliahead.org/legal/privacy",
+        "termsOfServiceURL": "https://compliahead.org/legal/terms",
+        "defaultPrompt": [
+          "Activate 24/7 compliance autopilot and build my live Audit Binder",
+          "Check my repository for ISO 42001, EU AI Act, GDPR, and C2PA gaps",
+          "Verify pre-push publishing readiness and draft missing compliance fixes"
+        ],
+        "brandColor": "#059669",
+        "composerIcon": "./assets/icon-composer.png",
+        "composerIconDark": "./assets/icon-composer-dark.png",
+        "logo": "./assets/logo.png",
+        "screenshots": []
+      }
+    }
+  }
+}

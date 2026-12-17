@@ -1,0 +1,18 @@
+name: nomos42_vertex_gemini_extension
+displayName: Nomos-42 Sovereign AI Governance Extension
+description: >
+  ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, and IMDA Agentic AI policy gate, WORM FIM status,
+  and anchor-bound compliance exporter for Google Cloud Vertex AI Agent Builder & Gemini Extensions.
+apiSpec:
+  openApiYamlFile: openapi_gpt_action.yaml
+authConfig:
+  authType: HTTP_BEARER_TOKEN_AUTH
+  httpBearerTokenAuthConfig:
+    tokenSecretVersion: projects/sovereign-host/secrets/nomos42-bearer-hmac/versions/latest
+toolUseExamples:
+  - displayName: Pre-flight scan before code deployment
+    query: Scan deployment manifest and verify zero S1-S20 compliance violations.
+    operationId: evaluateNomosPolicyScan
+  - displayName: Export NIST OSCAL compliance bundle
+    query: Export anchor-bound OSCAL assessment results.
+    operationId: exportComplianceEvidence

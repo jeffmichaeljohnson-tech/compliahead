@@ -1,0 +1,212 @@
+"""
+CompliAhead Core CLI Subcommand Implementations (`bootstrap/cli_core_commands.py`).
+Extracted from `bootstrap/cli_main.py` so both modules maintain generous LOC headroom below 380 LOC.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib
+import json
+import sys
+import time
+from pathlib import Path
+
+from bootstrap.authority_signer import check_authority_pin, lazy_cli_signer
+from engine import (
+    ScanContext,
+    scan_external_agent_handoff_json,
+    verify_bidirectional_cross_vendor_impartiality,
+)
+from engine.exporters import EvidenceExporter
+from engine.integrity_ledger import PersistentWormLedgerFIM
+from engine.policy_gate import CONFORMITY_BANNERS, PolicyGate, run_cli_profile_transition
+from engine.stepup_review import (
+    authorize_cli_governance_action,
+    has_existing_checkpoint_seal,
+    tty_visible_text,
+)
+
+inferred_anger_or_yelling: bool = False
+
+
+def _ws() -> Path:
+    return importlib.import_module("bootstrap.cli_main").resolve_cli_workspace_root()
+
+
+def _ledger(ws: Path) -> PersistentWormLedgerFIM:
+    ledger = PersistentWormLedgerFIM(ws)
+    if ledger.authority_pub is not None:
+        ledger.authority_signer = lazy_cli_signer(ws, ledger.authority_pub)
+    return ledger
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    ws = _ws()
+    ledger = _ledger(ws)
+    PolicyGate(ws, ledger).load_and_verify_charter()
+    if has_existing_checkpoint_seal(ledger):
+        diff_sha = hashlib.sha256(f"cli:init|{args.event}".encode("utf-8")).hexdigest()
+        try:
+            authorize_cli_governance_action(ledger, f"CLI init reseal ({args.event})", diff_sha, "reseal-ledger", getattr(args, "ticket", ""))
+        except PermissionError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 2
+    anchor = ledger.create_checkpoint(event_type=args.event)
+    print(json.dumps({"status": "SEALED", "anchor": anchor}, indent=2, sort_keys=True))
+    return 0
+
+
+def uninitialized_status(ws: Path) -> dict[str, object] | None:
+    """The `status` report for a workspace with neither a charter nor a WORM ledger, else `None`. Creates nothing."""
+    if (ws / "governance" / "AIMS_AND_GDPR_CHARTER.json").is_file() or (ws / ".nomos42_data" / "worm_ledger.sqlite3").is_file():
+        return None
+    return {"active_write_lease": [], "alerts": ["WORKSPACE_NOT_BOOTSTRAPPED"], "conformity": CONFORMITY_BANNERS["shield"], "merkle_root": None,
+            "pending_stepup_tickets": 0, "profile": "shield", "seq_no": None, "status": "UNINITIALIZED"}
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    ws = _ws()
+    if not args.seal and (fresh := uninitialized_status(ws)) is not None:  # no ledger is opened, so no `.nomos42_data` appears
+        print(json.dumps(fresh, indent=2, sort_keys=True))
+        return 1
+    ledger = _ledger(ws)
+    gate = PolicyGate(ws, ledger)
+    prof = gate.get_active_profile()
+    if args.seal:
+        diff_sha = hashlib.sha256(f"cli:status:seal|{args.seal}".encode("utf-8")).hexdigest()
+        try:
+            authorize_cli_governance_action(ledger, f"CLI status --seal ({args.seal})", diff_sha, "reseal-ledger", getattr(args, "ticket", ""))
+        except PermissionError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 2
+        anchor = ledger.create_checkpoint(event_type=args.seal)
+        print(json.dumps({"status": "CHECKPOINT_SEALED", "profile": prof, "conformity": CONFORMITY_BANNERS[prof], "anchor": anchor}, indent=2, sort_keys=True))
+        return 0
+    alerts = ledger.verify_and_self_heal(auto_restore=args.heal, fast_path=False)
+    alerts += [a for a in check_authority_pin(ws, ledger.authority_pub) if a not in alerts]
+    anchor_info = json.loads(ledger.anchor_path.read_text(encoding="utf-8")) if ledger.anchor_path.exists() else {}
+    out = {
+        "status": "CLEAN" if not alerts else ("HEALED" if args.heal else "DRIFT_DETECTED"),
+        "profile": prof,
+        "conformity": CONFORMITY_BANNERS[prof],
+        "seq_no": anchor_info.get("seq_no"),
+        "merkle_root": anchor_info.get("merkle_root"),
+        "active_write_lease": ledger.get_active_lease_globs(),
+        "pending_stepup_tickets": len(ledger.list_pending_tickets()),
+        "alerts": alerts,
+    }
+    print(json.dumps(out, indent=2, sort_keys=True))
+    return 0 if (not alerts or args.heal) else 1
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    ws = _ws()
+    gate = PolicyGate(ws, PersistentWormLedgerFIM(ws))
+    target, text = args.path or "", args.text or ""
+    if target and not text:
+        tp = Path(target)
+        if tp.is_symlink() or not tp.is_file():
+            print(json.dumps({"allowed": False, "error": f"SCAN_TARGET_INVALID_OR_MISSING:{target}", "findings": []}, indent=2, sort_keys=True))
+            return 2
+        text = tp.read_text(encoding="utf-8", errors="replace")
+    dec = gate.evaluate_context(ScanContext(action_type="CLI_AUDIT", tool_name="compliahead_scan", target_path=target, content_text=text))
+    print(json.dumps({"allowed": dec.allowed, "requires_stepup": dec.requires_stepup, "profile": dec.profile, "conformity": dec.conformity_banner, "findings": [f.__dict__ for f in dec.findings]}, indent=2, sort_keys=True))
+    return 0 if dec.allowed else 2
+
+
+def _tty_input_device() -> str:
+    """Owner console input device: `CONIN$` on Windows, `/dev/tty` elsewhere."""
+    return "CONIN$" if sys.platform == "win32" else "/dev/tty"
+
+
+def cmd_approve_or_reject(args: argparse.Namespace, verb: str = "APPROVE") -> int:
+    """Shared approve/reject review: owner-console (`/dev/tty`, `CONIN$` on win32) typed target + dwell; every ticket field is TTY-escaped."""
+    ledger = _ledger(_ws())
+    tickets = {t["ticket_id"]: t for t in ledger.list_pending_tickets()}
+    if args.ticket_id not in tickets:
+        sys.stderr.write(f"Ticket not pending: {tty_visible_text(args.ticket_id)}\n")
+        return 1
+    t = {k: tty_visible_text(v) for k, v in tickets[args.ticket_id].items()}
+    print(f"Step-Up Ticket: {t['ticket_id']}\nAction: {t['action_summary']}\nDiff SHA-256: {t['diff_sha256']}\nSemantic Target: {t['semantic_target']}")
+    t0 = time.monotonic_ns()
+    try:
+        with open(_tty_input_device(), "r", encoding="utf-8") as tty_in:
+            sys.stdout.write(f"Review above >= 1.5s, then type Semantic Target at physical TTY to {'confirm' if verb == 'APPROVE' else 'reject'}: ")
+            sys.stdout.flush()
+            typed = tty_in.readline().strip()
+    except OSError as exc:
+        sys.stderr.write(f"Physical TTY required for step-up review: {exc}\n")
+        return 1
+    dwell_ms = (time.monotonic_ns() - t0) / 1_000_000.0
+    close = ledger.approve_stepup_ticket if verb == "APPROVE" else ledger.reject_stepup_ticket
+    sig = close(args.ticket_id, typed, dwell_ms)
+    print(json.dumps({"status": "APPROVED" if verb == "APPROVE" else "REJECTED", "ticket_id": args.ticket_id, "dwell_ms": round(dwell_ms, 1), "sig": sig}, indent=2))
+    return 0
+
+
+def cmd_approve(args: argparse.Namespace) -> int:
+    return cmd_approve_or_reject(args, "APPROVE")
+
+
+def cmd_reject(args: argparse.Namespace) -> int:
+    return cmd_approve_or_reject(args, "REJECT")
+
+
+def cmd_profile(args: argparse.Namespace) -> int:
+    ws = _ws()
+    gate = PolicyGate(ws, _ledger(ws))
+    if not args.target:
+        prof = gate.get_active_profile()
+        print(json.dumps({"profile": prof, "conformity": CONFORMITY_BANNERS[prof]}, indent=2))
+        return 0
+    code, out = run_cli_profile_transition(gate, args.target, args.ticket or "")
+    (sys.stdout if code == 0 else sys.stderr).write(out + "\n")
+    return code
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    print(json.dumps(EvidenceExporter(_ws()).export_artifact(args.format), indent=2, sort_keys=True))
+    return 0
+
+
+def cmd_lease(args: argparse.Namespace) -> int:
+    ledger = _ledger(_ws())
+    if args.action == "grant":
+        norm_globs = sorted(set(args.globs))
+        diff_sha = hashlib.sha256(f"cli:lease:grant|{args.label}|{','.join(norm_globs)}|{args.ttl}".encode("utf-8")).hexdigest()
+        try:
+            authorize_cli_governance_action(ledger, f"CLI lease grant ({args.label}: {norm_globs})", diff_sha, "grant-write-lease", getattr(args, "ticket", ""))
+        except PermissionError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 2
+        print(json.dumps(ledger.set_scoped_write_lease(args.globs, label=args.label, ttl_seconds=args.ttl), indent=2, sort_keys=True))
+    elif args.action == "clear":
+        diff_sha = hashlib.sha256(b"cli:lease:clear").hexdigest()
+        try:
+            authorize_cli_governance_action(ledger, "CLI lease clear", diff_sha, "clear-write-lease", getattr(args, "ticket", ""))
+        except PermissionError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 2
+        ledger.clear_scoped_write_lease()
+        print(json.dumps({"status": "LEASE_CLEARED"}, indent=2))
+    else:
+        print(json.dumps({"active_write_lease": ledger.get_active_lease_globs()}, indent=2))
+    return 0
+
+
+def cmd_intake(args: argparse.Namespace) -> int:
+    fp = Path(args.file)
+    if fp.is_symlink() or not fp.is_file():
+        sys.stderr.write(f"Invalid or symlinked intake file: {args.file}\n")
+        return 2
+    parsed = scan_external_agent_handoff_json(fp.read_text(encoding="utf-8"))
+    att = parsed.get("iso_42006_cross_vendor_attestation", {})
+    verify_bidirectional_cross_vendor_impartiality(
+        str(att.get("artifact_group", "compliahead-core")),
+        str(att.get("author_vendor_model", "")),
+        str(att.get("auditor_vendor_model", "")),
+    )
+    print(json.dumps({"status": "VERIFIED_CLEAN_INTAKE", "findings_count": len(parsed.get("findings", []))}, indent=2))
+    return 0

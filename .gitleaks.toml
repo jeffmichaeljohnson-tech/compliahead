@@ -1,0 +1,25 @@
+title = "CompliAhead gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Non-secret Python symbol name containing keystore: substring"
+condition = "AND"
+regexTarget = "line"
+paths = ["^governance/REQUIREMENTS_LOCK\\.json$"]
+regexes = ["apps\\.verification\\.guardian_keystore:verify_p256_curve_point"]
+
+[[allowlists]]
+description = "Synthetic unit-test bearer fixture in Phase 15 test suite"
+condition = "AND"
+regexTarget = "secret"
+paths = ["^tests/test_phase15_openai_plugins_and_autopilot_hardening\\.py$"]
+regexes = ["^w5-lane3-adversarial-bearer-0123456789$"]
+
+[[allowlists]]
+description = "Synthetic unit-test bearer fixture in Wave 6 Lane 3 test suite"
+condition = "AND"
+regexTarget = "secret"
+paths = ["^tests/test_v1_w6_lane3_mcp_rest_studio_binder_zip\\.py$"]
+regexes = ["^w6-lane3-bearer-0123456789abcdef$"]

@@ -1,0 +1,1393 @@
+{
+  "audit_findings_covered": [
+    "CLAUDE-AUD-01",
+    "CLAUDE-AUD-02",
+    "CLAUDE-AUD-03",
+    "CLAUDE-AUD-04",
+    "CLAUDE-AUD-05",
+    "CLAUDE-AUD-06",
+    "CLAUDE-AUD-07",
+    "CLAUDE-AUD-08",
+    "CLAUDE-AUD-09",
+    "CLAUDE-AUD-10",
+    "CLAUDE-AUD-11",
+    "CLAUDE-AUD-12",
+    "CLAUDE-AUD-13",
+    "CLAUDE-AUD-14",
+    "CLAUDE-AUD-15",
+    "CLAUDE-AUD-16",
+    "CLAUDE-AUD-17",
+    "CLAUDE-AUD-18",
+    "CLAUDE-AUD-19",
+    "CLAUDE-AUD-20",
+    "CLAUDE-AUD-21",
+    "CLAUDE-AUD-22",
+    "CLAUDE-AUD-23",
+    "CLAUDE-AUD-24"
+  ],
+  "dual_mode_adapters_covered": [
+    "PresidioDualModeAdapter",
+    "C2PAToolDualModeAdapter",
+    "ISCCDualModeAdapter",
+    "GitleaksEntropyDualModeAdapter",
+    "SPDXCycloneDXDualModeAdapter",
+    "OSCALDualModeAdapter",
+    "OpenSSLWebAuthnDualModeAdapter",
+    "JellyfishPhoneticDualModeAdapter",
+    "RFC8785JCSDualModeAdapter",
+    "RFC3161TSADualModeAdapter"
+  ],
+  "falsification_vectors_covered": [
+    "F0",
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28",
+    "F29",
+    "F30",
+    "F31",
+    "F32",
+    "F33",
+    "F34",
+    "F35",
+    "F36",
+    "F37",
+    "F38",
+    "F39",
+    "F40",
+    "F41",
+    "F42",
+    "F43",
+    "F44",
+    "F45",
+    "F46",
+    "F47",
+    "F48",
+    "F49",
+    "F50",
+    "F51",
+    "F52",
+    "F53",
+    "F54",
+    "F55",
+    "F56",
+    "F57",
+    "F58",
+    "F59",
+    "F60",
+    "F61",
+    "F62",
+    "F63",
+    "F64",
+    "F65",
+    "F66",
+    "F67",
+    "F68",
+    "F69",
+    "F70",
+    "F71",
+    "F72",
+    "F73",
+    "F74"
+  ],
+  "paradoxes_covered": [
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "P7",
+    "P8",
+    "P9",
+    "P10"
+  ],
+  "requirements": [
+    {
+      "description": "Socketless SQLite WORM FIM Ledger, CAS Self-Healing Quarantine, Scoped Write Leases & Step-Up Spool",
+      "phase": "Stage_1_3",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-01",
+      "required_files": [
+        "engine/__init__.py",
+        "engine/integrity_ledger.py",
+        "governance/CORE-VALUES-MASTER.md",
+        "governance/AIMS_AND_GDPR_CHARTER.json"
+      ],
+      "required_python_symbols": [
+        "engine.integrity_ledger:PersistentWormLedgerFIM",
+        "engine.integrity_ledger:derive_fim_hmac_key"
+      ],
+      "test_module": "tests/test_nomos42_suite.py"
+    },
+    {
+      "description": "5-Domain Governance Policy Gate (Supply-Chain, Media/Legal, Privacy/XAI, Agentic OWASP, Oversight)",
+      "phase": "Stage_1_3",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-02",
+      "required_files": [
+        "engine/policy_gate.py",
+        "engine/domains/supply_chain_and_code_engine.py",
+        "engine/domains/media_ip_and_legal_engine.py",
+        "engine/domains/privacy_data_and_explainability_engine.py",
+        "engine/domains/agentic_owasp_firewall_engine.py",
+        "engine/domains/oversight_audit_and_telemetry_engine.py"
+      ],
+      "required_python_symbols": [
+        "engine.policy_gate:PolicyGate",
+        "engine:ScanContext"
+      ],
+      "test_module": "tests/test_nomos42_suite.py"
+    },
+    {
+      "description": "Multi-Standard Evidence Exporter (OSCAL 1.1.2, ISO 42001/42005/42006, prEN 18286, GDPR Art. 30/35, AI Verify)",
+      "phase": "Stage_1_3",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-03",
+      "required_files": [
+        "engine/exporters.py",
+        "engine/arena_runner.py",
+        "engine/crucible_self_improver.py"
+      ],
+      "required_python_symbols": [
+        "engine.exporters:EvidenceExporter",
+        "engine.arena_runner:ArenaRunner",
+        "engine.crucible_self_improver:CrucibleSelfImprover"
+      ],
+      "test_module": "tests/test_nomos42_suite.py"
+    },
+    {
+      "description": "Stage 1-3 Hooks, Stdio MCP Server, Localhost Approval UI & Optional Extension Registry",
+      "phase": "Stage_1_3",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-04",
+      "required_files": [
+        "nomos",
+        "mcp/nomos_mcp_server.py",
+        "engine/ui/localhost_approval_server.py",
+        "engine/ui/approval_portal.html",
+        "extensions/registry.py"
+      ],
+      "required_python_symbols": [
+        "engine.ui.localhost_approval_server:run_localhost_portal",
+        "extensions.registry:ExtensionRegistry"
+      ],
+      "test_module": "tests/test_nomos42_suite.py"
+    },
+    {
+      "description": "Genesis Completeness Lock Verifier (S1..S20.C, P1..P10, WC-01..WC-24, F0..F74, CLAUDE-AUD-01..24)",
+      "phase": "Phase_3_5",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-05",
+      "required_files": [
+        "governance/REQUIREMENTS_LOCK.json",
+        "readiness/__init__.py",
+        "readiness/verify_genesis.py"
+      ],
+      "required_python_symbols": [
+        "readiness.verify_genesis:verify_genesis_completeness"
+      ],
+      "test_module": "tests/test_phase35_readiness_oracle.py"
+    },
+    {
+      "description": "Deterministic AST Anti-Stub & Live Unittest Readiness Oracle (F74)",
+      "phase": "Phase_3_5",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-06",
+      "required_files": [
+        "readiness/verifier.py"
+      ],
+      "required_python_symbols": [
+        "readiness.verifier:ReadinessOracle",
+        "readiness.verifier:ast_anti_stub_violations"
+      ],
+      "test_module": "tests/test_phase35_readiness_oracle.py"
+    },
+    {
+      "description": "Greenfield & Brownfield Repository Reconnaissance Scanner (AI SDKs, Vector DBs, Media, Licenses, Secrets)",
+      "phase": "Phase_4",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-07",
+      "required_files": [
+        "bootstrap/__init__.py",
+        "bootstrap/repo_recon.py"
+      ],
+      "required_python_symbols": [
+        "bootstrap.repo_recon:scan_target_project",
+        "bootstrap.repo_recon:has_media_provenance"
+      ],
+      "test_module": "tests/test_phase4_bootstrap_and_publish.py"
+    },
+    {
+      "description": "6-Phase Novice Discovery Questionnaire, ALL CAPS Accessibility Neutrality & Signed 95/5 Covenant",
+      "phase": "Phase_4",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-08",
+      "required_files": [
+        "bootstrap/questionnaire_catalog.json",
+        "bootstrap/questionnaire_wizard.py"
+      ],
+      "required_python_symbols": [
+        "bootstrap.questionnaire_wizard:build_antigravity_ask_questions",
+        "bootstrap.questionnaire_wizard:run_cli_questionnaire",
+        "bootstrap.questionnaire_wizard:sign_human_ai_covenant",
+        "bootstrap.questionnaire_wizard:verify_human_ai_covenant"
+      ],
+      "test_module": "tests/test_phase4_bootstrap_and_publish.py"
+    },
+    {
+      "description": "Universal Project Bootstrapper & Global Skill Bundle Generator (~/.gemini & ~/.claude skills)",
+      "phase": "Phase_4",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-09",
+      "required_files": [
+        "bootstrap/project_installer.py"
+      ],
+      "required_python_symbols": [
+        "bootstrap.project_installer:bootstrap_project",
+        "bootstrap.project_installer:build_global_skill_bundle",
+        "bootstrap.project_installer:cli_bootstrap_project"
+      ],
+      "test_module": "tests/test_phase4_bootstrap_and_publish.py"
+    },
+    {
+      "description": "Unfailing Multi-Vector 7-Gate Publishing Blocker (Git, GitHub Release, Vercel, Netlify, npm, PyPI, Docker)",
+      "phase": "Phase_4",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-10",
+      "required_files": [
+        "bootstrap/publish_command_detector.py",
+        "bootstrap/publish_gate.py"
+      ],
+      "required_python_symbols": [
+        "bootstrap.publish_gate:detect_publishing_command",
+        "bootstrap.publish_gate:evaluate_project_publish_readiness",
+        "bootstrap.publish_gate:evaluate_project_publish_readiness_typed",
+        "bootstrap.publish_gate:PublishReadinessContract",
+        "bootstrap.publish_gate:compute_project_tree_sha256"
+      ],
+      "test_module": "tests/test_phase4_bootstrap_and_publish.py"
+    },
+    {
+      "description": "Hardware Fingerprint / Passkey RFC 8949 CBOR & WebAuthn Level 3 P-256 ES256 Verifier (UV=1, Anti-Clone)",
+      "phase": "Phase_5",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-11",
+      "required_files": [
+        "apps/__init__.py",
+        "apps/verification/__init__.py",
+        "apps/verification/cbor_codec.py",
+        "apps/verification/webauthn_crypto.py"
+      ],
+      "required_python_symbols": [
+        "apps.verification.webauthn_crypto:encode_cbor",
+        "apps.verification.webauthn_crypto:decode_cbor",
+        "apps.verification.webauthn_crypto:cose_p256_to_spki_pem",
+        "apps.verification.webauthn_crypto:verify_webauthn_es256_assertion",
+        "apps.verification.webauthn_crypto:verify_webauthn_es256_assertion_typed",
+        "apps.verification.webauthn_crypto:WebAuthnAssertionContract",
+        "apps.verification.webauthn_crypto:GuardianKeyStore"
+      ],
+      "test_module": "tests/test_phase5_multimodal_verification.py"
+    },
+    {
+      "description": "Visual 3-Frame Screen-Chroma Liveness, Anti-OBS Virtual-Cam & 2D Spatial-Temporal Security Orb",
+      "phase": "Phase_5",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-12",
+      "required_files": [
+        "apps/verification/biometric_quorum_engine.py"
+      ],
+      "required_python_symbols": [
+        "apps.verification.biometric_quorum_engine:verify_visual_screen_chroma_liveness",
+        "apps.verification.biometric_quorum_engine:generate_multimodal_challenge"
+      ],
+      "test_module": "tests/test_phase5_multimodal_verification.py"
+    },
+    {
+      "description": "Physical Gesture (Wink, Thumbs-Up, Clamshell AirPods 100Hz IMU) & Spoken Lip-Sync Quorum Gate",
+      "phase": "Phase_5",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-13",
+      "required_files": [
+        "apps/verification/biometric_quorum_engine.py"
+      ],
+      "required_python_symbols": [
+        "apps.verification.biometric_quorum_engine:verify_physical_gesture_liveness",
+        "apps.verification.biometric_quorum_engine:verify_spoken_intent_lipsync",
+        "apps.verification.biometric_quorum_engine:verify_multimodal_human_quorum",
+        "apps.verification.biometric_quorum_engine:verify_multimodal_human_quorum_typed",
+        "apps.verification.biometric_quorum_engine:QuorumVerificationContract"
+      ],
+      "test_module": "tests/test_phase5_multimodal_verification.py"
+    },
+    {
+      "description": "ISO/IEC 18004 Reed-Solomon QR Encoder & 3-Mode Apple .pkpass / HTML5 / Google Pass Generator (F56)",
+      "phase": "Phase_5",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-14",
+      "required_files": [
+        "apps/verification/qr_iso18004.py",
+        "apps/verification/qr_and_wallet_pass.py"
+      ],
+      "required_python_symbols": [
+        "apps.verification.qr_and_wallet_pass:encode_iso18004_qr_matrix",
+        "apps.verification.qr_and_wallet_pass:render_qr_svg",
+        "apps.verification.qr_and_wallet_pass:generate_compliance_wallet_pass"
+      ],
+      "test_module": "tests/test_phase5_multimodal_verification.py"
+    },
+    {
+      "description": "Hardened Mobile PWA & Local/QR Multi-Modal Portal Server (CSRF, DNS-Rebind, Content-Length, Zero XSS)",
+      "phase": "Phase_5",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-15",
+      "required_files": [
+        "apps/verification/loopback_http_guard.py",
+        "apps/verification/portal_server.py",
+        "apps/verification/mobile_pwa/index.html",
+        "apps/verification/mobile_pwa/manifest.webmanifest",
+        "apps/verification/mobile_pwa/sw.js"
+      ],
+      "required_python_symbols": [
+        "apps.verification.loopback_http_guard:LoopbackHttpSecurityGuard",
+        "apps.verification.loopback_http_guard:LoopbackGuardVerdict",
+        "apps.verification.portal_server:MultiModalVerificationPortal",
+        "apps.verification.portal_server:create_portal_http_server"
+      ],
+      "test_module": "tests/test_phase5_multimodal_verification.py"
+    },
+    {
+      "description": "Native macOS Ghost HUD, iOS Companion, watchOS Double-Tap & Wear OS StrongBox Companions (F50)",
+      "phase": "Phase_5",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-16",
+      "required_files": [
+        "apps/verification/macos_desktop/NomosVerifierApp.swift",
+        "apps/verification/ios_companion/NomosMobileApp.swift",
+        "apps/verification/watchos/NomosWatchApp.swift",
+        "apps/verification/wearos/NomosWatchApprovalActivity.kt"
+      ],
+      "required_python_symbols": [
+        "apps.verification.portal_server:cli_launch_multimodal_portal"
+      ],
+      "test_module": "tests/test_phase5_multimodal_verification.py"
+    },
+    {
+      "description": "Solopreneur 6-Shield Suite, 6 Regional SMB Packs & WCAG 2.2 AA Prompt-to-Alt Auto-Fixer (F26, F27, F45)",
+      "phase": "Phase_6",
+      "pillar": "Pillar_4",
+      "req_id": "REQ-17",
+      "required_files": [
+        "shields/__init__.py",
+        "shields/pipeline_shields.py",
+        "shields/smb_regional_packs.py",
+        "shields/wcag_autofixer.py",
+        "shields/solopreneur_smb_shield.py"
+      ],
+      "required_python_symbols": [
+        "shields.solopreneur_smb_shield:run_solopreneur_shields",
+        "shields.pipeline_shields:run_solopreneur_shields_typed",
+        "shields.pipeline_shields:ShieldSuiteContract",
+        "shields.solopreneur_smb_shield:evaluate_smb_industry_pack",
+        "shields.solopreneur_smb_shield:audit_and_autofix_wcag_html"
+      ],
+      "test_module": "tests/test_phase6_shields_and_omnishadow.py"
+    },
+    {
+      "description": "10-Plane Inescapable Omni-Shadow Engine, <=448KB Sparse I-Frame, Mirror-Invariant ISCC & Billing Time-Travel",
+      "phase": "Phase_6",
+      "pillar": "Pillar_4",
+      "req_id": "REQ-18",
+      "required_files": [
+        "shields/media_fingerprints.py",
+        "shields/timeline_and_shadow_planes.py",
+        "shields/ambient_shadow_engine.py"
+      ],
+      "required_python_symbols": [
+        "shields.ambient_shadow_engine:PrivacyFirewallFilter",
+        "shields.ambient_shadow_engine:sample_sparse_video_iframes",
+        "shields.ambient_shadow_engine:compute_mirror_invariant_iscc",
+        "shields.ambient_shadow_engine:hotswap_nle_timeline_assets",
+        "shields.ambient_shadow_engine:verify_subscription_time_travel",
+        "shields.ambient_shadow_engine:correlate_shadow_planes"
+      ],
+      "test_module": "tests/test_phase6_shields_and_omnishadow.py"
+    },
+    {
+      "description": "Incremental Omni-Shadow Filesystem Watcher Daemon & Isolated macOS launchd Plist Generator",
+      "phase": "Phase_6",
+      "pillar": "Pillar_4",
+      "req_id": "REQ-19",
+      "required_files": [
+        "shields/shadow_daemon.py"
+      ],
+      "required_python_symbols": [
+        "shields.shadow_daemon:ShadowDaemon",
+        "shields.shadow_daemon:scan_once",
+        "shields.shadow_daemon:generate_macos_launchd_plist"
+      ],
+      "test_module": "tests/test_phase6_shields_and_omnishadow.py"
+    },
+    {
+      "description": "Creator SampleShield (Remotion/ComfyUI), USCO Human Authorship Certifier & CFO Anti-Deepfake Wire Guard",
+      "phase": "Phase_6",
+      "pillar": "Pillar_4",
+      "req_id": "REQ-20",
+      "required_files": [
+        "shields/creator_and_authorship.py"
+      ],
+      "required_python_symbols": [
+        "shields.creator_and_authorship:scan_remotion_and_comfy_workflow",
+        "shields.creator_and_authorship:certify_usco_human_authorship",
+        "shields.creator_and_authorship:verify_cfo_anti_deepfake_wire_guard"
+      ],
+      "test_module": "tests/test_phase6_shields_and_omnishadow.py"
+    },
+    {
+      "description": "21-Feature Articulatory IPA, Soundex/Metaphone/MRA, Homoglyph & Studio-Shield Trademark Engine (F10, F13, F20)",
+      "phase": "Phase_6",
+      "pillar": "Pillar_4",
+      "req_id": "REQ-21",
+      "required_files": [
+        "shields/phonetics.py",
+        "shields/brand_clearance.py",
+        "shields/ip_trademark_engine.py"
+      ],
+      "required_python_symbols": [
+        "shields.ip_trademark_engine:ipa_phonetic_feature_distance",
+        "shields.ip_trademark_engine:detect_confusable_homoglyphs",
+        "shields.ip_trademark_engine:evaluate_brand_trademark_clearance",
+        "shields.brand_clearance:evaluate_brand_trademark_clearance_typed",
+        "shields.brand_clearance:TrademarkClearanceContract"
+      ],
+      "test_module": "tests/test_phase6_shields_and_omnishadow.py"
+    },
+    {
+      "description": "Dynamic Legal-as-Code /terms & /privacy Sync Gate & OpenRouter ZDR Pinning (F17)",
+      "phase": "Phase_6",
+      "pillar": "Pillar_4",
+      "req_id": "REQ-22",
+      "required_files": [
+        "shields/legal_policy_sync_gate.py"
+      ],
+      "required_python_symbols": [
+        "shields.legal_policy_sync_gate:extract_codebase_data_practices",
+        "shields.legal_policy_sync_gate:verify_legal_policy_sync"
+      ],
+      "test_module": "tests/test_phase6_shields_and_omnishadow.py"
+    },
+    {
+      "description": "Generalized 3-Tier On-Device Local SLM Semantic Privacy Firewall (Apple ANE/MLX, AICore, Stdlib Tier-3)",
+      "phase": "Phase_6",
+      "pillar": "Pillar_4",
+      "req_id": "REQ-23",
+      "required_files": [
+        "shields/redaction_primitives.py",
+        "shields/on_device_slm_firewall.py"
+      ],
+      "required_python_symbols": [
+        "shields.redaction_primitives:scrub_pii_string",
+        "shields.redaction_primitives:luhn_valid_16",
+        "shields.on_device_slm_firewall:LocalSemanticPrivacyFirewall",
+        "shields.on_device_slm_firewall:classify_and_redact_semantic_privacy",
+        "shields.on_device_slm_firewall:rehydrate_local_response"
+      ],
+      "test_module": "tests/test_phase6_shields_and_omnishadow.py"
+    },
+    {
+      "description": "9 Agent & Hyperscaler Ecosystems (OpenAI, Meta Muse, ClawHub/Telegram, OpenClaw, Hermes, M365, Vertex, Bedrock, OpenAPI/MCP)",
+      "phase": "Phase_7",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-24",
+      "required_files": [
+        "platforms/__init__.py",
+        "platforms/agent_ecosystems/__init__.py",
+        "platforms/agent_ecosystems/openapi_gpt_action.yaml",
+        "platforms/agent_ecosystems/GPT_INSTRUCTIONS.md",
+        "platforms/agent_ecosystems/openai_agents_guardrail.py",
+        "platforms/agent_ecosystems/meta_muse_connector.py",
+        "platforms/agent_ecosystems/clawhub_skill.yaml",
+        "platforms/agent_ecosystems/telegram_mini_app.html",
+        "platforms/agent_ecosystems/openclaw_connector.py",
+        "platforms/agent_ecosystems/hermes_skill.yaml",
+        "platforms/agent_ecosystems/declarativeAgent.json",
+        "platforms/agent_ecosystems/adaptive_card.json",
+        "platforms/agent_ecosystems/vertex_extension.yaml",
+        "platforms/agent_ecosystems/bedrock_cedar_policies.cedar",
+        "platforms/agent_ecosystems/hyperscaler_gateways.py",
+        "platforms/agent_ecosystems/rest_openapi_gateway.py"
+      ],
+      "required_python_symbols": [
+        "platforms.agent_ecosystems.openai_agents_guardrail:OpenAIAgentsNomosGuardrail",
+        "platforms.agent_ecosystems.meta_muse_connector:MetaMuseLlamaStackShield",
+        "platforms.agent_ecosystems.openclaw_connector:OpenClawGovernanceConnector",
+        "platforms.agent_ecosystems.hyperscaler_gateways:HyperscalerAgentGateways",
+        "platforms.agent_ecosystems.rest_openapi_gateway:DualModeOpenApiMcpGateway"
+      ],
+      "test_module": "tests/test_phase7_platforms_and_extensions.py"
+    },
+    {
+      "description": "VS Code / Cursor / Windsurf IDE Extension & Chrome MV3 Browser Shadow Extension",
+      "phase": "Phase_7",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-25",
+      "required_files": [
+        "platforms/vscode_extension/package.json",
+        "platforms/vscode_extension/extension.js",
+        "platforms/browser_extension/manifest.json",
+        "platforms/browser_extension/service_worker.js",
+        "platforms/browser_extension/content_mse_canvas_hook.js"
+      ],
+      "required_python_symbols": [
+        "platforms:SUPPORTED_AGENT_ECOSYSTEMS",
+        "platforms.agent_ecosystems.rest_openapi_gateway:DualModeOpenApiMcpGateway"
+      ],
+      "test_module": "tests/test_phase7_platforms_and_extensions.py"
+    },
+    {
+      "description": "10 Mainstream Marketplaces & 6 Partner OEM Chameleon Embeds (including F24 Orthogonal pgvector)",
+      "phase": "Phase_7",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-26",
+      "required_files": [
+        "platforms/marketplaces_and_oems/__init__.py",
+        "platforms/marketplaces_and_oems/marketplace_connectors.py",
+        "platforms/marketplaces_and_oems/partner_oem_connectors.py",
+        "platforms/marketplaces_and_oems/chameleon_embed.js"
+      ],
+      "required_python_symbols": [
+        "platforms:SUPPORTED_MARKETPLACES",
+        "platforms:SUPPORTED_PARTNER_OEMS",
+        "platforms.marketplaces_and_oems.marketplace_connectors:MarketplaceConnectorsHub",
+        "platforms.marketplaces_and_oems.partner_oem_connectors:PartnerOEMConnectors"
+      ],
+      "test_module": "tests/test_phase7_platforms_and_extensions.py"
+    },
+    {
+      "description": "Braid-Merkle DAG-CRDT Sovereign Cloud Control Plane, $0.00/mo 80% Tripwire & Supabase Deno Edge Function",
+      "phase": "Phase_8",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-27",
+      "required_files": [
+        "cloud/__init__.py",
+        "cloud/sovereign_control_plane.py",
+        "cloud/supabase/functions/nomos-cloud-shadow/index.ts"
+      ],
+      "required_python_symbols": [
+        "cloud.sovereign_control_plane:BraidMerkleDAGCRDT",
+        "cloud.sovereign_control_plane:BudgetQuotaGuard"
+      ],
+      "test_module": "tests/test_phase8_cloud_and_arena.py"
+    },
+    {
+      "description": "Anti-Self-DoS Token-Bucket Vendor Compliance API Ingestor (Anthropic, OpenAI, Google, Vanta, Drata)",
+      "phase": "Phase_8",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-28",
+      "required_files": [
+        "cloud/vendor_compliance_api_ingestor.py"
+      ],
+      "required_python_symbols": [
+        "cloud.vendor_compliance_api_ingestor:TokenBucketRateGovernor",
+        "cloud.vendor_compliance_api_ingestor:VendorComplianceAPIIngestor"
+      ],
+      "test_module": "tests/test_phase8_cloud_and_arena.py"
+    },
+    {
+      "description": "10 Dual-Mode Open-Source Adapters (RFC 8785 UTF-16BE JCS, 59B RFC 3161 DER .tsq) & Live 24-WC Arena Runner",
+      "phase": "Phase_8",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-29",
+      "required_files": [
+        "arena/__init__.py",
+        "arena/dual_mode_adapters.py",
+        "arena/live_arena_runner.py"
+      ],
+      "required_python_symbols": [
+        "arena.dual_mode_adapters:canonicalize_rfc8785_strict",
+        "arena.dual_mode_adapters:build_rfc3161_timestamp_query_der",
+        "arena.live_arena_runner:LiveGladiatorialArenaRunner"
+      ],
+      "test_module": "tests/test_phase8_cloud_and_arena.py"
+    },
+    {
+      "description": "Staged Owner Protected-Path Wiring Bundle (ledger_verify.py, stop_gate_v23.py, nomos_v23.py, SKILL_v23.md)",
+      "phase": "Phase_8",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-30",
+      "required_files": [
+        "patches/__init__.py",
+        "patches/apply_protected_wiring.py",
+        "patches/staged/ledger_verify.py",
+        "patches/staged/integrity_ledger_v23.py",
+        "patches/staged/stop_gate_v23.py",
+        "patches/staged/nomos_v23.py",
+        "patches/staged/SKILL_v23.md"
+      ],
+      "required_python_symbols": [
+        "patches.apply_protected_wiring:verify_staged_bundle",
+        "patches.apply_protected_wiring:apply_protected_wiring"
+      ],
+      "test_module": "tests/test_phase8_cloud_and_arena.py"
+    },
+    {
+      "description": "CompliAhead Brand Decoupling, Portable Python Loader, Jeffrey Michael Johnson's Founder's Note & 4-Mode Core Values Covenant",
+      "phase": "Phase_10",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-31",
+      "required_files": [
+        "governance/brand_tokens.json",
+        "bootstrap/brand_loader.py",
+        "governance/templates/FOUNDERS_NOTE.md",
+        "governance/templates/DEFAULT_CORE_VALUES.md",
+        "compliahead"
+      ],
+      "required_python_symbols": [
+        "bootstrap.brand_loader:load_brand_tokens",
+        "bootstrap.brand_loader:resolve_portable_python",
+        "bootstrap.brand_loader:resolve_workspace_data_dir",
+        "bootstrap.questionnaire_wizard:load_founders_note",
+        "bootstrap.questionnaire_wizard:load_default_core_values_template",
+        "bootstrap.questionnaire_wizard:render_project_core_values"
+      ],
+      "test_module": "tests/test_phase10_compliahead_gui_and_mcp_apps.py"
+    },
+    {
+      "description": "Flagship 5-Tab Clickable Command Center Studio GUI, Real Browser Sensor SDK (WebRTC/WebAudio/WebAuthn) & Live IPA App-Name Vetter",
+      "phase": "Phase_10",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-32",
+      "required_files": [
+        "apps/command_center/__init__.py",
+        "apps/command_center/server.py",
+        "apps/command_center/static/index.html",
+        "apps/command_center/static/widget.html",
+        "apps/command_center/static/styles.css",
+        "apps/command_center/static/sensor_sdk.js",
+        "apps/command_center/static/app.js"
+      ],
+      "required_python_symbols": [
+        "apps.command_center.server:CommandCenterStudio",
+        "apps.command_center.server:create_command_center_http_server",
+        "apps.command_center.server:cli_launch_command_center"
+      ],
+      "test_module": "tests/test_phase10_compliahead_gui_and_mcp_apps.py"
+    },
+    {
+      "description": "Remote Streamable-HTTP MCP Apps Server (2025-03-26 + OAuth 2.0 PKCE S256 + DCR), Firefox MV3, Raycast & Store Discovery SEO",
+      "phase": "Phase_10",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-33",
+      "required_files": [
+        "platforms/agent_ecosystems/mcp_oauth_pkce.py",
+        "platforms/agent_ecosystems/remote_mcp_apps_server.py",
+        "platforms/agent_ecosystems/chatgpt_app_manifest.json",
+        "platforms/agent_ecosystems/claude_connector_manifest.json",
+        "platforms/browser_extension/build_manifests.py",
+        "platforms/browser_extension/manifest.chrome.json",
+        "platforms/browser_extension/manifest.firefox.json",
+        "platforms/raycast_extension/package.json",
+        "platforms/raycast_extension/src/check-compliance.js",
+        "platforms/mcp_registry/server.json",
+        "platforms/mcp_registry/smithery.yaml"
+      ],
+      "required_python_symbols": [
+        "platforms.agent_ecosystems.mcp_oauth_pkce:OAuthPkceManager",
+        "platforms.agent_ecosystems.mcp_oauth_pkce:is_allowed_redirect_uri",
+        "platforms.agent_ecosystems.remote_mcp_apps_server:RemoteMcpAppsGateway",
+        "platforms.agent_ecosystems.remote_mcp_apps_server:create_remote_mcp_http_server",
+        "platforms.agent_ecosystems.remote_mcp_apps_server:cli_launch_remote_mcp_server",
+        "platforms.browser_extension.build_manifests:verify_manifest_parity"
+      ],
+      "test_module": "tests/test_phase10_compliahead_gui_and_mcp_apps.py"
+    },
+    {
+      "description": "Phase 10.2 Dual-Opus Adversarial Hardening: Strict Zero-Inline CSP, Full-Surface CSRF/Origin Guard, RFC 7636/9728 PKCE S256 & Compound/Zero-Width Brand Clearance",
+      "phase": "Phase_10",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-34",
+      "required_files": [
+        "apps/verification/loopback_http_guard.py",
+        "apps/command_center/server.py",
+        "bootstrap/questionnaire_wizard.py",
+        "platforms/agent_ecosystems/mcp_oauth_pkce.py",
+        "shields/brand_clearance.py"
+      ],
+      "required_python_symbols": [
+        "apps.command_center.server:normalize_webauthn_rp_id",
+        "bootstrap.questionnaire_wizard:validate_core_values_mode",
+        "shields.brand_clearance:expand_brand_tokens"
+      ],
+      "test_module": "tests/test_phase10_mcp_and_shields_adversarial.py"
+    },
+    {
+      "description": "PEP 621 Packaging, PEP 427 Wheel & Sdist Builder, Reproducible v23 MCPB Bundle & Isolated External Clean-Room Smoke Verifier",
+      "phase": "Phase_11",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-35",
+      "required_files": [
+        "pyproject.toml",
+        "bootstrap/cli_main.py",
+        "compliahead",
+        "manifest.json",
+        "scripts/build_mcpb_bundle.py",
+        "scripts/build_release_distributions.py",
+        "readiness/clean_room_smoke.py"
+      ],
+      "required_python_symbols": [
+        "bootstrap.cli_main:main",
+        "bootstrap.cli_main:resolve_cli_workspace_root",
+        "scripts.build_mcpb_bundle:build_reproducible_mcpb",
+        "scripts.build_release_distributions:build_all_release_distributions",
+        "readiness.clean_room_smoke:run_clean_room_smoke_test"
+      ],
+      "test_module": "tests/test_phase11_packaging_zk_desktop_and_studio.py"
+    },
+    {
+      "description": "Tier B Zero-Knowledge Cloud-to-Local E2EE Bridge (P-256 ECDH + RFC 5869 HKDF-SHA256 + Encrypt-then-HMAC-SHA256 Blind Relay)",
+      "phase": "Phase_11",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-36",
+      "required_files": [
+        "cloud/__init__.py",
+        "cloud/zk_crypto.py",
+        "cloud/zk_local_bridge.py",
+        "platforms/agent_ecosystems/remote_mcp_apps_server.py"
+      ],
+      "required_python_symbols": [
+        "cloud.zk_crypto:aes256_ctr_crypt",
+        "cloud.zk_local_bridge:generate_p256_ephemeral_keypair",
+        "cloud.zk_local_bridge:derive_ecdh_shared_key",
+        "cloud.zk_local_bridge:seal_zk_attestation_envelope",
+        "cloud.zk_local_bridge:open_zk_attestation_envelope",
+        "cloud.zk_local_bridge:verify_zero_source_code_leakage",
+        "cloud.zk_local_bridge:ZeroKnowledgeBlindRelay"
+      ],
+      "test_module": "tests/test_phase11_packaging_zk_desktop_and_studio.py"
+    },
+    {
+      "description": "Cross-Platform Tauri v2 Desktop Shell (macOS, Windows, Linux) & Injection-Hardened compliahead:// Deep-Link Router",
+      "phase": "Phase_11",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-37",
+      "required_files": [
+        "apps/desktop_shell/__init__.py",
+        "apps/desktop_shell/deep_link_router.py",
+        "apps/desktop_shell/tauri.conf.json",
+        "apps/desktop_shell/src-tauri/Cargo.toml",
+        "apps/desktop_shell/src-tauri/src/main.rs"
+      ],
+      "required_python_symbols": [
+        "apps.desktop_shell.deep_link_router:parse_and_validate_deep_link",
+        "apps.desktop_shell.deep_link_router:generate_os_protocol_manifests",
+        "apps.desktop_shell.deep_link_router:cli_route_deep_link"
+      ],
+      "test_module": "tests/test_phase11_packaging_zk_desktop_and_studio.py"
+    },
+    {
+      "description": "End-to-End Studio Covenant Signing, Measured Cognitive Dwell, Hardware WebAuthn Enrollment/Wallet Pass & Zero-Inline Mobile PWA",
+      "phase": "Phase_11",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-38",
+      "required_files": [
+        "apps/command_center/server.py",
+        "apps/command_center/static/index.html",
+        "apps/command_center/static/widget.html",
+        "apps/command_center/static/styles.css",
+        "apps/command_center/static/sensor_sdk.js",
+        "apps/command_center/static/app.js",
+        "apps/verification/portal_server.py",
+        "apps/verification/mobile_pwa/index.html",
+        "apps/verification/mobile_pwa/pwa.css",
+        "apps/verification/mobile_pwa/pwa.js"
+      ],
+      "required_python_symbols": [
+        "apps.command_center.server:CommandCenterStudio",
+        "apps.verification.portal_server:MultiModalVerificationPortal",
+        "apps.verification.portal_server:create_portal_http_server"
+      ],
+      "test_module": "tests/test_phase11_packaging_zk_desktop_and_studio.py"
+    },
+    {
+      "description": "VS Code/Cursor/Windsurf Sidebar WebviewViewProvider, @compliance Chat Participant, .vsix OPC Builder & Complete Raycast Store Commands/AI Tools",
+      "phase": "Phase_12",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-39",
+      "required_files": [
+        "platforms/vscode_extension/package.json",
+        "platforms/vscode_extension/extension.js",
+        "platforms/vscode_extension/icon.png",
+        "platforms/vscode_extension/webview/studio.html",
+        "platforms/vscode_extension/webview/studio.css",
+        "platforms/vscode_extension/webview/studio.js",
+        "platforms/raycast_extension/package.json",
+        "platforms/raycast_extension/icon.png",
+        "platforms/raycast_extension/assets/icon.png",
+        "platforms/raycast_extension/src/check-compliance.js",
+        "platforms/raycast_extension/src/open-compliance-studio.js",
+        "platforms/raycast_extension/src/tools/check-compliance-gaps.js",
+        "platforms/raycast_extension/src/tools/vet-brand-name.js"
+      ],
+      "required_python_symbols": [
+        "scripts.build_release_distributions:build_ide_and_raycast_archives"
+      ],
+      "test_module": "tests/test_phase12_extensions_native_brand_and_oracles.py"
+    },
+    {
+      "description": "Chrome Web Store & Firefox AMO Interactive MV3 Popup, Deterministic PNG Icons, Zero-Inline Telegram Mini-App & Gemini/Claude Discovery Manifests",
+      "phase": "Phase_12",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-40",
+      "required_files": [
+        "platforms/browser_extension/build_manifests.py",
+        "platforms/browser_extension/popup.html",
+        "platforms/browser_extension/popup.css",
+        "platforms/browser_extension/popup.js",
+        "platforms/browser_extension/icons/icon16.png",
+        "platforms/browser_extension/icons/icon48.png",
+        "platforms/browser_extension/icons/icon128.png",
+        "platforms/agent_ecosystems/telegram_mini_app.html",
+        "platforms/agent_ecosystems/telegram_mini_app.css",
+        "platforms/agent_ecosystems/telegram_mini_app.js",
+        "gemini-extension.json",
+        "platforms/claude_marketplace/marketplace.json"
+      ],
+      "required_python_symbols": [
+        "platforms.browser_extension.build_manifests:render_deterministic_shield_png",
+        "platforms.browser_extension.build_manifests:ensure_extension_icons",
+        "platforms.browser_extension.build_manifests:verify_manifest_parity"
+      ],
+      "test_module": "tests/test_phase12_extensions_native_brand_and_oracles.py"
+    },
+    {
+      "description": "Native macOS Ghost HUD .app Bundle swiftc Compiler & Cross-Companion CompliAhead Alignment",
+      "phase": "Phase_12",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-41",
+      "required_files": [
+        "scripts/build_macos_app_bundle.py",
+        "apps/verification/macos_desktop/NomosVerifierApp.swift",
+        "apps/verification/ios_companion/NomosMobileApp.swift",
+        "apps/verification/watchos/NomosWatchApp.swift",
+        "apps/verification/wearos/NomosWatchApprovalActivity.kt"
+      ],
+      "required_python_symbols": [
+        "scripts.build_macos_app_bundle:build_macos_info_plist",
+        "scripts.build_macos_app_bundle:build_macos_verifier_app_bundle"
+      ],
+      "test_module": "tests/test_phase12_extensions_native_brand_and_oracles.py"
+    },
+    {
+      "description": "Single-File Brand Token Sync & Rebrand Dry-Run Engine, Cross-OS GitHub Actions CI Gate & Dual Positive/Negative Behavioral Acceptance Oracles",
+      "phase": "Phase_12",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-42",
+      "required_files": [
+        "bootstrap/brand_sync.py",
+        ".github/workflows/compliahead-ci.yml",
+        "standards/acceptance_oracles/__init__.py",
+        "standards/acceptance_oracles/oracle_runner.py"
+      ],
+      "required_python_symbols": [
+        "bootstrap.brand_sync:derive_brand_token_preview",
+        "bootstrap.brand_sync:verify_brand_surface_alignment",
+        "standards.acceptance_oracles.oracle_runner:run_all_acceptance_oracles"
+      ],
+      "test_module": "tests/test_phase12_extensions_native_brand_and_oracles.py"
+    },
+    {
+      "description": "Holistic Dual-Opus Full-Repository Adversarial Hardening, Modular Decompositions (<=380 LOC) & Regression Verification",
+      "phase": "Phase_13",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-43",
+      "required_files": [
+        "bootstrap/covenant_core_values.py",
+        "bootstrap/cli_subcommands.py",
+        "bootstrap/fs_atomic_writer.py",
+        "apps/verification/guardian_keystore.py",
+        "apps/verification/liveness_signals.py",
+        "apps/command_center/inchat_cards.py",
+        "scripts/build_extension_archives.py",
+        "cloud/zk_blind_relay.py",
+        "platforms/agent_ecosystems/mcp_studio_assets.py",
+        "platforms/browser_extension/page_mse_canvas_interceptor.js",
+        "platforms/vscode_extension/webview_provider.js",
+        "platforms/vscode_extension/chat_participant.js",
+        "shields/phonetics_tables.py",
+        "arena/jcs_and_tsa.py"
+      ],
+      "required_python_symbols": [
+        "bootstrap.fs_atomic_writer:verify_no_symlink_ancestors",
+        "bootstrap.fs_atomic_writer:write_regular_file_atomic",
+        "apps.verification.guardian_keystore:verify_p256_curve_point",
+        "apps.command_center.inchat_cards:evaluate_shield_studio_payload",
+        "cloud.zk_blind_relay:ZeroKnowledgeBlindRelay",
+        "arena.jcs_and_tsa:canonicalize_rfc8785_strict",
+        "arena.jcs_and_tsa:build_rfc3161_timestamp_query_der"
+      ],
+      "test_module": "tests/test_phase13_holistic_adversarial_and_refactors.py"
+    },
+    {
+      "description": "Concise 5-Slide Onboarding Deck, Persistent 24/7 OS Background Service Installer (LaunchAgent/systemd/TaskScheduler), Multi-Core Real-Time Audit Organizer & OpenAI Codex Plugin Bridge",
+      "phase": "Phase_14",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-44",
+      "required_files": [
+        "apps/autopilot/__init__.py",
+        "apps/autopilot/os_service.py",
+        "apps/autopilot/binder_organizer.py",
+        "apps/command_center/onboarding_routes.py",
+        "apps/command_center/static/onboarding.js",
+        "platforms/codex_plugin/.codex-plugin/plugin.json",
+        "platforms/codex_plugin/.mcp.json",
+        "platforms/codex_plugin/skills/activate-24x7-autopilot/SKILL.md"
+      ],
+      "required_python_symbols": [
+        "apps.autopilot.os_service:install_persistent_os_services",
+        "apps.autopilot.os_service:render_os_service_manifests",
+        "apps.autopilot.binder_organizer:AutopilotOrganizer",
+        "apps.autopilot.binder_organizer:AutopilotBackgroundWorker",
+        "apps.command_center.onboarding_routes:dispatch_autopilot_get",
+        "apps.command_center.onboarding_routes:dispatch_autopilot_post"
+      ],
+      "test_module": "tests/test_phase14_onboarding_and_autopilot_services.py"
+    },
+    {
+      "description": "OpenAI Agent Plugins 1.0 Specification Alignment (plugin.json, mcp.json, .app.json, hooks.json, marketplace.json, PNG Assets, Mandatory MCP Safety Annotations, OAuth 2.1 2048-Char State & GET Redirect, /.well-known/openai-apps-challenge) & Dual-Opus Autopilot Concurrency Hardening",
+      "phase": "Phase_15",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-45",
+      "required_files": [
+        "platforms/codex_plugin/plugin.json",
+        "platforms/codex_plugin/mcp.json",
+        "platforms/codex_plugin/.app.json",
+        "platforms/codex_plugin/marketplace.json",
+        "platforms/codex_plugin/hooks/hooks.json",
+        "platforms/codex_plugin/.codex-plugin/hooks.json",
+        "platforms/codex_plugin/assets/logo.png",
+        "platforms/codex_plugin/assets/icon-composer.png",
+        "platforms/codex_plugin/assets/icon-composer-dark.png",
+        "platforms/codex_plugin/scripts/run_mcp_bridge.py",
+        "platforms/codex_plugin/scripts/hook_runner.py",
+        "platforms/agent_ecosystems/mcp_studio_assets.py",
+        "platforms/agent_ecosystems/mcp_oauth_pkce.py",
+        "platforms/agent_ecosystems/remote_mcp_apps_server.py",
+        "mcp/nomos_mcp_server.py",
+        "scripts/build_extension_archives.py"
+      ],
+      "required_python_symbols": [
+        "platforms.codex_plugin.scripts.run_mcp_bridge:main",
+        "platforms.codex_plugin.scripts.hook_runner:run_hook_event",
+        "platforms.agent_ecosystems.mcp_studio_assets:get_mcp_apps_tools_spec",
+        "platforms.agent_ecosystems.mcp_oauth_pkce:extract_basic_auth_client_id",
+        "apps.autopilot.binder_organizer:deregister_background_worker",
+        "scripts.build_extension_archives:build_openai_plugin_archive"
+      ],
+      "test_module": "tests/test_phase15_openai_plugins_and_autopilot_hardening.py"
+    },
+    {
+      "description": "Optical Glass V5 Invisible OS Layer (/os-layer), Server-Verified Hardware Passkey Gate (/api/verify-passkey), Native macOS Tauri v2 Menu-Bar TrayIcon Shell, Interactive Route Decision Studio & VS Code/Raycast OS-Layer Commands",
+      "phase": "Phase_21",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-46",
+      "required_files": [
+        "apps/command_center/http_transport.py",
+        "apps/command_center/server.py",
+        "apps/command_center/surface_routes.py",
+        "apps/command_center/static/os_layer.html",
+        "apps/command_center/static/os_layer.css",
+        "apps/command_center/static/os_layer.js",
+        "apps/desktop_shell/deep_link_router.py",
+        "apps/desktop_shell/tauri.conf.json",
+        "apps/desktop_shell/src-tauri/Cargo.toml",
+        "apps/desktop_shell/src-tauri/capabilities/default.json",
+        "apps/desktop_shell/src-tauri/src/main.rs",
+        "apps/architecture_atlas/CompliAhead_OS_Layer_Optical_Glass_V5.html",
+        "apps/architecture_atlas/CompliAhead_Route_and_Architecture_Decision_Studio.html",
+        "apps/architecture_atlas/decision_studio.css",
+        "apps/architecture_atlas/decision_studio.js",
+        "platforms/vscode_extension/autopilot_commands.js",
+        "platforms/raycast_extension/src/open-os-layer.js"
+      ],
+      "required_python_symbols": [
+        "apps.command_center.surface_routes:verify_hardware_passkey_post",
+        "apps.desktop_shell.deep_link_router:studio_navigation_path"
+      ],
+      "test_module": "tests/test_phase22_os_layer_and_tauri_tray.py"
+    },
+    {
+      "description": "Cross-Vendor Audit Remediation Lock (CLAUDE-AUD-01..23): P-256 Asymmetric Authority Signing Split, Signed Fast-Path & Spool Dwell/Trigger Enforcement, Fail-Closed Pre-Tool & Shell Hook Hardening, Shared Cf/Confusable Normalizer, Measured Deterministic Exporters & Live Ceremony Snapshot/409 Drift Verification",
+      "phase": "Phase_21",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-47",
+      "required_files": [
+        "engine/p256_verify.py",
+        "engine/ledger_verify.py",
+        "engine/integrity_ledger.py",
+        "engine/stepup_review.py",
+        "engine/policy_gate.py",
+        "engine/exporters.py",
+        "engine/__init__.py",
+        "engine/domains/agentic_owasp_firewall_engine.py",
+        "engine/domains/supply_chain_and_code_engine.py",
+        "engine/ui/localhost_approval_server.py",
+        "bootstrap/authority_signer.py",
+        "scripts/hooks/pre_tool_gate.py",
+        "scripts/hooks/stop_gate.py",
+        "apps/command_center/ceremony_state.py",
+        "apps/command_center/surface_routes.py",
+        "apps/command_center/static/os_layer.js",
+        "tests/test_phase23_cross_vendor_audit_closures.py",
+        "tests/test_phase23_asymmetric_authority_and_hook_hardening.py",
+        "tests/test_phase23_domain_and_exporter_audit_closures.py",
+        "tests/test_phase23_os_layer_live_ceremony.py"
+      ],
+      "required_python_symbols": [
+        "engine.p256_verify:verify_p256_sha256",
+        "engine.ledger_verify:verify_checkpoint_rows",
+        "engine.ledger_verify:is_immutable_protected_path",
+        "bootstrap.authority_signer:cli_enroll_authority",
+        "engine.__init__:normalize_for_marker_match",
+        "apps.command_center.ceremony_state:build_live_snapshot",
+        "apps.command_center.ceremony_state:verify_release_snapshot"
+      ],
+      "test_module": "tests/test_phase23_asymmetric_authority_and_hook_hardening.py"
+    },
+    {
+      "description": "Phase 24 Item 1 Architecture & Route Decision Ballot Wiring (1A Adaptive OS-Layer Root, 2A Pure Menu-Bar Guardian, 3A Progressive Setup & Release-Gate Covenant, 4A Focused Cmd+K Only, Glacier Default)",
+      "phase": "Phase_24",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-48",
+      "required_files": [
+        "apps/command_center/http_transport.py",
+        "apps/command_center/server.py",
+        "apps/command_center/surface_routes.py",
+        "apps/command_center/autopilot_detail_routes.py",
+        "apps/command_center/onboarding_routes.py",
+        "apps/command_center/static/os_layer.html",
+        "apps/command_center/static/os_layer.css",
+        "apps/command_center/static/os_layer.js",
+        "apps/desktop_shell/src-tauri/src/main.rs",
+        "tests/test_phase24_item1_ballot_wiring.py"
+      ],
+      "required_python_symbols": [
+        "apps.command_center.http_transport:STATIC_ROUTES",
+        "apps.command_center.autopilot_detail_routes:load_covenant_status",
+        "apps.command_center.autopilot_detail_routes:validate_onboarding_draft",
+        "apps.command_center.onboarding_routes:dispatch_autopilot_get"
+      ],
+      "test_module": "tests/test_phase24_item1_ballot_wiring.py"
+    },
+    {
+      "description": "Phase 25 Multi-Vendor Agent Configuration Scanner (.claude, .codex, .gemini, .cursor, .windsurf, .agents, SKILL.md, hooks.json, .mcp.json), Segment-Bounded **/ Protected-Prefix Parity & Step-Up Atomic Charter Reseal on Profile Transitions (CLAUDE-AUD-24)",
+      "phase": "Phase_25",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-49",
+      "required_files": [
+        "engine/agent_config_scanner.py",
+        "engine/integrity_ledger.py",
+        "engine/ledger_verify.py",
+        "engine/policy_gate.py",
+        "engine/domains/supply_chain_and_code_engine.py",
+        "engine/domains/agentic_owasp_firewall_engine.py",
+        "platforms/agent_ecosystems/hyperscaler_gateways.py",
+        "platforms/codex_plugin/scripts/hook_runner.py",
+        "nomos",
+        "bootstrap/cli_main.py",
+        "governance/audit_logs/claude_cross_vendor_audit.json",
+        "tests/test_phase25_config_and_profile_reseal.py"
+      ],
+      "required_python_symbols": [
+        "engine.agent_config_scanner:scan_mcp_and_hook_config_commands",
+        "engine.agent_config_scanner:scan_agent_instruction_file",
+        "engine.ledger_verify:is_immutable_protected_path",
+        "engine.policy_gate:PolicyGate"
+      ],
+      "test_module": "tests/test_phase25_config_and_profile_reseal.py"
+    },
+    {
+      "description": "Phase 26 Independent Cross-Vendor Audit Intake (claude_phase24_cross_vendor_audit.json), Native Tauri v2 Shell Hardening (shell_guards.rs & shell_process.rs) & Server-Enforced Release Ceremony Authorization (CLAUDE-P24-01..15)",
+      "phase": "Phase_26",
+      "pillar": "Pillar_1",
+      "req_id": "REQ-50",
+      "required_files": [
+        "governance/audit_logs/claude_phase24_cross_vendor_audit.json",
+        "apps/desktop_shell/tauri.conf.json",
+        "apps/desktop_shell/src-tauri/tauri.conf.json",
+        "apps/desktop_shell/src-tauri/src/main.rs",
+        "apps/desktop_shell/src-tauri/src/shell_guards.rs",
+        "apps/desktop_shell/src-tauri/src/shell_process.rs",
+        "apps/desktop_shell/deep_link_router.py",
+        "apps/command_center/http_transport.py",
+        "apps/command_center/autopilot_detail_routes.py",
+        "apps/command_center/ceremony_state.py",
+        "apps/command_center/surface_routes.py",
+        "apps/command_center/static/os_layer.js",
+        "cloud/zk_local_bridge.py",
+        "tests/test_phase26_tauri_native_smoke.py",
+        "tests/test_phase26_audit_remediations.py"
+      ],
+      "required_python_symbols": [
+        "apps.command_center.autopilot_detail_routes:load_covenant_status",
+        "apps.command_center.ceremony_state:authorize_release_ceremony",
+        "apps.desktop_shell.deep_link_router:studio_navigation_path",
+        "cloud.zk_local_bridge:cli_run_zk_bridge"
+      ],
+      "test_module": "tests/test_phase26_audit_remediations.py"
+    },
+    {
+      "description": "Phase 27 Desktop Daemon Service Manifests (launchd/systemd/Windows), ES256-Signed Desktop Updater latest.json Verifier (HTTPS-only, SHA-256 digest, SemVer anti-downgrade) & Protected Wiring Patch Applier",
+      "phase": "Phase_27",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-51",
+      "required_files": [
+        "apps/autopilot/service_manifests.py",
+        "apps/desktop_shell/updater_verifier.py",
+        "apps/desktop_shell/src-tauri/src/shell_process.rs",
+        "patches/apply_protected_wiring.py",
+        "tests/test_v1_lane1_desktop_and_daemon.py",
+        "bootstrap/fs_file_lock.py",
+        "apps/autopilot/binder_organizer.py",
+        "apps/desktop_shell/src-tauri/src/workspace_paths.rs",
+        "tests/test_v1_wave2_lane1_cli_ssrf_and_binder.py",
+        "tests/test_v1_nw_lane3_auditor_ceremony_and_win32_seal.py",
+        "scripts/promote_stage_to_canonical.py",
+        "scripts/update_package_manager_checksums.py",
+        "tests/test_v1_w5_lane1_stage_promoter_and_cutover.py"
+      ],
+      "required_python_symbols": [
+        "apps.autopilot.service_manifests:render_os_service_manifests",
+        "apps.desktop_shell.updater_verifier:build_latest_json",
+        "apps.desktop_shell.updater_verifier:verify_update",
+        "patches.apply_protected_wiring:apply_protected_wiring",
+        "patches.apply_protected_wiring:verify_staged_bundle",
+        "bootstrap.fs_file_lock:exclusive_file_lock",
+        "apps.desktop_shell.updater_verifier:verify_update_manifest"
+      ],
+      "test_module": "tests/test_v1_wave2_lane1_cli_ssrf_and_binder.py"
+    },
+    {
+      "description": "Phase 28 Zero-LAN ISO/IEC 18004 Optical Handoff (CA1. receipt token, CA1P. pairing QR without confirm_code), Envelope-Encrypted E2EE Companion Relay & iOS/Wear OS Companion Scaffolds",
+      "phase": "Phase_28",
+      "pillar": "Pillar_3",
+      "req_id": "REQ-52",
+      "required_files": [
+        "apps/verification/optical_receipt_handoff.py",
+        "apps/verification/portal_handoff_routes.py",
+        "apps/verification/portal_verify_routes.py",
+        "cloud/zk_companion_relay.py",
+        "apps/verification/ios_companion/project.yml",
+        "apps/verification/wearos/build.gradle.kts",
+        "tests/test_v1_lane2_mobile_and_transport.py",
+        "apps/verification/qr_iso18004.py",
+        "apps/verification/companion_receipt_verifier.py",
+        "apps/verification/wearos/bootstrap_gradle_wrapper.sh",
+        "tests/test_v1_wave2_lane2_desktop_and_companions.py",
+        "tests/test_v1_nw_lane4_extended_brand_and_companion_guards.py",
+        "scripts/category_b_readiness_doctor.py",
+        "tests/test_v1_w5_lane2_readiness_doctor_and_preflight.py"
+      ],
+      "required_python_symbols": [
+        "apps.verification.optical_receipt_handoff:decode_optical_companion_token",
+        "apps.verification.optical_receipt_handoff:encode_optical_pairing_challenge_qr",
+        "apps.verification.portal_verify_routes:dispatch_portal_verify_post",
+        "cloud.zk_companion_relay:open_companion_receipt_envelope",
+        "cloud.zk_companion_relay:seal_companion_receipt_envelope",
+        "apps.verification.qr_iso18004:encode_iso18004_qr_matrix",
+        "apps.verification.companion_receipt_verifier:verify_companion_receipt"
+      ],
+      "test_module": "tests/test_v1_wave2_lane2_desktop_and_companions.py"
+    },
+    {
+      "description": "Phase 29 Grok & Cursor Plugins, MCP Registry Store Submission Bundle, Release CI Workflow & Supabase Zero-Knowledge Shadow (RLS migration + edge function)",
+      "phase": "Phase_29",
+      "pillar": "Pillar_2",
+      "req_id": "REQ-53",
+      "required_files": [
+        "platforms/grok_plugin/plugin.json",
+        "platforms/grok_plugin/scripts/hook_runner.py",
+        "platforms/cursor_plugin/.cursor-plugin/plugin.json",
+        "platforms/mcp_registry/registry_submission.server.json",
+        ".github/workflows/compliahead-release.yml",
+        "cloud/supabase/migrations/001_zk_braid_shadow_rls.sql",
+        "cloud/supabase/functions/nomos-cloud-shadow/index.ts",
+        "tests/test_v1_lane3_stores_ci_and_edge.py",
+        "platforms/vscode_extension/media/activitybar-shield.svg",
+        "platforms/raycast_extension/assets/command-icon.png",
+        "platforms/browser_extension/STORE_SUBMISSION_NOTES.md",
+        "platforms/windsurf_plugin/plugin.json",
+        "platforms/windsurf_plugin/.windsurf-plugin/plugin.json",
+        "platforms/windsurf_plugin/.mcp.json",
+        "platforms/windsurf_plugin/rules/compliahead-governance.md",
+        "platforms/windsurf_plugin/workflows/compliance-check.md",
+        "cloud/supabase/config.toml",
+        "scripts/stage_tauri_runtime.py",
+        "scripts/category_b_desktop_notarize.py",
+        "scripts/category_b_domain_and_store_preflight.py",
+        "tests/test_v1_wave2_lane3_catb_stores_and_windsurf.py",
+        "tests/test_v1_nw_lane1_plugin_bridges_and_archives.py",
+        "tests/test_v1_w5_lane3_mcp_rest_v1_tool_parity.py"
+      ],
+      "required_python_symbols": [
+        "platforms.grok_plugin.scripts.hook_runner:dispatch_hook_event",
+        "platforms.grok_plugin.scripts.hook_runner:find_runtime_root",
+        "bootstrap.brand_sync:verify_brand_surface_alignment",
+        "scripts.stage_tauri_runtime:stage_tauri_runtime",
+        "scripts.category_b_desktop_notarize:plan_macos_inside_out_signing",
+        "scripts.category_b_domain_and_store_preflight:run_store_submission_preflight"
+      ],
+      "test_module": "tests/test_v1_wave2_lane3_catb_stores_and_windsurf.py"
+    },
+    {
+      "description": "Phase 30 Zero-Server Stage-2 Browser Offline Auditor Verifier, RFC 3161 DER .tsr Verifier & Opt-In TSA Client, Trademark Docket Oracles (legal_conclusion False) & Signed Statutory Delta Feed",
+      "phase": "Phase_30",
+      "pillar": "Pillar_4",
+      "req_id": "REQ-54",
+      "required_files": [
+        "apps/command_center/static/CompliAhead_Stage2_Offline_Auditor_Verifier.html",
+        "apps/command_center/static/offline_auditor_verifier.js",
+        "apps/autopilot/binder_verifier.py",
+        "arena/jcs_and_tsa.py",
+        "cloud/rfc3161_tsa_client.py",
+        "cloud/trademark_docket_oracles.py",
+        "cloud/statutory_delta_feed.py",
+        "tests/test_v1_lane4_auditor_tsa_and_oracles.py",
+        "cloud/https_transport_guard.py",
+        "apps/command_center/surface_routes.py",
+        "bootstrap/cli_v1_commands.py",
+        "tests/test_v1_wave2_lane5_architecture_atlas_v1.py",
+        "tests/test_v1_nw_lane2_runners_ports_and_preflight.py",
+        "tests/test_v1_w5_lane4_mv3_and_ci_workflows.py"
+      ],
+      "required_python_symbols": [
+        "apps.autopilot.binder_verifier:verify_binder_zip",
+        "arena.jcs_and_tsa:verify_rfc3161_timestamp_response_der",
+        "cloud.rfc3161_tsa_client:Rfc3161TsaClient",
+        "cloud.statutory_delta_feed:verify_and_stage_bundle",
+        "cloud.trademark_docket_oracles:normalize_docket",
+        "cloud.https_transport_guard:validate_public_https_url"
+      ],
+      "test_module": "tests/test_v1_wave2_lane5_architecture_atlas_v1.py"
+    },
+    {
+      "description": "Phase 31 v1 Wave-2 + Wave-3 GA Readiness Lock: Dual Positive + Negative Behavioral Acceptance Oracles (ORACLE_08..ORACLE_12; ORACLE_09/ORACLE_12 also bind the 55-requirement lock, brand_tokens.json 23.0.0, the dedicated Atlas Hub index.html + atlas_hub.css (a distinct page, not a copy of the Atlas), and each sibling Wave-3 artifact once present) & Full-Stack Readiness Sweep (directory-wide regular-file, LOC and AST anti-stub enforcement over Python and Tauri Rust sources); Wave-6 conditional ORACLE_12 checks (v1_wave6_oracles.py: staged root manifests, export-binder + verify-binder, signing-plan dry run, each once present) and clean-room wheel probes (clean_room_v1_probes.py: 0o755 bridge modes, setuid/setgid/sticky stripping)",
+      "phase": "Phase_31",
+      "pillar": "Core_Foundation",
+      "req_id": "REQ-55",
+      "required_files": [
+        "readiness/verify_genesis.py",
+        "readiness/verifier.py",
+        "standards/acceptance_oracles/oracle_runner.py",
+        "standards/acceptance_oracles/v1_oracles.py",
+        "apps/architecture_atlas/CompliAhead_Architecture_and_Roadmap_Atlas.html",
+        "tests/test_v1_wave2_lane4_readiness_and_oracles.py",
+        "governance/REQUIREMENTS_LOCK.json",
+        "apps/architecture_atlas/architecture_atlas.js",
+        "apps/architecture_atlas/index.html",
+        "apps/architecture_atlas/atlas_hub.css",
+        "tests/test_v1_nw_lane5_atlas_hub_cleanroom_and_oracles.py",
+        "tests/test_v1_w5_lane5_convergence_atlas_and_e2e.py",
+        "standards/acceptance_oracles/v1_wave6_oracles.py",
+        "readiness/clean_room_v1_probes.py",
+        "tests/test_v1_w6_lane5_cleanroom_oracles_and_atlas.py",
+        "patches/staged/claude_plugin_v23.json",
+        "patches/staged/claude_marketplace_v23.json",
+        "patches/staged/mcp_root_v23.json",
+        "bootstrap/cli_binder_export.py",
+        "platforms/agent_ecosystems/mcp_binder_io.py",
+        "apps/command_center/auditor_surface_helpers.py",
+        "scripts/execute_signing_plan.py",
+        "tests/test_v1_w6_lane1_protected_wiring_and_cutover.py",
+        "tests/test_v1_w6_lane2_binder_cli_and_wheel_doctor.py",
+        "tests/test_v1_w6_lane3_mcp_rest_studio_binder_zip.py",
+        "tests/test_v1_w6_lane4_autopilot_guard_and_signing_exec.py"
+      ],
+      "required_python_symbols": [
+        "readiness.verifier:ReadinessOracle",
+        "readiness.verifier:directory_sweep_violations",
+        "readiness.verify_genesis:verify_genesis_completeness",
+        "standards.acceptance_oracles.oracle_runner:run_all_acceptance_oracles",
+        "standards.acceptance_oracles.v1_oracles:V1_ORACLE_RUNNERS",
+        "standards.acceptance_oracles.v1_wave6_oracles:_w6_checks_ok",
+        "readiness.clean_room_v1_probes:extract_wheel_preserving_modes"
+      ],
+      "test_module": "tests/test_v1_wave2_lane4_readiness_and_oracles.py"
+    }
+  ],
+  "schema_version": "23.0.0",
+  "surfaces_covered": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6",
+    "S7",
+    "S8",
+    "S9",
+    "S10",
+    "S11",
+    "S12",
+    "S13",
+    "S14",
+    "S15",
+    "S16",
+    "S17",
+    "S18",
+    "S19",
+    "S20.A",
+    "S20.B",
+    "S20.C"
+  ],
+  "weight_classes_covered": [
+    "WC-01",
+    "WC-02",
+    "WC-03",
+    "WC-04",
+    "WC-05",
+    "WC-06",
+    "WC-07",
+    "WC-08",
+    "WC-09",
+    "WC-10",
+    "WC-11",
+    "WC-12",
+    "WC-13",
+    "WC-14",
+    "WC-15",
+    "WC-16",
+    "WC-17",
+    "WC-18",
+    "WC-19",
+    "WC-20",
+    "WC-21",
+    "WC-22",
+    "WC-23",
+    "WC-24"
+  ]
+}

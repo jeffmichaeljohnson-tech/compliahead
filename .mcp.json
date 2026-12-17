@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "compliahead": {
+      "command": "python3",
+      "args": [
+        "-I",
+        "mcp/compliahead_mcp_server.py"
+      ],
+      "env": {
+        "PYTHONSAFEPATH": "1",
+        "PYTHONNOUSERSITE": "1"
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "compliahead-openai-marketplace",
+  "interface": {
+    "displayName": "CompliAhead Autonomous Compliance Catalog"
+  },
+  "plugins": [
+    {
+      "name": "compliahead-autopilot",
+      "source": {
+        "source": "local",
+        "path": "."
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

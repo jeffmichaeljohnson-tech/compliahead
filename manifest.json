@@ -1,0 +1,21 @@
+{
+  "manifest_version": "0.2",
+  "name": "compliahead",
+  "version": "23.0.0",
+  "description": "CompliAhead Socketless Zero-Trust AI Governance & WORM Compliance MCP Bundle",
+  "author": {
+    "name": "Jeffrey Michael Johnson"
+  },
+  "license": "Apache-2.0",
+  "server": {
+    "type": "python",
+    "entry_point": "mcp/compliahead_mcp_server.py",
+    "mcp_config": {
+      "command": "python3",
+      "args": [
+        "-I",
+        "${__dirname}/mcp/compliahead_mcp_server.py"
+      ]
+    }
+  }
+}

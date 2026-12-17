@@ -1,0 +1,115 @@
+"""
+Centralized Brand Token Loader, Portable Python Resolver & Legacy-Safe WORM Data Directory Resolver.
+
+Decouples hardcoded brand titles, CLI names, bundle IDs, theme tokens, and Homebrew paths
+across 100% of surfaces while preserving backward compatibility with existing `.nomos42_data` ledgers.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+inferred_anger_or_yelling: bool = False
+
+REPO_ROOT: Path = Path(__file__).resolve().parents[1]
+_SAFE_PY_BASENAME_RE: re.Pattern[str] = re.compile(r"^python(?:\d+(?:\.\d+)*)?(?:\.exe)?$", re.I)
+
+DEFAULT_BRAND_TOKENS: dict[str, Any] = {
+    "schema_version": "1.0.0",
+    "version": "23.0.0",
+    "codename": "CompliAhead",
+    "display_name": "CompliAhead",
+    "slug": "compliahead",
+    "store_title": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
+    "store_short_description": (
+        "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, "
+        "NIST AI RMF & C2PA with tamper-evident WORM gates."
+    ),
+    "tagline": "Proactive Real-Time AI Compliance, WORM Auditability & Multi-Modal Human Verification",
+    "author_name": "Jeffrey Michael Johnson",
+    "cli_primary": "compliahead",
+    "cli_legacy_alias": "nomos",
+    "data_dir_primary": ".compliahead_data",
+    "data_dir_legacy_fallback": ".nomos42_data",
+    "env_prefix": "COMPLIAHEAD",
+    "deep_link_scheme": "compliahead",
+    "bundle_id": "org.compliahead.verifier",
+    "bundle_identifier": "org.compliahead.studio",
+    "firefox_gecko_id": "extension@compliahead.org",
+    "mcp_ui_resource_uri": "ui://compliahead/compliance-studio",
+    "theme": {
+        "bg_primary": "#090d16",
+        "bg_surface": "#111827",
+        "bg_elevated": "#1e293b",
+        "fg_primary": "#f8fafc",
+        "fg_muted": "#94a3b8",
+        "accent_primary": "#10b981",
+        "accent_secondary": "#38bdf8",
+        "warn": "#f59e0b",
+        "danger": "#ef4444",
+        "border": "#334155",
+    },
+}
+
+
+def load_brand_tokens(workspace_root: Path | None = None) -> dict[str, Any]:
+    """Load canonical brand configuration from `governance/brand_tokens.json` with deep theme merge."""
+    candidates = []
+    if workspace_root is not None:
+        candidates.append(Path(workspace_root).resolve() / "governance" / "brand_tokens.json")
+    candidates.append(REPO_ROOT / "governance" / "brand_tokens.json")
+    for path in candidates:
+        if path.is_file() and not path.is_symlink():
+            try:
+                loaded = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    merged = dict(DEFAULT_BRAND_TOKENS)
+                    merged.update(loaded)
+                    default_theme = dict(DEFAULT_BRAND_TOKENS["theme"])
+                    if isinstance(loaded.get("theme"), dict):
+                        default_theme.update(loaded["theme"])
+                    merged["theme"] = default_theme
+                    return merged
+            except (OSError, ValueError):
+                continue
+    fallback = dict(DEFAULT_BRAND_TOKENS)
+    fallback["theme"] = dict(DEFAULT_BRAND_TOKENS["theme"])
+    return fallback
+
+
+def resolve_portable_python() -> str:
+    """Resolve an executable Python >= 3.11 interpreter across macOS, Linux, and Windows."""
+    env_override = (os.environ.get("COMPLIAHEAD_PYTHON") or os.environ.get("NOMOS_PYTHON") or "").strip()
+    if env_override:
+        cand = Path(env_override)
+        if cand.is_absolute():
+            try:
+                resolved = cand.resolve(strict=True)
+                if resolved.is_file() and os.access(resolved, os.X_OK) and _SAFE_PY_BASENAME_RE.match(resolved.name):
+                    return str(resolved)
+            except OSError:
+                pass
+    homebrew_py = Path("/opt/homebrew/bin/python3")
+    if homebrew_py.is_file() and os.access(homebrew_py, os.X_OK):
+        return str(homebrew_py)
+    which_py = shutil.which("python3") or shutil.which("python")
+    if which_py and os.access(which_py, os.X_OK):
+        return which_py
+    return sys.executable
+
+
+def resolve_workspace_data_dir(workspace_root: Path, *, prefer_legacy_if_present: bool = True) -> Path:
+    """Return `.nomos42_data` if an existing WORM ledger is already anchored there, else `.compliahead_data`."""
+    root = Path(workspace_root).resolve()
+    tokens = load_brand_tokens(root)
+    legacy_dir = root / str(tokens["data_dir_legacy_fallback"])
+    primary_dir = root / str(tokens["data_dir_primary"])
+    if prefer_legacy_if_present and legacy_dir.is_dir():
+        return legacy_dir
+    return primary_dir

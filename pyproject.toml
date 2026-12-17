@@ -1,0 +1,149 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "compliahead"
+version = "23.0.0"
+description = "Autonomous socketless AI compliance micro-kernel, gap checker, and multi-vector publishing gate."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+authors = [{name = "Jeffrey Michael Johnson"}]
+dependencies = []
+keywords = [
+  "ai-governance",
+  "iso-42001",
+  "eu-ai-act",
+  "gdpr",
+  "nist-ai-rmf",
+  "c2pa",
+  "compliance",
+  "worm-ledger",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.scripts]
+# Only `compliahead` goes on PATH; the repo-local `nomos` script is not installed (avoids a PATH clash).
+compliahead = "bootstrap.cli_main:main"
+
+[tool.setuptools]
+include-package-data = false
+packages = [
+  "apps",
+  "apps.architecture_atlas",
+  "apps.autopilot",
+  "apps.command_center",
+  "apps.command_center.static",
+  "apps.desktop_shell",
+  "apps.verification",
+  "apps.verification.ios_companion",
+  "apps.verification.macos_desktop",
+  "apps.verification.mobile_pwa",
+  "apps.verification.watchos",
+  "apps.verification.wearos",
+  "arena",
+  "bootstrap",
+  "cloud",
+  "cloud.supabase",
+  "cloud.supabase.functions",
+  "compliahead_mcp",
+  "engine",
+  "engine.domains",
+  "engine.ui",
+  "extensions",
+  "extensions.cloud_shadow",
+  "extensions.creative_and_oem",
+  "extensions.ecosystem_adapters",
+  "extensions.enterprise_mesh_and_vendors",
+  "extensions.wearables_and_optical",
+  "governance",
+  "governance.templates",
+  "platforms",
+  "platforms.agent_ecosystems",
+  "platforms.browser_extension",
+  "platforms.browser_extension.icons",
+  "platforms.claude_marketplace",
+  "platforms.codex_plugin",
+  "platforms.codex_plugin.assets",
+  "platforms.codex_plugin.hooks",
+  "platforms.codex_plugin.scripts",
+  "platforms.codex_plugin.skills",
+  "platforms.cursor_plugin",
+  "platforms.cursor_plugin.scripts",
+  "platforms.grok_plugin",
+  "platforms.grok_plugin.scripts",
+  "platforms.homebrew",
+  "platforms.marketplaces_and_oems",
+  "platforms.mcp_registry",
+  "platforms.raycast_extension",
+  "platforms.raycast_extension.assets",
+  "platforms.raycast_extension.src",
+  "platforms.raycast_extension.src.tools",
+  "platforms.vscode_extension",
+  "platforms.vscode_extension.webview",
+  "platforms.windsurf_plugin",
+  "platforms.windsurf_plugin.scripts",
+  "platforms.winget",
+  "readiness",
+  "scripts",
+  "scripts.hooks",
+  "shields",
+  "standards",
+  "standards.acceptance_oracles",
+]
+
+# Mirrors `_wheel_arcname` in scripts/build_release_distributions.py: never shadow the `mcp` SDK.
+[tool.setuptools.package-dir]
+compliahead_mcp = "mcp"
+
+[tool.setuptools.package-data]
+"*" = [
+  "*.json",
+  "*.md",
+  "*.html",
+  "*.css",
+  "*.js",
+  "*.yaml",
+  "*.yml",
+  "*.cedar",
+  "*.webmanifest",
+  "*.ts",
+  "*.swift",
+  "*.kt",
+  "*.rs",
+  "*.toml",
+  "*.png",
+]
+"apps.desktop_shell" = ["src-tauri/**/*"]
+"cloud.supabase" = ["functions/**/*", "migrations/*.sql"]
+"platforms.codex_plugin" = [".codex-plugin/*", ".app.json", ".mcp.json", "skills/**/*"]
+"platforms.cursor_plugin" = [".cursor-plugin/*.json", ".mcp.json", "rules/*.mdc", "scripts/*.py", "skills/**/*"]
+"platforms.grok_plugin" = [".grok-plugin/*.json", ".mcp.json", "hooks/*.json", "scripts/*.py", "skills/**/*"]
+"platforms.homebrew" = ["*.rb"]
+"platforms.winget" = ["*.yaml"]
+# Read by scripts/category_b_readiness_doctor.py when present; list the package above once the directory exists
+# (setuptools refuses a listed package whose directory is missing). Today the doctor finds cloud/supabase/migrations/*.sql.
+"platforms.supabase_zk_shadow" = ["*.sql"]
+"platforms.cursor_plugin.scripts" = ["*.py"]
+"platforms.grok_plugin.scripts" = ["*.py"]
+"platforms.windsurf_plugin.scripts" = ["*.py"]
+"platforms.windsurf_plugin" = [".windsurf-plugin/*.json", ".mcp.json", "rules/*.md", "scripts/*.py", "workflows/*.md"]
+
+[tool.setuptools.exclude-package-data]
+"*" = [
+  "CORE-VALUES-MASTER.md",
+  "CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md",
+  "AIMS_POLICY.md",
+  "INCIDENT_RESPONSE_PLAN.md",
+]

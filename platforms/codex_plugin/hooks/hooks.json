@@ -1,0 +1,59 @@
+{
+  "SessionStart": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 -I \"${CODEX_PLUGIN_ROOT:-.}/scripts/hook_runner.py\" session-start",
+          "timeout": 15
+        }
+      ]
+    }
+  ],
+  "UserPromptSubmit": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 -I \"${CODEX_PLUGIN_ROOT:-.}/scripts/hook_runner.py\" prompt-submit",
+          "timeout": 15
+        }
+      ]
+    }
+  ],
+  "PreToolUse": [
+    {
+      "matcher": "Bash|shell_command|bash|Write|Edit|write_file|edit_file",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 -I \"${CODEX_PLUGIN_ROOT:-.}/scripts/hook_runner.py\" pre-tool",
+          "timeout": 15
+        }
+      ]
+    }
+  ],
+  "PostToolUse": [
+    {
+      "matcher": "Write|Edit|write_file|edit_file",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 -I \"${CODEX_PLUGIN_ROOT:-.}/scripts/hook_runner.py\" post-tool",
+          "timeout": 15
+        }
+      ]
+    }
+  ],
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python3 -I \"${CODEX_PLUGIN_ROOT:-.}/scripts/hook_runner.py\" stop",
+          "timeout": 15
+        }
+      ]
+    }
+  ]
+}

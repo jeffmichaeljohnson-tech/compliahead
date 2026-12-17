@@ -1,0 +1,83 @@
+{
+  "$schema": "https://claude.ai/schemas/connector-manifest.json",
+  "id": "compliahead-compliance-gate",
+  "name": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
+  "short_description": "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA with tamper-evident WORM gates.",
+  "long_description": "CompliAhead is the sovereign AI compliance & gap analysis gate providing deterministic auditability for ISO/IEC 42001, EU AI Act (Regulation (EU) 2024/1689), GDPR (Regulation (EU) 2016/679), NIST AI RMF 1.0, and C2PA 2.1 provenance.",
+  "mcp_endpoint": "https://compliahead.org/mcp",
+  "auth": {
+    "type": "oauth2",
+    "authorization_endpoint": "https://compliahead.org/oauth/authorize",
+    "token_endpoint": "https://compliahead.org/oauth/token",
+    "registration_endpoint": "https://compliahead.org/oauth/register",
+    "code_challenge_method": "S256",
+    "scopes": [
+      "mcp:read",
+      "mcp:write"
+    ]
+  },
+  "conversation_starters": [
+    "Check compliance gaps across my project",
+    "Run a compliance check for GDPR, EU AI Act & ISO 42001",
+    "Start the interactive compliance questionnaire",
+    "Check if my app name has trademark or phonetic conflicts"
+  ],
+  "resources": [
+    {
+      "uri": "ui://compliahead/compliance-studio",
+      "name": "CompliAhead Compliance Studio",
+      "mimeType": "text/html+skybridge"
+    }
+  ],
+  "tools": [
+    {
+      "name": "check_compliance_gaps",
+      "description": "Runs live repo recon + readiness/publish gap check across all statutory standards.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "run_compliance_check",
+      "description": "Scans code/prompt/manifest text across all 20 compliance surfaces (PolicyGate).",
+      "readOnlyHint": true
+    },
+    {
+      "name": "start_compliance_questionnaire",
+      "description": "Returns the 6-slide Obsidian-and-Lime onboarding flow (Slide 6: completion preview + GET /api/autopilot/binder.zip) at http://localhost:8432/, the 6-phase discovery questionnaire, and the optional Founder's beliefs modes by Jeffrey Michael Johnson.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "vet_brand_trademark_ipa",
+      "description": "Runs 21-feature IPA phonetic + homoglyph + Class 9/42 trademark clearance on candidate app/brand names.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "verify_publish_readiness",
+      "description": "Evaluates 7-gate publishing readiness for a target command (git push, vercel --prod, npm publish, etc.).",
+      "readOnlyHint": true
+    },
+    {
+      "name": "compliahead_autopilot_binder",
+      "description": "Synthesizes or retrieves the live 24/7 Audit Binder (GDPR RoPA, SPDX 3.0.1 AI-SBOM, ISO 42001 SoA, EU AI Act Annex IV, NIST OSCAL) and staged auto-fixes.",
+      "readOnlyHint": false
+    },
+    {
+      "name": "verify_compliance_binder",
+      "description": "Read-only binder check: per-file SHA-256, WORM chain binding, clause section presence and pinned ES256 signature. Conformity: NOT CLAIMED.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "check_brand_alignment",
+      "description": "Read-only check that every distribution and discovery manifest matches governance/brand_tokens.json.",
+      "readOnlyHint": true
+    },
+    {
+      "name": "get_readiness_summary",
+      "description": "Read-only summary of the requirements lock, enrolled ES256 authority key and MCP registry name. Conformity: NOT CLAIMED.",
+      "readOnlyHint": true
+    }
+  ],
+  "author": {
+    "name": "Jeffrey Michael Johnson",
+    "url": "https://compliahead.org"
+  }
+}

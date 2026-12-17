@@ -1,0 +1,161 @@
+"""
+Command Center Studio HTTP Transport (`apps/command_center/http_transport.py`).
+
+Loopback-only threaded HTTP server wiring, static asset allowlist with explicit MIME types,
+duplicate security header rejection, and the `compliahead studio` CLI launcher. Domain logic
+lives in `apps/command_center/server.py` (`CommandCenterStudio`), which re-exports
+`create_command_center_http_server` and `cli_launch_command_center`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import webbrowser
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from apps.verification.loopback_http_guard import BoundedThreadingHTTPServer
+
+if TYPE_CHECKING:
+    from apps.command_center.server import CommandCenterStudio
+
+inferred_anger_or_yelling: bool = False
+
+CSP_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; "
+    "img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; "
+    "base-uri 'self'; form-action 'self'"
+)
+MAX_BODY_BYTES = 262_144
+AUDITOR_MAX_BODY_BYTES = 8 * 1024 * 1024
+LARGE_BODY_ROUTES = frozenset({"/api/auditor/verify-binder", "/api/sandbox/c2pa-media"})
+_JS = "application/javascript; charset=utf-8"
+_CSS = "text/css; charset=utf-8"
+_HTML = "text/html; charset=utf-8"
+STATIC_ROUTES: dict[str, tuple[str, str]] = {
+    "/": ("os_layer.html", _HTML),
+    "/index.html": ("index.html", _HTML),
+    "/studio": ("index.html", _HTML),
+    "/onboarding": ("index.html", _HTML),
+    "/os-layer": ("os_layer.html", _HTML),
+    "/widget/mcp-app": ("widget.html", _HTML),
+    "/auditor": ("auditor.html", _HTML),
+    "/surfaces": ("surfaces.html", _HTML),
+    "/sandbox/c2pa-media": ("c2pa_sandbox.html", _HTML),
+    "/static/cameraless.js": ("../../verification/mobile_pwa/cameraless.js", _JS),
+    "/static/auditor.js": ("auditor.js", _JS),
+    "/static/surfaces.js": ("surfaces.js", _JS),
+    "/static/c2pa_sandbox.js": ("c2pa_sandbox.js", _JS),
+    "/static/os_layer.css": ("os_layer.css", _CSS),
+    "/static/os_layer.js": ("os_layer.js", _JS),
+    "/static/organizer_detail.js": ("organizer_detail.js", _JS),
+    "/static/studio_wiring.js": ("studio_wiring.js", _JS),
+    "/static/styles.css": ("styles.css", _CSS),
+    "/static/sensor_sdk.js": ("sensor_sdk.js", _JS),
+    "/static/app.js": ("app.js", _JS),
+    "/static/onboarding.js": ("onboarding.js", _JS),
+    "/static/CompliAhead_Stage2_Offline_Auditor_Verifier.html": ("CompliAhead_Stage2_Offline_Auditor_Verifier.html", _HTML),
+    "/static/offline_auditor_verifier.css": ("offline_auditor_verifier.css", _CSS),
+    "/static/offline_auditor_verifier.js": ("offline_auditor_verifier.js", _JS),
+}
+_GUARDED_HEADERS = ("Content-Length", "Host", "Origin", "Authorization", "Transfer-Encoding", "X-Nomos-CSRF", "X-CompliAhead-CSRF", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest")
+
+
+def create_command_center_http_server(
+    host: str = "127.0.0.1", port: int = 8432, workspace_root: str | Path | None = None, bind_and_activate: bool = True
+) -> tuple[HTTPServer, "CommandCenterStudio"]:
+    """Create loopback Threaded HTTPServer bound to CommandCenterStudio."""
+    from apps.command_center.inchat_cards import normalize_webauthn_rp_id
+    from apps.command_center.server import CommandCenterStudio
+
+    studio = CommandCenterStudio(
+        workspace_root=workspace_root, rp_id=normalize_webauthn_rp_id(host), origin=f"http://localhost:{port}"
+    )
+
+    class _Handler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return None
+
+        def _handle(self, method: str) -> None:
+            dup_hdrs = [h for h in _GUARDED_HEADERS if len(self.headers.get_all(h) or []) > 1]
+            cl_all = self.headers.get_all("Content-Length") or []
+            if dup_hdrs:
+                code, out_hdrs, out_body = studio._safe_json({"error": "DUPLICATE_SECURITY_HEADER_REJECTED"}, 400)
+            else:
+                hdrs = {k: v for k, v in self.headers.items()}
+                cl = int(cl_all[0].strip()) if (cl_all and cl_all[0].strip().isascii() and cl_all[0].strip().isdigit()) else (0 if not cl_all else -1)
+                limit = AUDITOR_MAX_BODY_BYTES if self.path.split("?", 1)[0] in LARGE_BODY_ROUTES else MAX_BODY_BYTES
+                body = self.rfile.read(cl) if method == "POST" and 0 < cl <= limit else b""
+                code, out_hdrs, out_body = studio.dispatch_request(method, self.path, hdrs, body)
+            if code >= 400:
+                self.close_connection = True
+            self.send_response(code)
+            for hk, hv in out_hdrs.items():
+                self.send_header(hk, hv)
+            self.send_header("Content-Length", str(len(out_body)))
+            self.end_headers()
+            self.wfile.write(out_body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            self._handle("GET")
+
+        def do_POST(self) -> None:  # noqa: N802
+            self._handle("POST")
+
+    return BoundedThreadingHTTPServer((host, int(port)), _Handler, bind_and_activate=bind_and_activate), studio
+
+
+def cli_launch_command_center(argv: list[str] | None = None) -> int:
+    """CLI launcher for Command Center Studio (process-level umask is applied only here)."""
+    from apps.command_center.inchat_cards import normalize_webauthn_rp_id
+    from apps.command_center.server import CommandCenterStudio
+    from bootstrap.cli_main import resolve_cli_workspace_root
+
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description="CompliAhead Command Center Studio")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8432)
+    parser.add_argument("--workspace", default="")
+    parser.add_argument("--open-browser", action="store_true")
+    parser.add_argument("--once-json", action="store_true")
+    args = parser.parse_args(argv)
+
+    ws_root = Path(args.workspace).resolve() if args.workspace else resolve_cli_workspace_root()
+    rp_id, origin_url = normalize_webauthn_rp_id(args.host), f"http://localhost:{args.port}"
+    if args.once_json:
+        studio = CommandCenterStudio(workspace_root=ws_root, rp_id=rp_id, origin=origin_url)
+        _, _, meta_b = studio.dispatch_request("GET", "/api/bootstrap-meta", {"Host": f"localhost:{args.port}"})
+        _, _, read_b = studio.dispatch_request("GET", "/api/readiness-live", {"Host": f"localhost:{args.port}"})
+        sys.stdout.write(
+            json.dumps({"status": "HEALTHY", "bootstrap_meta": json.loads(meta_b), "readiness_live": json.loads(read_b)}, indent=2) + "\n"
+        )
+        return 0
+
+    srv, studio = create_command_center_http_server(host=args.host, port=args.port, workspace_root=ws_root, bind_and_activate=True)
+    target_url = f"http://localhost:{args.port}/"
+    sys.stdout.write(json.dumps({"status": "LISTENING", "url": target_url, "launch_nonce": studio.launch_nonce}) + "\n")
+    sys.stdout.flush()
+    if args.open_browser:
+        webbrowser.open(target_url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        srv.server_close()
+    return 0
+
+
+__all__ = [
+    "AUDITOR_MAX_BODY_BYTES",
+    "CSP_POLICY",
+    "LARGE_BODY_ROUTES",
+    "MAX_BODY_BYTES",
+    "STATIC_ROUTES",
+    "cli_launch_command_center",
+    "create_command_center_http_server",
+]

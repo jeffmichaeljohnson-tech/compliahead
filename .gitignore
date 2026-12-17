@@ -1,0 +1,24 @@
+# Nomos-42 Stage 0 Constitutional & Runtime Ignore Rules
+governance/CORE-VALUES-MASTER.md
+governance/audit_logs/CORE-VALUES-CHANGELOG.md
+.nomos42_data/
+.compliance/vault/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.pem
+*.key
+.env
+__pycache__/
+*.pyc
+.DS_Store
+.compliahead_data/
+target/
+node_modules/
+.claude/settings.local.json
+release-dist/
+release-files/
+governance/audit_logs/RED_FLAGS_FORENSIC_EVIDENCE_PACK.json
+governance/CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md
+apps/desktop_shell/src-tauri/gen/schemas/
+governance/HUMAN_AI_COMPLIANCE_COVENANT.json

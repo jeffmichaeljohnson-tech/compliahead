@@ -1,0 +1,123 @@
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #090d16;
+  color: #f8fafc;
+  margin: 0;
+  padding: 20px;
+}
+main {
+  max-width: 540px;
+  margin: 0 auto;
+  border: 1px solid #334155;
+  border-radius: 16px;
+  padding: 24px;
+  background: #111827;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+}
+h1 {
+  font-size: 20px;
+  margin: 0 0 8px;
+  color: #10b981;
+}
+p.lead {
+  font-size: 13px;
+  color: #94a3b8;
+  margin: 0 0 16px;
+}
+.badge-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #1e293b;
+  color: #34d399;
+}
+.status-badge.dwell-hold {
+  color: #f59e0b;
+}
+.status-badge.dwell-ready {
+  color: #34d399;
+}
+.chroma-stage {
+  height: 110px;
+  border-radius: 12px;
+  border: 2px solid #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 16px 0;
+  font-weight: 700;
+  color: #94a3b8;
+  background: #020617;
+  transition: background 120ms linear;
+  text-align: center;
+  padding: 8px;
+}
+.chroma-stage.chroma-cyan {
+  background: #00ffff;
+  color: #052e16;
+}
+.chroma-stage.chroma-magenta {
+  background: #ff00ff;
+  color: #052e16;
+}
+.chroma-stage.chroma-yellow {
+  background: #ffff00;
+  color: #052e16;
+}
+.chroma-stage.chroma-done {
+  background: #111827;
+  color: #10b981;
+}
+.btn-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  background: #10b981;
+  color: #052e16;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+button:hover {
+  opacity: 0.9;
+}
+button.secondary {
+  background: #1e293b;
+  color: #38bdf8;
+  border: 1px solid #334155;
+}
+pre {
+  background: #020617;
+  padding: 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 11px;
+  color: #38bdf8;
+  border: 1px solid #1e293b;
+}
+video,
+canvas {
+  display: none;
+}
+
+.pwa-orb { display: block; width: 100%; max-width: 320px; margin: 12px auto; border: 1px solid #334155; border-radius: 8px; touch-action: none; }
+.is-hidden { display: none; }
+
+button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }

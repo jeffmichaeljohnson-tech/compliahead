@@ -1,0 +1,30 @@
+{
+  "name": "compliahead",
+  "version": "23.0.0",
+  "encoding": "config = base64(JSON with sorted keys, compact separators), percent-encoded in the query string",
+  "deeplink": "cursor://anysphere.cursor-deeplink/mcp/install?name=compliahead&config=eyJ1cmwiOiJodHRwczovL2NvbXBsaWFoZWFkLm9yZy9tY3AifQ%3D%3D",
+  "config": {
+    "url": "https://compliahead.org/mcp"
+  },
+  "stdio_deeplink": "cursor://anysphere.cursor-deeplink/mcp/install?name=compliahead-local&config=eyJhcmdzIjpbIi1JIiwibWNwL2NvbXBsaWFoZWFkX21jcF9zZXJ2ZXIucHkiXSwiY29tbWFuZCI6InB5dGhvbjMiLCJlbnYiOnsiUFlUSE9OTk9VU0VSU0lURSI6IjEiLCJQWVRIT05TQUZFUEFUSCI6IjEifX0%3D",
+  "stdio_config": {
+    "command": "python3",
+    "args": [
+      "-I",
+      "mcp/compliahead_mcp_server.py"
+    ],
+    "env": {
+      "PYTHONSAFEPATH": "1",
+      "PYTHONNOUSERSITE": "1"
+    }
+  },
+  "config_stdio": {
+    "command": "python3",
+    "args": [
+      "-I",
+      "-m",
+      "compliahead_mcp.compliahead_mcp_server"
+    ]
+  },
+  "deeplink_stdio": "cursor://anysphere.cursor-deeplink/mcp/install?name=compliahead&config=eyJhcmdzIjpbIi1JIiwiLW0iLCJjb21wbGlhaGVhZF9tY3AuY29tcGxpYWhlYWRfbWNwX3NlcnZlciJdLCJjb21tYW5kIjoicHl0aG9uMyJ9"
+}

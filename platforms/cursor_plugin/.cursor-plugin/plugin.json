@@ -1,0 +1,17 @@
+{
+  "name": "compliahead",
+  "version": "23.0.0",
+  "displayName": "CompliAhead — AI Compliance Check & Publish Gate",
+  "description": "Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks and a publish-readiness gate for Cursor.",
+  "author": {
+    "name": "Jeffrey Michael Johnson",
+    "url": "https://compliahead.org"
+  },
+  "homepage": "https://compliahead.org",
+  "repository": "https://github.com/compliahead/compliahead",
+  "license": "Apache-2.0",
+  "keywords": ["compliance", "iso-42001", "eu-ai-act", "gdpr", "nist-ai-rmf", "c2pa", "mcp"],
+  "rules": "./rules",
+  "skills": "./skills",
+  "mcpServers": "./.mcp.json"
+}

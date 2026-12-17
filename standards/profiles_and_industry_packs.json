@@ -1,0 +1,175 @@
+{
+  "schema_version": "22.0.0",
+  "monotonic_ratchet": true,
+  "security_floor_100_percent": true,
+  "profile_ranks": {
+    "shield": 0,
+    "builder": 1,
+    "enterprise": 2
+  },
+  "conformity_banners": {
+    "shield": "Conformity: NOT CLAIMED (Shield Security Mode — 100% Security/FIM/OWASP Floor Active)",
+    "builder": "Conformity: BUILDER_READINESS (SBOM, Lineage & Provenance Active; External Audit Pending)",
+    "enterprise": "Conformity: ENTERPRISE_AIMS_STAGE2_READY (38-Control ISO 42001 SoA & Cross-Vendor Audit Active)"
+  },
+  "profiles": {
+    "shield": {
+      "rank": 0,
+      "name": "shield",
+      "display_name": "Shield Security Mode (Default)",
+      "conformity_banner": "Conformity: NOT CLAIMED (Shield Security Mode — 100% Security/FIM/OWASP Floor Active)",
+      "description": "Local-first sovereign security posture for developers and autonomous agents. Enforces 100% security floor: WORM file integrity monitoring, AST purity, OWASP LLM01-10 firewall, secret scrubbing, local-first zero unconsented telemetry, and IMDA agentic circuit breaker. Does not assert full statutory certification under ISO/IEC 42001 or EU AI Act.",
+      "security_floor_active": true,
+      "monotonic_ratchet_enforced": true,
+      "downgrade_requires_stepup": true,
+      "core_capabilities": [
+        "Persistent WORM ledger and RFC 6962 binary Merkle tree FIM",
+        "Deterministic OWASP LLM01-10 and ASI01-10 runtime firewall",
+        "Secret regex detection and PII scrubbing",
+        "Local-first zero unconsented telemetry default",
+        "IMDA-AGENT-C4 swarm loop circuit breaker (max depth 3, max amplification 4.0)",
+        "ALL CAPS visual accessibility neutrality (inferred_anger_or_yelling: false)",
+        "Wallet/web3 feature guard requiring explicit owner step-up"
+      ]
+    },
+    "builder": {
+      "rank": 1,
+      "name": "builder",
+      "display_name": "Builder Readiness Mode",
+      "conformity_banner": "Conformity: BUILDER_READINESS (SBOM, Lineage & Provenance Active; External Audit Pending)",
+      "description": "Development, testing, and CI/CD readiness mode. Builds upon the 100% security floor by adding automated SPDX 3.0.1 and CycloneDX v1.6 SBOM generation, dataset lineage tracking, C2PA 2.1 and ISCC ISO 24138 synthetic content provenance, and model cards for deployer readiness.",
+      "security_floor_active": true,
+      "monotonic_ratchet_enforced": true,
+      "downgrade_requires_stepup": true,
+      "core_capabilities": [
+        "All capabilities of Shield mode (100% security floor)",
+        "Automated SBOM generation (SPDX 3.0.1 / CycloneDX v1.6)",
+        "Data and dataset lineage tracking (OpenLineage / Marquez)",
+        "Synthetic media provenance tagging (C2PA 2.1 / ISCC ISO 24138)",
+        "EU AI Act Art. 50 deployer transparency documentation",
+        "Model card generation and bias parity reporting (AIF360)"
+      ]
+    },
+    "enterprise": {
+      "rank": 2,
+      "name": "enterprise",
+      "display_name": "Enterprise Certified AIMS Mode",
+      "conformity_banner": "Conformity: ENTERPRISE_AIMS_STAGE2_READY (38-Control ISO 42001 SoA & Cross-Vendor Audit Active)",
+      "description": "Full enterprise artificial intelligence management system mode. Enforces complete 38-control ISO/IEC 42001:2023 Statement of Applicability, CEN-CENELEC prEN 18286 QMS gates, ISO/IEC 42006:2025 cross-vendor audit verification (author_vendor != auditor_vendor), NIST OSCAL v1.1.2 exports, and hardware WebAuthn step-up quorum.",
+      "security_floor_active": true,
+      "monotonic_ratchet_enforced": true,
+      "downgrade_requires_stepup": true,
+      "core_capabilities": [
+        "All capabilities of Builder and Shield modes (100% security floor)",
+        "Complete 38-control ISO/IEC 42001:2023 Statement of Applicability (SoA)",
+        "ISO/IEC 42005:2025 5-pillar AISIA assessment documentation",
+        "ISO/IEC 42006:2025 cross-vendor audit ledger verification (author_vendor != auditor_vendor)",
+        "CEN-CENELEC prEN 18286 (EN 18286:2026) QMS conformity gates",
+        "NIST OSCAL v1.1.2 automated compliance catalog and assessment exports",
+        "WebAuthn TouchID / Secure Enclave dual-party approval quorum",
+        "GDPR Art. 17 per-subject 32-byte DEK key-shredding verification"
+      ]
+    }
+  },
+  "industry_packs": {
+    "healthcare_hipaa": {
+      "id": "healthcare_hipaa",
+      "title": "Healthcare & Life Sciences HIPAA Security Pack",
+      "description": "Extends baseline governance with HIPAA ePHI de-identification, business associate agreement verification, and minimum necessary disclosure controls.",
+      "regulatory_standards": [
+        "HIPAA Security Rule (45 CFR Part 160 and Part 164 Subparts A and C)",
+        "HITECH Act",
+        "SAMHSA 42 CFR Part 2 (Confidentiality of Substance Use Disorder Patient Records)"
+      ],
+      "mandatory_controls": [
+        "ephi_safe_harbor_18_identifier_redaction",
+        "ephi_expert_determination_statistical_disclosure_control",
+        "business_associate_agreement_baa_status_verification",
+        "minimum_necessary_data_access_enforcement",
+        "emergency_mode_access_forensic_audit_trail"
+      ],
+      "applicable_surfaces": [
+        "S3",
+        "S4",
+        "S16",
+        "S17",
+        "S20.A"
+      ]
+    },
+    "finance_dora_sr11_7": {
+      "id": "finance_dora_sr11_7",
+      "title": "Financial Services DORA & Model Risk Management Pack",
+      "description": "Extends baseline governance with EU Digital Operational Resilience Act (DORA) ICT risk controls, Federal Reserve SR 11-7 model risk management, and Basel stress testing.",
+      "regulatory_standards": [
+        "Regulation (EU) 2022/2554 (Digital Operational Resilience Act - DORA)",
+        "Federal Reserve SR 11-7 / OCC Bulletin 2011-12 (Guidance on Model Risk Management)",
+        "BCBS 239 (Risk Data Aggregation and Reporting)"
+      ],
+      "mandatory_controls": [
+        "model_conceptual_soundness_and_mathematical_validation",
+        "ongoing_model_performance_drift_and_backtesting",
+        "adversarial_stress_testing_and_counterfactual_stability",
+        "ict_critical_third_party_vendor_resilience_clauses",
+        "systemic_operational_incident_immediate_reporting"
+      ],
+      "applicable_surfaces": [
+        "S5",
+        "S7",
+        "S10",
+        "S15",
+        "S18"
+      ]
+    },
+    "public_sector_omb_m25_22": {
+      "id": "public_sector_omb_m25_22",
+      "title": "Public Sector AI Acquisition & Federal Governance Pack",
+      "description": "Extends baseline governance with US OMB Directives M-25-22, M-25-21, and M-24-10, enforcing data portability, IP retention, anti-proprietary fencing, and FedRAMP alignment.",
+      "regulatory_standards": [
+        "OMB Memorandum M-25-22 (Driving Efficient Acquisition of AI in Government)",
+        "OMB Memorandum M-25-21 (High-Impact Federal AI Innovation and Governance)",
+        "OMB Memorandum M-24-10 (Advancing Governance, Innovation, and Risk Management)",
+        "FedRAMP High Baseline (NIST SP 800-53 Rev. 5)"
+      ],
+      "mandatory_controls": [
+        "m25_22_data_portability_clause_enforcement",
+        "m25_22_government_ip_retention_and_licensing_guarantee",
+        "m25_22_anti_proprietary_fencing_and_interoperability_gate",
+        "agency_ai_inventory_and_risk_categorization_reporting",
+        "public_trust_and_civil_rights_impact_verification"
+      ],
+      "applicable_surfaces": [
+        "S8",
+        "S9",
+        "S11",
+        "S15",
+        "S17"
+      ]
+    },
+    "eu_high_risk_annex_iii": {
+      "id": "eu_high_risk_annex_iii",
+      "title": "EU AI Act High-Risk Annex III Harmonisation Pack",
+      "description": "Extends baseline governance with mandatory requirements for EU AI Act Annex III high-risk use cases, including conformity assessment, EU database registration, and fundamental rights impact assessments.",
+      "regulatory_standards": [
+        "Regulation (EU) 2024/1689 (EU AI Act Annex III High-Risk Systems)",
+        "CEN-CENELEC prEN 18286 (EN 18286:2026 AI Management System Standard)",
+        "Charter of Fundamental Rights of the European Union"
+      ],
+      "mandatory_controls": [
+        "eu_ai_act_art_43_conformity_assessment_procedure",
+        "eu_database_registration_metadata_art_71",
+        "fundamental_rights_impact_assessment_fria_art_27",
+        "continuous_post_market_monitoring_plan_art_72",
+        "systemic_incident_reporting_to_national_competent_authorities_art_73"
+      ],
+      "applicable_surfaces": [
+        "S10",
+        "S11",
+        "S12",
+        "S16",
+        "S17",
+        "S18",
+        "S20.C"
+      ]
+    }
+  }
+}

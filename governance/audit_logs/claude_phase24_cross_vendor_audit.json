@@ -1,0 +1,801 @@
+{
+  "schema_version": "1.1",
+  "iso_42006_cross_vendor_attestation": {
+    "artifact_group": "phase24-os-layer-and-tauri-guardian",
+    "author_vendor_model": "google:gemini-3.1-pro",
+    "auditor_vendor_model": "anthropic:claude-opus-5-5",
+    "auditor_model_note": "The lane prompt specified 'anthropic:claude-opus-4-6'. The audit was run by model id claude-opus-5-5, so that id is recorded here. Vendor separation (google vs anthropic) is unchanged.",
+    "independent_vendor_verified": true,
+    "requirement": "REQ-48",
+    "sealed_reference_seq_no": 43
+  },
+  "audited_at_utc": "2026-10-31",
+  "audit_scope": [
+    "apps/command_center/autopilot_detail_routes.py",
+    "apps/command_center/ceremony_state.py",
+    "apps/command_center/http_transport.py",
+    "apps/command_center/onboarding_routes.py",
+    "apps/command_center/server.py",
+    "apps/command_center/static/os_layer.css",
+    "apps/command_center/static/os_layer.html",
+    "apps/command_center/static/os_layer.js",
+    "apps/command_center/surface_routes.py",
+    "apps/desktop_shell/deep_link_router.py",
+    "apps/desktop_shell/src-tauri/Cargo.lock",
+    "apps/desktop_shell/src-tauri/capabilities/default.json",
+    "apps/desktop_shell/src-tauri/src/main.rs",
+    "apps/desktop_shell/src-tauri/tauri.conf.json",
+    "apps/desktop_shell/tauri.conf.json",
+    "tests/test_phase24_item1_ballot_wiring.py"
+  ],
+  "context_files_cited": [
+    "apps/command_center/covenant_store.py",
+    "apps/command_center/static/onboarding.js",
+    "apps/verification/loopback_http_guard.py",
+    "bootstrap/covenant_core_values.py",
+    "bootstrap/fs_atomic_writer.py",
+    "bootstrap/publish_gate.py",
+    "cloud/zk_local_bridge.py",
+    "engine/ledger_verify.py",
+    "shields/ip_trademark_engine.py",
+    "tests/test_phase18_full_surface_wiring.py"
+  ],
+  "line_reference_basis": {
+    "description": "file_path, line_range and related_locations refer to the sealed seq_no 43 files; the generator checked each cited range against an anchor string before writing this file. external_references refer to the locked crate sources (tauri 2.12.5, tauri-utils 2.10.2). Lane 2 edits change main.rs and tauri.conf.json line numbers; use the sealed files (sha256 below) to resolve them.",
+    "sealed_file_sha256": {
+      "apps/command_center/autopilot_detail_routes.py": "e22d877051da2837ac06dc39fce3e1caa95fc419fe0765af7b1a7edadf6c700b",
+      "apps/command_center/ceremony_state.py": "581a8cc6185ba88c2dc3e6a776bf176266ad54f647f2b4cd14442cbcdadc1447",
+      "apps/command_center/covenant_store.py": "7aaab2f79826dfa8f1e7289bed272f4249fdfde7656456e6ae5c79ae81f06509",
+      "apps/command_center/http_transport.py": "31fec2e43b699f9698462836ee0283bc5d692900d7e0d398223cbde7d8439350",
+      "apps/command_center/onboarding_routes.py": "141abab782fa7fd379f2b7075bea0d480e2fab81612ba070319be7f2f5e22531",
+      "apps/command_center/server.py": "db13314242d0a8804ee0efb150b78d3c418b8577903023ccaad481a7b19527a0",
+      "apps/command_center/static/onboarding.js": "4647a4c55f819e3ac653de7437e16bdc8148bf5e7aea41d49688075bccd16bf8",
+      "apps/command_center/static/os_layer.css": "bd15e92270c0cb1cd8d4689149c12fbcb17cea7cf979b1a7a34ef98d27c72a13",
+      "apps/command_center/static/os_layer.html": "1d9037c7bb0f96f9e867296771103a5de82820339f3feec20dc735bfa2434c19",
+      "apps/command_center/static/os_layer.js": "97d1e72daf1be1b9f0e952c7a9337a59bdfb771452ef9a1f9216cfa1086f9ab2",
+      "apps/command_center/surface_routes.py": "badc19e9b6da5ea73670d252479529365dd543b7eb50cae52336e855b2d782fe",
+      "apps/desktop_shell/deep_link_router.py": "f42807a58205277ef9bb5659a2bdd69b7f6d116431a76684676dc1b808f36c99",
+      "apps/desktop_shell/src-tauri/Cargo.lock": "c6e5511e831503f81544b9d23e54de0466626bcc50da10edb5905d876e7ecb6d",
+      "apps/desktop_shell/src-tauri/capabilities/default.json": "f8df4890849bc75794bea695f0b13b09ea7329158444d3398deababd51ae2170",
+      "apps/desktop_shell/src-tauri/src/main.rs": "cb95e6752bcf657fbcb6fee707c70521a81744f2efc45a30b7639b192b83f774",
+      "apps/desktop_shell/src-tauri/tauri.conf.json": "f3f64676ec4a8d67cc9bc2979c504a49c17a328d91315e1b31c94a9b4fd789da",
+      "apps/desktop_shell/tauri.conf.json": "2a5ea52ab733285509d896eda68a07d745b89f9ac0358525a505fca15b1dc6bb",
+      "apps/verification/loopback_http_guard.py": "1038336495fd4af3747c3ad768fec47c3e7b95e8f26e426331576ce6a18559d6",
+      "bootstrap/covenant_core_values.py": "d900ad7a399ca9da404e777e934cd9bdc14cc54e2417bb7e904d26ef416d33aa",
+      "bootstrap/fs_atomic_writer.py": "f6f152d2dae0c6a254a9ba3ffded58a725e59ca4af9f6f3f6c64d4d058900d94",
+      "bootstrap/publish_gate.py": "45933f0c60f4b995468a060bdc2223750bf08668c83c8abf8004debc6131585f",
+      "cloud/zk_local_bridge.py": "28c4c35ff589fa14a0c46e514fb016d851e27ddaa27bd4a903a81dbcdcffa44a",
+      "engine/ledger_verify.py": "3f90a48a772ae494ed1605599ee677a88e5ff13776073f744a6716862c97d323",
+      "shields/ip_trademark_engine.py": "7aa1bbf0b2503c111ed4152fb503a5527074c8dcc05c1907869cdb3551e5bdae",
+      "tests/test_phase18_full_surface_wiring.py": "addecbd4ab504fcb1007b73d0a1d908596e3f9aff54d5f45fae24a7542031145",
+      "tests/test_phase24_item1_ballot_wiring.py": "a34c30084cc981ec7b52a0c0c4ffa04c72af08b40239a30605a038626894fa03"
+    },
+    "main_rs_loc": {
+      "sealed": 375,
+      "lane2": 379,
+      "budget": 380
+    }
+  },
+  "method": "Line-referenced reading of every scoped file at sealed seq_no 43, with each cited range checked against an anchor string; probes in an isolated copy (route dispatch, forged covenant, draft merge, dual-stack bind, pair keystore replacement, router CLI); cargo check, test and clippy offline; targeted source mutations; cargo audit against a local advisory database; rustfmt check. Tauri behaviour was read from the locked crate sources. The desktop GUI was not launched and no browser session was run.",
+  "overall_verdict": "FINDINGS_RECORDED",
+  "conformity": "NOT_CLAIMED",
+  "summary": {
+    "CRITICAL": 0,
+    "HIGH": 1,
+    "MEDIUM": 4,
+    "LOW": 9,
+    "INFO": 10,
+    "total": 24
+  },
+  "findings": [
+    {
+      "id": "CLAUDE-P24-01",
+      "severity": "HIGH",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/autopilot_detail_routes.py",
+      "line_range": "L47-L82",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/autopilot_detail_routes.py",
+          "line_range": "L65"
+        },
+        {
+          "file_path": "apps/command_center/autopilot_detail_routes.py",
+          "line_range": "L67-L75"
+        },
+        {
+          "file_path": "apps/command_center/covenant_store.py",
+          "line_range": "L52-L64"
+        },
+        {
+          "file_path": "bootstrap/covenant_core_values.py",
+          "line_range": "L200"
+        },
+        {
+          "file_path": "bootstrap/publish_gate.py",
+          "line_range": "L76-L79"
+        },
+        {
+          "file_path": "apps/command_center/server.py",
+          "line_range": "L193-L195"
+        },
+        {
+          "file_path": "apps/command_center/onboarding_routes.py",
+          "line_range": "L104"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L545"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L552"
+        }
+      ],
+      "description": "load_covenant_status returns signed=true when covenant_hmac_sha256 is any 64-character string (L65). It does not check hex shape, does not recompute covenant_payload_sha256, and does not call verify_human_ai_covenant with the FIM-derived key. The signer name comes from COVENANT_ACCOUNTABLE_HUMAN.json (L67-L75) without comparing that file's covenant_payload_sha256 (written by covenant_store.py L52-L64) with the covenant, so the name shown is not bound to the covenant it is shown with. Probe on 2026-10-31 in a temporary workspace: covenant_hmac_sha256 of 64 'z' characters and of 64 '0' characters both gave signed=true, while verify_human_ai_covenant on the same file returned (False, 'COVENANT_PAYLOAD_SHA256_MISMATCH'); a 2-character value gave signed=false. The value reaches the OS layer through onboarding_routes.py L104 and os_layer.js L545, where it decides COVENANT_SIGNATURE_REQUIRED (L900, L1079) and the first-run onboarding prompt (L552). bootstrap/publish_gate.py L76-L79 verifies the HMAC, so the OS layer and the publish gate can disagree about whether a covenant is signed.",
+      "recommended_fix": "Derive the key as server.py L193-L195 does (PersistentWormLedgerFIM key_path -> derive_fim_hmac_key) and return signed=true only when verify_human_ai_covenant returns (True, 'VERIFIED'); otherwise return signed=false with a verification_reason field. Return the signer name only when the identity file's covenant_payload_sha256 equals the covenant's. A missing or wrong-length key file returns signed=false. Add unittests with a 64-character forged value and with a correctly signed covenant."
+    },
+    {
+      "id": "CLAUDE-P24-02",
+      "severity": "MEDIUM",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/ceremony_state.py",
+      "line_range": "L145-L195",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/ceremony_state.py",
+          "line_range": "L197-L203"
+        },
+        {
+          "file_path": "apps/command_center/surface_routes.py",
+          "line_range": "L199"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L232-L267"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L269-L289"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1149-L1166"
+        }
+      ],
+      "description": "The release ceremony gates (covenant signed, passkey or companion verified, confirm-code match) are evaluated only in os_layer.js. POST /api/os-layer/verify-release-snapshot (surface_routes.py L199 -> dispatch_ceremony_post, ceremony_state.py L197-L203) runs verify_release_snapshot, which compares only expected_seq_no, expected_merkle_root and expected_workspace_digest with live state; it receives no challenge id, passkey result or covenant state. finalizeRelease (os_layer.js L269-L289) then issues the receipt in the page. A script on the loopback origin that holds the CSRF token can obtain allowed=true without a passkey or covenant. The receipt is a browser-local record (schema compliAhead.localGateReceipt.v5, L1149-L1166, with conformity and independent verification NOT_CLAIMED). This path does not call bootstrap/publish_gate.py, which verifies the covenant HMAC in a separate Python check (L76-L79).",
+      "recommended_fix": "Add a server-side authorize step that requires a consumed challenge id whose passkey or companion status is VERIFIED, re-runs verify_human_ai_covenant, re-checks the snapshot, and returns a server-signed receipt. Have finalizeRelease display only that receipt."
+    },
+    {
+      "id": "CLAUDE-P24-03",
+      "severity": "MEDIUM",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/static/os_layer.js",
+      "line_range": "L1619-L1633",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1045-L1068"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1153-L1157"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L940-L941"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L953"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L880-L923"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1081"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1178"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.html",
+          "line_range": "L137"
+        }
+      ],
+      "description": "The #simulate-passkey handler (L1619-L1633) sets passkeyVerified=true and passkeyMode='LOCAL_REHEARSAL_ONLY' with no covenant check. confirmWearableNumber (L1045-L1068) then calls finalizeRelease, which also has no covenant check, and the state machine reaches 'receipt_issued'. When a live challenge was minted, the receipt pairs the live server challengeTicket (L1153) with assuranceMode LOCAL_REHEARSAL_ONLY (L1156). The in-page number match adds no independent factor: the confirm code (L940, L953) and the candidate buttons (L941) are rendered on the same page. The companion path does not use it and relies on server status VERIFIED (L880-L923). When the covenant is unsigned, the hardware-path message points to the rehearsal path (L1081). The labels are accurate: the receipt view is headed 'Release receipt preview' (os_layer.html L137), shows 'Assurance mode: ' plus the mode (L1178), and records covenant.signed=false (L1157).",
+      "recommended_fix": "For rehearsal receipts set challengeTicket to 'LOCAL_REHEARSAL', add rehearsal=true, and end in a distinct state (for example 'rehearsal_receipt'). Alternatively disable #simulate-passkey while live.mintState === 'live'."
+    },
+    {
+      "id": "CLAUDE-P24-04",
+      "severity": "MEDIUM",
+      "classification": "SUSPECTED_SECURITY_EXPOSURE",
+      "epistemic_tier": "BOUNDED_INFERENCE",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L241-L249",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L251-L274"
+        },
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L112"
+        },
+        {
+          "file_path": "apps/desktop_shell/tauri.conf.json",
+          "line_range": "L17"
+        },
+        {
+          "file_path": "apps/command_center/http_transport.py",
+          "line_range": "L136"
+        }
+      ],
+      "description": "wait_for_studio_readiness (L241-L249) treats any listener on 127.0.0.1:8430 as ready, and the spawned studio's stdout and stderr go to Stdio::null() (L267-L269), so the shell cannot tell whether its own child bound the port. If another local process already holds 127.0.0.1:8430, the child fails to bind, the shell does not notice, and both webviews (STUDIO_ORIGIN http://localhost:8430, L112) load pages served by that other process, which then controls page content and response headers. The probe host (127.0.0.1) and the webview host (localhost) also differ. Probe on 2026-10-31 (test port 18437): sockets bound to 127.0.0.1 and [::1] on the same port at the same time; curl to http://localhost was answered by the IPV6 socket and curl to http://127.0.0.1 by the IPV4 socket. How WKWebView resolves localhost was not observed. Vulnerability only; no access was measured.",
+      "recommended_fix": "Have the child report its bound port plus a per-launch nonce on stdout (http_transport.py L136 already prints a LISTENING line), check the nonce through a loopback handshake before navigation, and call child.try_wait() after the readiness loop. Use one host string for the probe, STUDIO_ORIGIN, both window URLs and the CSP (tests/test_phase11 pins the current localhost URL)."
+    },
+    {
+      "id": "CLAUDE-P24-05",
+      "severity": "MEDIUM",
+      "classification": "SUSPECTED_SECURITY_EXPOSURE",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L225-L238",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/deep_link_router.py",
+          "line_range": "L198-L206"
+        },
+        {
+          "file_path": "apps/desktop_shell/deep_link_router.py",
+          "line_range": "L336-L340"
+        },
+        {
+          "file_path": "cloud/zk_local_bridge.py",
+          "line_range": "L312-L331"
+        },
+        {
+          "file_path": "cloud/zk_local_bridge.py",
+          "line_range": "L77-L91"
+        },
+        {
+          "file_path": "cloud/zk_local_bridge.py",
+          "line_range": "L65-L69"
+        },
+        {
+          "file_path": "cloud/zk_local_bridge.py",
+          "line_range": "L94-L103"
+        },
+        {
+          "file_path": "engine/ledger_verify.py",
+          "line_range": "L204-L211"
+        },
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L16-L25"
+        },
+        {
+          "file_path": "shields/ip_trademark_engine.py",
+          "line_range": "L56-L62"
+        }
+      ],
+      "description": "For compliahead://pair and compliahead://trademark links, dispatch_validated_deep_link appends --execute (L229-L231), so the router runs cli_main with the parsed argv (deep_link_router.py L336-L340) with no in-app confirmation. For pair the argv is 'zk-bridge pair --session-id <sid>' (L198-L206), and zk_local_bridge.py writes zk_pair_<sid>.json through write_regular_file_atomic (L312-L331), which replaces an existing keystore for the same session id; it also creates anchors/fim_secret.key when missing (L77-L91). That key file is separate from the WORM ledger key fim_session.key (engine/ledger_verify.py L204-L211). Probe on 2026-10-31: two router runs with --execute for the same session id in a temporary workspace (selected through COMPLIAHEAD_ROOT) both exited 0, changed the stored public key digest (c4a998c3f08653d4 -> ed88c946773d8c84) and created fim_secret.key. The shell clears the environment (SAFE_ENV_KEYS, L16-L25, has no COMPLIAHEAD_ROOT), so in the shell path the workspace comes from _default_workspace_root (zk_local_bridge.py L65-L69). In the sealed repo the keystore reader load_paired_private_key_pem (L94-L103) has no non-test caller, so the measured effect is replacement of stored pairing material. The trademark path is a local check that writes only to stdout (shields/ip_trademark_engine.py L56-L62). Delivery of a link from a browser or another app to the shell was not exercised, and whether a browser asks before opening the scheme was not tested.",
+      "recommended_fix": "Do not pass --execute for pair from the deep-link path; open the studio pairing view and require an in-app confirmation instead. In zk_local_bridge.py refuse to replace an existing zk_pair_<sid>.json unless an explicit re-pair flag is given."
+    },
+    {
+      "id": "CLAUDE-P24-06",
+      "severity": "LOW",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/desktop_shell/tauri.conf.json",
+      "line_range": "L14-L25",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/src-tauri/tauri.conf.json",
+          "line_range": "L14-L25"
+        },
+        {
+          "file_path": "apps/desktop_shell/tauri.conf.json",
+          "line_range": "L38"
+        },
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L286-L294"
+        }
+      ],
+      "external_references": [
+        {
+          "crate": "tauri-utils-2.10.2",
+          "path": "src/config.rs",
+          "line_range": "L2072-L2073"
+        },
+        {
+          "crate": "tauri-2.12.5",
+          "path": "src/app.rs",
+          "line_range": "L2691-L2693"
+        },
+        {
+          "crate": "tauri-2.12.5",
+          "path": "src/app.rs",
+          "line_range": "L2697-L2699"
+        },
+        {
+          "crate": "tauri-2.12.5",
+          "path": "src/app.rs",
+          "line_range": "L1442-L1445"
+        }
+      ],
+      "description": "In the sealed files the compliahead-studio window has no \"visible\" key (only compliahead-os-popover sets \"visible\": false, L38), and tauri-utils 2.10.2 defaults visible to true. Tauri 2.12.5 builds every configured window in fn setup before it runs the user setup closure, both inside RuntimeRunEvent::Ready, so in guardian mode the studio window exists as a visible window until setup_menu_bar_guardian hides it (main.rs L286-L294, macOS only). Whether a frame is painted in that interval was not observed; the GUI was not launched. Remediation in this lane: LANE2-C1.",
+      "recommended_fix": "Implemented in this lane (LANE2-C1): \"visible\": false on compliahead-studio in both config copies, and setup_menu_bar_guardian shows the studio through activate_studio_window only when guardian mode is off. Owner action: launch the app in guardian, regular and hybrid modes and observe the windows."
+    },
+    {
+      "id": "CLAUDE-P24-07",
+      "severity": "LOW",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/static/os_layer.js",
+      "line_range": "L269-L289",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1079"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1045-L1068"
+        }
+      ],
+      "description": "On the hardware path the covenant is checked once, in handleHardwarePasskeyVerify (L1079). confirmWearableNumber and finalizeRelease do not check it again, and live.covenantSigned can change between the two steps through a status refresh (L545).",
+      "recommended_fix": "Put one covenant check (when live.connected) at the top of finalizeRelease so the hardware, rehearsal and companion paths share it."
+    },
+    {
+      "id": "CLAUDE-P24-08",
+      "severity": "LOW",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "BOUNDED_INFERENCE",
+      "file_path": "apps/command_center/static/os_layer.js",
+      "line_range": "L900",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L94"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L520"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1079"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L235-L237"
+        }
+      ],
+      "description": "Both covenant checks are conditioned on live.connected (L900, L1079). live.connected starts false (L94), is set true only after a successful status read (L520) and is never reset; syncLiveWorkspace runs at load and after specific actions (L667, L1438, L1450, L1708), not on a timer. The checks are therefore skipped only when /api/autopilot/status has not answered since page load, and stay on after the server later becomes unreachable. If the status read fails while /api/challenge succeeds, a live ceremony runs without the covenant check (inferred from code; not probed). When the anchor is also offline, verifyCeremonyAnchor allows OFFLINE_SPECIMEN only when live.mintState === 'offline' (L235-L237).",
+      "recommended_fix": "Record covenant.status 'UNKNOWN_OFFLINE' in the receipt when live.connected is false, and refuse a live (minted) ceremony while the covenant state is unknown."
+    },
+    {
+      "id": "CLAUDE-P24-09",
+      "severity": "LOW",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L276-L283",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L369-L374"
+        }
+      ],
+      "description": "terminate_worker runs only on RunEvent::Exit (L369-L374) and stops the child with Child's forced-termination call (signal 9 on Unix) with no graceful signal first. If the shell process ends without RunEvent::Exit, the Python studio child keeps running and keeps port 8430, and on the next launch the readiness probe passes against that earlier child (see CLAUDE-P24-04).",
+      "recommended_fix": "Send a graceful termination signal first and wait with a timeout before forcing; on startup detect an existing listener on 8430 and refuse to reuse it without the nonce handshake."
+    },
+    {
+      "id": "CLAUDE-P24-10",
+      "severity": "LOW",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "BOUNDED_INFERENCE",
+      "file_path": "apps/command_center/autopilot_detail_routes.py",
+      "line_range": "L150-L162",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/http_transport.py",
+          "line_range": "L65"
+        },
+        {
+          "file_path": "apps/command_center/http_transport.py",
+          "line_range": "L117"
+        },
+        {
+          "file_path": "apps/command_center/autopilot_detail_routes.py",
+          "line_range": "L88"
+        },
+        {
+          "file_path": "bootstrap/fs_atomic_writer.py",
+          "line_range": "L64-L78"
+        }
+      ],
+      "description": "merge_and_save_onboarding_draft serializes writers with a process-local threading.Lock. Two studio processes on one workspace (the shell-spawned server on 8430 and the CLI default 8432, http_transport.py L65 and L117) can interleave read-merge-write and lose a field. Symlink handling is sound: load rejects a symlinked draft (L88) and write_regular_file_atomic checks ancestors before and after the temporary write (bootstrap/fs_atomic_writer.py L64-L78).",
+      "recommended_fix": "Hold an fcntl.flock on a lock file in .nomos42_data/autopilot/ around the read-merge-write."
+    },
+    {
+      "id": "CLAUDE-P24-11",
+      "severity": "LOW",
+      "classification": "POLICY_GAP",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/http_transport.py",
+      "line_range": "L28-L31",
+      "related_locations": [
+        {
+          "file_path": "apps/verification/loopback_http_guard.py",
+          "line_range": "L161-L167"
+        },
+        {
+          "file_path": "apps/command_center/server.py",
+          "line_range": "L78"
+        },
+        {
+          "file_path": "apps/desktop_shell/tauri.conf.json",
+          "line_range": "L44"
+        }
+      ],
+      "external_references": [
+        {
+          "crate": "tauri-2.12.5",
+          "path": "src/protocol/tauri.rs",
+          "line_range": "L182-L183"
+        },
+        {
+          "crate": "tauri-2.12.5",
+          "path": "src/manager/webview.rs",
+          "line_range": "L510-L518"
+        }
+      ],
+      "description": "CSP_POLICY sets no base-uri or form-action directive. It is the only CSP the shell windows receive: Tauri 2.12.5 attaches the tauri.conf.json CSP to assets served over its own protocol and to data: URLs, and both windows load http://localhost:8430 directly, so the tauri.conf.json CSP (which has base-uri 'self') does not apply to them. Neither policy contains 'unsafe-inline'. Responses also carry nosniff, no-store and X-Frame-Options SAMEORIGIN (loopback_http_guard.py L161-L167, overridden in server.py L78).",
+      "recommended_fix": "Append \"base-uri 'self'; form-action 'self'\" to CSP_POLICY."
+    },
+    {
+      "id": "CLAUDE-P24-12",
+      "severity": "LOW",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/static/os_layer.js",
+      "line_range": "L1202-L1222",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1192-L1198"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1584"
+        },
+        {
+          "file_path": "apps/command_center/static/onboarding.js",
+          "line_range": "L597"
+        },
+        {
+          "file_path": "apps/command_center/static/onboarding.js",
+          "line_range": "L624-L628"
+        },
+        {
+          "file_path": "apps/command_center/static/onboarding.js",
+          "line_range": "L675"
+        },
+        {
+          "file_path": "apps/command_center/autopilot_detail_routes.py",
+          "line_range": "L153-L162"
+        }
+      ],
+      "description": "persistOnboardingState always sends a beliefs mode (core_values_mode) derived from the beliefs toggle ('founder_default' or 'statutory_floor_only'), and a scene choice calls it through applyScene(..., true) (L1584, L1197). The server merge is a shallow key overwrite (autopilot_detail_routes.py L150-L162), so a beliefs mode chosen in onboarding.js ('customize_sections' or 'bring_your_own') is replaced when the scene is changed in the OS layer. onboarding.js restores DRAFT_KEYS, including core_values_mode, from that draft (L597, L624-L628). Probe on 2026-10-31 through CommandCenterStudio.dispatch_request: after a post of core_values_mode='customize_sections', a post of the scene-change patch shape left core_values_mode='founder_default'.",
+      "recommended_fix": "Leave core_values_mode out of the scene patch (send it only from the control that sets it), or send it only when the stored mode is one of the two values the OS layer can represent."
+    },
+    {
+      "id": "CLAUDE-P24-13",
+      "severity": "LOW",
+      "classification": "CODE_DEFECT",
+      "epistemic_tier": "BOUNDED_INFERENCE",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L369-L374",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L337-L351"
+        }
+      ],
+      "external_references": [
+        {
+          "crate": "tauri-2.12.5",
+          "path": "src/app.rs",
+          "line_range": "L275-L279"
+        }
+      ],
+      "description": "app.run handles only RunEvent::Exit, and closing either window becomes a hide (on_window_event, L337-L351). Tauri 2.12.5 emits RunEvent::Reopen on macOS when applicationShouldHandleReopen is called, for example on a Dock icon click; the shell does not handle it, so after the studio window is closed in regular or hybrid mode a Dock click does not bring it back. The tray item 'Open Full Compliance Studio' still does. Inferred from code and the Tauri API; not observed.",
+      "recommended_fix": "Handle RunEvent::Reopen with has_visible_windows false by calling activate_studio_window when guardian mode is off. main.rs is at 379 of 380 lines after this lane's change, so the handler needs a small extraction or a budget decision."
+    },
+    {
+      "id": "CLAUDE-P24-14",
+      "severity": "LOW",
+      "classification": "SUSPECTED_SECURITY_EXPOSURE",
+      "epistemic_tier": "BOUNDED_INFERENCE",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L45-L55",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L251-L274"
+        },
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L331-L332"
+        }
+      ],
+      "description": "resolve_trusted_app_root walks every ancestor of the executable path and accepts the first directory that contains regular files bootstrap/cli_main.py and apps/desktop_shell/deep_link_router.py. It checks neither owner nor permissions and does not stop at the app bundle. When no nearer directory matches, a shared writable ancestor such as /private/tmp (for a bundle launched from under /tmp) is accepted if another local account created those two files there; the shell would then run that tree's Python as the current user (spawn_local_studio_server L251-L274, deep-link router). Requires the bundle to be launched from under a shared writable directory with no nearer workspace. Vulnerability only; not probed.",
+      "recommended_fix": "Accept a candidate only when it and its ancestors are owned by the current user or root and are not group- or world-writable, stop the walk at the bundle's parent directory, and prefer the Tauri resource dir for packaged builds."
+    },
+    {
+      "id": "CLAUDE-P24-15",
+      "severity": "INFO",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "BOUNDED_INFERENCE",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L353",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L285-L328"
+        }
+      ],
+      "description": "The setup closure discards the tauri::Result of setup_menu_bar_guardian. In guardian mode the Accessory policy is set before the tray is built, so if tray creation fails the process has no Dock icon, no visible window and no tray; only deep links reach it. A tray build failure was not reproduced.",
+      "recommended_fix": "On Err, call activate_studio_window and log the error."
+    },
+    {
+      "id": "CLAUDE-P24-16",
+      "severity": "INFO",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/surface_routes.py",
+      "line_range": "L123-L166",
+      "description": "verify_hardware_passkey_post marks the challenge passkey_consumed (L142) before the assertion is verified, so a malformed assertion uses up the challenge. This fails closed; the user has to mint a new challenge.",
+      "recommended_fix": "No security change needed; optionally show a 'challenge used, mint again' message in os_layer.js."
+    },
+    {
+      "id": "CLAUDE-P24-17",
+      "severity": "INFO",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L134-L139",
+      "description": "pure_guardian_mode_enabled matches COMPLIAHEAD_SHELL_MODE exactly; 'REGULAR', 'Hybrid', ' regular' and 'regular ' keep guardian mode on. This fails toward the default. In this lane the match moved into the pure helper guardian_mode_for, so it is tested without changing process environment (LANE2-C2); the table test covers these values.",
+      "recommended_fix": "Optionally trim and lowercase the value before matching, and document the accepted values."
+    },
+    {
+      "id": "CLAUDE-P24-18",
+      "severity": "INFO",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/desktop_shell/src-tauri/Cargo.lock",
+      "line_range": "L1123",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/src-tauri/Cargo.lock",
+          "line_range": "L2406"
+        }
+      ],
+      "description": "cargo audit --no-fetch --stale against the local advisory database (commit e2e64047, 2026-09-14, 1246 advisories): 427 dependencies, 0 vulnerabilities; warnings RUSTSEC-2024-0370 (proc-macro-error 1.0.4, unmaintained); RUSTSEC-2024-0429 (glib 0.18.5, unsound). cargo tree -i finds neither crate in the aarch64-apple-darwin graph (normal and build edges; serde_json and the proc-macro serde_derive are found as controls). Other targets were not resolved offline. Advisories published after 2026-09-14 are not covered.",
+      "recommended_fix": "Run cargo audit with a fetched database in CI, and track both warnings through the webview stack's dependency updates."
+    },
+    {
+      "id": "CLAUDE-P24-19",
+      "severity": "INFO",
+      "classification": "EDGE_CASE_HARDENING",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L1-L375",
+      "description": "rustfmt --edition 2021 --check reports 6 hunks in the sealed main.rs (at L101, L117, L170, L226, L345, L357). This lane did not reformat Gemini-authored code; after its edits the same 6 hunks remain, shifted by the added lines, and shell_guards.rs is rustfmt-clean. cargo clippy --all-targets reports 0 warnings.",
+      "recommended_fix": "Run cargo fmt on main.rs in a change of its own, so that review diffs stay separate from formatting."
+    },
+    {
+      "id": "CLAUDE-P24-20",
+      "severity": "INFO",
+      "classification": "VERIFIED_CLEAN",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/server.py",
+      "line_range": "L229-L237",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L24"
+        }
+      ],
+      "description": "1A route dispatch probed through CommandCenterStudio.dispatch_request on 2026-10-31: '/', '/os-layer', '/?view=os-layer', '/?view=os_layer', '/?tab=' and '/?TAB=quorum' serve os_layer.html; '/?tab=quorum', '/?view=onboarding', '/studio' and '/onboarding' serve index.html. A repeated view parameter is first-wins ('/?view=os-layer&view=organizer' -> os_layer.html, reversed -> index.html), matching URLSearchParams.get in os_layer.js L24. '/STUDIO', '/studio/', '/static/../server.py' and '/..%2fengine/__init__.py' return 404. '//evil.example/' is parsed as path '/' and served locally with no redirect. Every response carries a CSP without 'unsafe-inline'. Host 'evil.example' returns 403; a POST without the CSRF token returns 403.",
+      "recommended_fix": "None."
+    },
+    {
+      "id": "CLAUDE-P24-21",
+      "severity": "INFO",
+      "classification": "VERIFIED_CLEAN",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+      "line_range": "L78-L132",
+      "related_locations": [
+        {
+          "file_path": "apps/desktop_shell/deep_link_router.py",
+          "line_range": "L140"
+        },
+        {
+          "file_path": "apps/desktop_shell/deep_link_router.py",
+          "line_range": "L169"
+        },
+        {
+          "file_path": "apps/desktop_shell/deep_link_router.py",
+          "line_range": "L184"
+        },
+        {
+          "file_path": "apps/desktop_shell/deep_link_router.py",
+          "line_range": "L220-L232"
+        },
+        {
+          "file_path": "apps/desktop_shell/src-tauri/src/main.rs",
+          "line_range": "L213-L224"
+        }
+      ],
+      "description": "validate_deep_link_surface and validated_navigation_url are covered by 10 cargo unit tests in src/shell_guards.rs (LANE2-C3): the 512-byte limit is inclusive and counts bytes; foreign or case-variant schemes, traversal, encoded controls, shell metacharacters including '&', and bidi or zero-width characters are rejected; router paths /os-layer, /studio, /?tab=quorum, /?view=onboarding, /os-layer?host=tauri and /?tab=tab-verify&ticket_id=... are accepted on the fixed origin, while '/', '//evil.example', '/admin', '/%2e%2e/admin', '/studio?tab=quorum', '/?' and queries with fragment, space, slash or '@' are rejected. 6 of 6 targeted guard mutants made cargo test fail (drop_hybrid_opt_out, length_limit_off_by_one, length_counts_chars, allow_ampersand, studio_prefix_match, allow_empty_query). deep_link_router.py is a second check: it rejects repeated parameters (L140), unknown actions such as 'pairing', 'trademarks' and 'studiox' that pass the shell's starts_with prefix checks (L169), and a double-encoded tab '%252e%252e' (L184); studio_navigation_path never returns a bare '/' (L220-L232). The router checks run in tests/test_phase26_tauri_native_smoke.py::TestDeepLinkRouterBackstop.",
+      "recommended_fix": "None."
+    },
+    {
+      "id": "CLAUDE-P24-22",
+      "severity": "INFO",
+      "classification": "VERIFIED_CLEAN",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/desktop_shell/src-tauri/tauri.conf.json",
+      "line_range": "L1-L76",
+      "related_locations": [
+        {
+          "file_path": "tests/test_phase18_full_surface_wiring.py",
+          "line_range": "L1333-L1338"
+        },
+        {
+          "file_path": "apps/desktop_shell/src-tauri/capabilities/default.json",
+          "line_range": "L1-L8"
+        }
+      ],
+      "description": "The two tauri.conf.json copies are identical except build.frontendDist (tests/test_phase18_full_surface_wiring.py L1333-L1338); window labels, CSP and deep-link schemes ['compliahead'] match. Neither CSP contains 'unsafe-inline'; capabilities/default.json grants only core:default and deep-link:default; Cargo.toml and both configs contain no global-shortcut plugin. cargo 1.95.0 (f2d3ce0bd 2026-03-21); rustc 1.95.0 (59807616e 2026-04-14): cargo check --offline, cargo test --offline and cargo clippy --offline --all-targets pass with 0, 0 and 0 warnings.",
+      "recommended_fix": "None."
+    },
+    {
+      "id": "CLAUDE-P24-23",
+      "severity": "INFO",
+      "classification": "VERIFIED_CLEAN",
+      "epistemic_tier": "BOUNDED_INFERENCE",
+      "file_path": "apps/command_center/static/os_layer.js",
+      "line_range": "L751-L783",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L825-L869"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L1497-L1530"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L470-L474"
+        },
+        {
+          "file_path": "apps/command_center/static/os_layer.js",
+          "line_range": "L538-L540"
+        },
+        {
+          "file_path": "apps/command_center/autopilot_detail_routes.py",
+          "line_range": "L38"
+        }
+      ],
+      "description": "4A: counted in the sealed files, os_layer.js has 0 innerHTML, 0 outerHTML, 0 insertAdjacentHTML, 0 .style, 0 eval calls, 0 new Function; os_layer.html has 0 on*= handlers, 0 style=, 0 <style, 0 inline <script>. renderQrSvgSafely (L825-L869) parses the QR markup with DOMParser and rebuilds it from an allowlist (tags svg, rect, path, g; attributes viewBox, width, height, x, y, d, fill; fill limited to hex colors, none or currentColor; element children only). Cmd+K / Ctrl+K is a document-level keydown handler inside the webview (L1497), with no OS-level shortcut. Opening the command palette during an authorizing ceremony closes the ceremony, stops the poll and returns to ready_for_review (L751-L783); focus restore falls back to #menu-pill when the source element is hidden (L470-L474). Scene values are allowlisted on both sides (applyScene L1192-L1198, load path L538-L540, server enum autopilot_detail_routes.py L38) and default to glacier. Keyboard behaviour was read from code, not exercised in a browser.",
+      "recommended_fix": "None."
+    },
+    {
+      "id": "CLAUDE-P24-24",
+      "severity": "INFO",
+      "classification": "VERIFIED_CLEAN",
+      "epistemic_tier": "VERIFIED_PRIMARY_FACT",
+      "file_path": "apps/command_center/onboarding_routes.py",
+      "line_range": "L150-L160",
+      "related_locations": [
+        {
+          "file_path": "apps/command_center/server.py",
+          "line_range": "L163-L175"
+        }
+      ],
+      "description": "_onboard_install passes covenant_confirmation='I ACCEPT' with sign_covenant=False. server.py reads covenant_confirmation only inside the sign_covenant branch (L163-L175), so the literal does not sign anything.",
+      "recommended_fix": "Optionally remove the unused literal so the request shape does not suggest a pre-filled confirmation."
+    }
+  ],
+  "lane2_changes": [
+    {
+      "change_id": "LANE2-C1",
+      "status": [
+        "Implemented",
+        "Tested"
+      ],
+      "addresses": [
+        "CLAUDE-P24-06"
+      ],
+      "files": [
+        "apps/desktop_shell/tauri.conf.json",
+        "apps/desktop_shell/src-tauri/tauri.conf.json",
+        "apps/desktop_shell/src-tauri/src/main.rs"
+      ],
+      "description": "compliahead-studio is declared \"visible\": false in both config copies; setup_menu_bar_guardian sets the Accessory policy in guardian mode and otherwise calls activate_studio_window, and no longer hides the studio.",
+      "tests": [
+        "tests/test_phase26_tauri_native_smoke.py::TestTauriConfigParity::test_both_windows_start_hidden_in_both_copies",
+        "tests/test_phase26_tauri_native_smoke.py::TestSrcTauriInvariants::test_guardian_launch_never_shows_or_hides_studio_at_startup"
+      ],
+      "mutation_check": "show_studio_in_guardian_mode: cargo test does not cover this GUI path; the Python test above detects it.",
+      "not_observed": "The app was not launched. Startup window behaviour in guardian, regular and hybrid modes, and on non-macOS targets, is unobserved."
+    },
+    {
+      "change_id": "LANE2-C2",
+      "status": [
+        "Implemented",
+        "Tested"
+      ],
+      "addresses": [
+        "CLAUDE-P24-17"
+      ],
+      "files": [
+        "apps/desktop_shell/src-tauri/src/main.rs",
+        "apps/desktop_shell/src-tauri/src/shell_guards.rs"
+      ],
+      "description": "The COMPLIAHEAD_SHELL_MODE match moved into guardian_mode_for(Option<&str>); pure_guardian_mode_enabled calls it with the environment value. Behaviour is unchanged.",
+      "tests": [
+        "apps/desktop_shell/src-tauri/src/shell_guards.rs::guardian_mode_defaults_on_and_only_exact_opt_outs_disable_it",
+        "tests/test_phase26_tauri_native_smoke.py::TestSrcTauriInvariants::test_guardian_env_key_feeds_the_tested_pure_helper"
+      ],
+      "mutation_check": "drop_hybrid_opt_out detected by cargo test."
+    },
+    {
+      "change_id": "LANE2-C3",
+      "status": [
+        "Implemented",
+        "Tested"
+      ],
+      "addresses": [
+        "CLAUDE-P24-21"
+      ],
+      "files": [
+        "apps/desktop_shell/src-tauri/src/shell_guards.rs",
+        "apps/desktop_shell/src-tauri/src/main.rs"
+      ],
+      "description": "10 Rust unit tests in a test-only module (#[cfg(test)] mod shell_guards;); no test reads or writes process environment variables.",
+      "tests": [
+        "cargo test --offline: 10 passed"
+      ],
+      "mutation_check": "6 of 7 cargo mutants detected; the survivor is the GUI-path mutant covered by LANE2-C1's Python test."
+    },
+    {
+      "change_id": "LANE2-C4",
+      "status": [
+        "Implemented",
+        "Tested"
+      ],
+      "addresses": [],
+      "files": [
+        "tests/test_phase26_tauri_native_smoke.py"
+      ],
+      "description": "Phase 26 smoke suite with 17 tests: audit intake and structure, config parity and hidden windows, src-tauri invariants, deep-link router second check, and the .app scaffold.",
+      "tests": [
+        "python3 -I -m unittest discover -s tests -p test_phase26_tauri_native_smoke.py"
+      ]
+    }
+  ]
+}

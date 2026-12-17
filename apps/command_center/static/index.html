@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CompliAhead — 24/7 Autonomous Compliance Onboarding &amp; Organizer</title>
+  <link rel="stylesheet" href="/static/styles.css?v=23.16.0">
+</head>
+<body class="ca-obsidian-shell">
+  <header class="app-header">
+    <div class="ca-header-brand">
+      <svg class="ca-logo-ring-svg" width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">
+        <circle cx="13" cy="13" r="9" fill="none" stroke="#4FE36A" stroke-width="4"></circle>
+        <circle cx="13" cy="13" r="3.5" fill="#C6F36B"></circle>
+      </svg>
+      <span class="ca-header-wordmark" id="hdr-brand-title">CompliAhead</span>
+      <span class="ca-header-tag">24/7 Autopilot</span>
+    </div>
+
+    <div class="view-switcher" role="group" aria-label="Experience Mode">
+      <button class="view-switch-btn active" id="btn-view-onboarding" type="button">Onboarding</button>
+      <button class="view-switch-btn" id="btn-view-organizer" type="button">24/7 Organizer</button>
+      <button class="view-switch-btn" id="btn-view-advanced" type="button">Advanced Studio</button>
+      <a class="view-switch-btn" id="btn-view-os-layer" href="/os-layer">OS Layer (V5)</a>
+    </div>
+
+    <div class="header-controls">
+      <button class="btn-clarity" id="btn-toggle-caps" type="button" aria-pressed="false">ALL CAPS Clarity</button>
+      <div class="badge badge-success" id="csrf-badge">CSRF Protected</div>
+    </div>
+  </header>
+
+  <!-- VIEW 1 (DEFAULT): OBSIDIAN & LIME 6-SLIDE ONBOARDING FLOW -->
+  <section class="onboarding-stage" id="view-onboarding" aria-label="CompliAhead Onboarding">
+    <div class="ca-card">
+      <!-- Shared Card Header -->
+      <div class="ca-card-header">
+        <div class="ca-card-brand">
+          <svg class="ca-logo-ring-svg" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+            <circle cx="13" cy="13" r="9" fill="none" stroke="#4FE36A" stroke-width="4"></circle>
+            <circle cx="13" cy="13" r="3.5" fill="#C6F36B"></circle>
+          </svg>
+          <span class="ca-card-brand-name">CompliAhead</span>
+        </div>
+        <div class="ca-card-nav-meta">
+          <button class="ca-icon-back-btn is-hidden" id="btn-card-back" type="button" aria-label="Back">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6"></path>
+            </svg>
+          </button>
+          <span class="ca-step-counter" id="ca-step-counter">1 / 5</span>
+          <span class="ca-preview-pill is-hidden" id="ca-preview-pill">Preview</span>
+        </div>
+      </div>
+
+      <!-- Shared Slide Viewport -->
+      <div class="ca-card-body">
+        <!-- SLIDE 1: TEAM & MARKETS -->
+        <div class="onboard-slide active" id="onboard-slide-1" data-slide="1">
+          <div class="ca-orbit-art" aria-hidden="true">
+            <svg class="ca-orbit-svg" width="170" height="150" viewBox="0 0 170 150">
+              <ellipse cx="85" cy="78" rx="80" ry="30" fill="none" stroke="#C6F36B" stroke-opacity="0.55" stroke-width="1.5" transform="rotate(-14 85 78)"></ellipse>
+            </svg>
+            <div class="ca-orbit-glass">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"></path>
+              </svg>
+            </div>
+          </div>
+
+          <h1 class="ca-h1-s1">
+            <span class="ca-h1-s1-lead">You build.</span>We handle compliance prep.
+          </h1>
+          <p class="ca-sub">Checks, fixes, evidence. Kept up to date.</p>
+
+          <div class="ca-stack-10">
+            <div class="ca-row-box">
+              <div class="ca-row-label-col">
+                <span class="ca-row-label" id="ca-team-lbl">Your team</span>
+              </div>
+              <div class="ca-pill-group" role="radiogroup" aria-labelledby="ca-team-lbl" data-choice-group="scale">
+                <button class="choice-pill selected" type="button" role="radio" aria-checked="true" aria-pressed="true" data-val="solo">
+                  <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
+                  <span>Solo</span>
+                </button>
+                <button class="choice-pill" type="button" role="radio" aria-checked="false" aria-pressed="false" data-val="startup">
+                  <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
+                  <span>Team</span>
+                </button>
+                <button class="choice-pill" type="button" role="radio" aria-checked="false" aria-pressed="false" data-val="enterprise">
+                  <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
+                  <span>Enterprise</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="ca-row-box">
+              <div class="ca-row-label-col">
+                <span class="ca-row-label" id="ca-markets-lbl">Markets</span>
+                <span class="ca-row-hint">Select all that apply.</span>
+              </div>
+              <div class="ca-pill-group" role="group" aria-labelledby="ca-markets-lbl" id="onb-regions-group">
+                <button class="choice-pill selected" type="button" aria-pressed="true" data-region="us">
+                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A1A0F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                  <span class="ca-ind-circle ca-ind-open" aria-hidden="true"></span>
+                  <span>US</span>
+                </button>
+                <button class="choice-pill selected" type="button" aria-pressed="true" data-region="eu">
+                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A1A0F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                  <span class="ca-ind-circle ca-ind-open" aria-hidden="true"></span>
+                  <span>EU</span>
+                </button>
+                <button class="choice-pill" type="button" aria-pressed="false" data-region="global">
+                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A1A0F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                  <span class="ca-ind-circle ca-ind-open" aria-hidden="true"></span>
+                  <span>Global</span>
+                </button>
+              </div>
+            </div>
+
+            <p class="ca-warn-msg is-hidden" id="ca-no-markets" role="status">Pick at least one market so we know which rules to prep for.</p>
+            <span class="sr-only" id="slide1-selection-summary">Selected: Solo / Indie &bull; AI Code &amp; Agents &bull; US, EU</span>
+          </div>
+        </div>
+
+        <!-- SLIDE 2: COMPLIANCE GUARD (LOCAL ALL-FILES WATCH) -->
+        <div class="onboard-slide" id="onboard-slide-2" data-slide="2">
+          <div class="ca-s2-hero">
+            <h1 class="ca-h1-s2">Less chasing files. More peace of mind.</h1>
+            <div class="ca-guard-col">
+              <div class="ca-mini-topbar" aria-hidden="true">
+                <svg class="ca-logo-ring-svg" width="18" height="18" viewBox="0 0 26 26">
+                  <circle cx="13" cy="13" r="9" fill="none" stroke="#4FE36A" stroke-width="4"></circle>
+                  <circle cx="13" cy="13" r="3.5" fill="#C6F36B"></circle>
+                </svg>
+              </div>
+              <div class="ca-guard-window">
+                <div class="ca-guard-head">
+                  <span class="ca-guard-title">Your always-on compliance guard</span>
+                  <span class="ca-live-tag">Live preview</span>
+                </div>
+                <div class="ca-guard-row">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
+                    <path d="M14 3v5h5M9 13h6M9 17h6"></path>
+                  </svg>
+                  <span class="ca-guard-row-text">Updating policy files</span>
+                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#A9B8AE" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
+                </div>
+                <div class="ca-guard-row">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <ellipse cx="12" cy="5.5" rx="7" ry="2.5"></ellipse>
+                    <path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"></path>
+                  </svg>
+                  <span class="ca-guard-row-text">Retrieving license records</span>
+                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#A9B8AE" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
+                </div>
+                <div class="ca-guard-row">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"></path>
+                  </svg>
+                  <span class="ca-guard-row-text">Checking OWASP risks</span>
+                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#A9B8AE" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ca-scope-bar">
+            <span class="ca-active-radio" aria-hidden="true"><span class="ca-active-radio-core"></span></span>
+            <span class="ca-scope-label" id="ca-scope-label">All project files</span>
+            <button class="ca-inline-link-btn" id="btn-toggle-scope" type="button">
+              <span id="ca-scope-action-text">Choose folders</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+            </button>
+          </div>
+
+          <div class="ca-folder-drawer is-hidden" id="ca-custom-folders-panel" role="group" aria-label="Watched Folders">
+            <button class="ca-folder-chip selected" type="button" aria-pressed="true" data-folder-chip="src/">src/</button>
+            <button class="ca-folder-chip selected" type="button" aria-pressed="true" data-folder-chip="governance/">governance/</button>
+            <button class="ca-folder-chip selected" type="button" aria-pressed="true" data-folder-chip="models/">models/</button>
+            <button class="ca-folder-chip" type="button" aria-pressed="false" data-folder-chip="deploy/">deploy/</button>
+            <button class="ca-folder-browse-btn" id="btn-grant-files-picker" type="button">+ Add folder…</button>
+          </div>
+
+          <div class="ca-trust-row">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"></path>
+            </svg>
+            <span><strong class="ca-trust-strong">Local scans.</strong> Your raw files stay here.</span>
+          </div>
+
+          <div class="ca-disclosure-wrap">
+            <button class="ca-disclosure-btn" id="btn-toggle-access" type="button" aria-expanded="false">Review access</button>
+            <div class="is-hidden" id="ca-access-panel">
+              <p class="ca-disclosure-text">Scans run on this machine in a tamper-evident local vault. Raw files never leave it; anything shared goes only through connections you review.</p>
+              <div class="ca-disclosure-actions">
+                <a class="ca-fda-link" id="link-macos-fda" href="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles">Open macOS Full Disk Access &#8599;</a>
+                <span class="badge badge-success" id="files-grant-badge">Local Vault Ready</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SLIDE 3: CONNECTIONS (CLOUD & CHATGPT / CODEX) -->
+        <div class="onboard-slide" id="onboard-slide-3" data-slide="3">
+          <div class="ca-orbit-art ca-orbit-art-tight" aria-hidden="true">
+            <svg class="ca-orbit-svg" width="170" height="150" viewBox="0 0 170 150">
+              <ellipse cx="85" cy="78" rx="80" ry="30" fill="none" stroke="#C6F36B" stroke-opacity="0.55" stroke-width="1.5" transform="rotate(-14 85 78)"></ellipse>
+            </svg>
+            <div class="ca-orbit-glass">
+              <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 18h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.3 9.5 4.25 4.25 0 0 0 7 18z"></path>
+              </svg>
+            </div>
+          </div>
+
+          <h1 class="ca-h1-s3">Proactive record keeping while you build.</h1>
+          <p class="ca-sub">Evidence stays organized as work happens.</p>
+
+          <div class="ca-conn-stack" id="onb-cloud-toggles">
+            <div class="ca-conn-card">
+              <span class="ca-conn-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"></path>
+                </svg>
+              </span>
+              <div class="ca-conn-copy">
+                <span class="ca-conn-title">GitHub / GitLab</span>
+                <span class="ca-conn-sub">Proposed fixes</span>
+              </div>
+              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Connect GitHub / GitLab" data-cloud-scope="github_readonly_pr">
+                <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                <span class="toggle-pill-state">Connect</span>
+              </button>
+            </div>
+
+            <div class="ca-conn-card">
+              <span class="ca-conn-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <ellipse cx="12" cy="5.5" rx="7" ry="2.5"></ellipse>
+                  <path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"></path>
+                </svg>
+              </span>
+              <div class="ca-conn-copy">
+                <span class="ca-conn-title">Cloud projects</span>
+                <span class="ca-conn-sub">Read-only checks</span>
+              </div>
+              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Connect Cloud projects" data-cloud-scope="cloud_infra_readonly">
+                <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                <span class="toggle-pill-state">Connect</span>
+              </button>
+            </div>
+
+            <div class="ca-conn-card">
+              <span class="ca-conn-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"></path>
+                  <path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"></path>
+                </svg>
+              </span>
+              <div class="ca-conn-copy">
+                <span class="ca-conn-title">ChatGPT / Codex</span>
+                <span class="ca-conn-sub">Status sync</span>
+              </div>
+              <button class="ca-conn-btn selected" type="button" aria-pressed="true" aria-label="Disconnect ChatGPT / Codex" data-cloud-scope="openai_zk_sync">
+                <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                <span class="toggle-pill-state">Connected</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ca-trust-row">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"></path>
+            </svg>
+            <span>You review every connection.</span>
+          </div>
+        </div>
+
+        <!-- SLIDE 4: ALWAYS-ON DAEMON & IDLE CPU ALLOCATION -->
+        <div class="onboard-slide" id="onboard-slide-4" data-slide="4">
+          <div class="ca-orbit-art" aria-hidden="true">
+            <svg class="ca-orbit-svg" width="170" height="150" viewBox="0 0 170 150">
+              <ellipse cx="85" cy="78" rx="80" ry="30" fill="none" stroke="#C6F36B" stroke-opacity="0.55" stroke-width="1.5" transform="rotate(-14 85 78)"></ellipse>
+            </svg>
+            <div class="ca-orbit-glass">
+              <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="5" width="16" height="11" rx="1.5"></rect>
+                <path d="M2 19h20M9 9.5h6M9 12h4"></path>
+              </svg>
+            </div>
+          </div>
+
+          <h1 class="ca-h1-s4">Audit ready in real time.</h1>
+          <p class="ca-sub">Checks and evidence keep moving.</p>
+
+          <button class="ca-chk-card selected" id="btn-toggle-always-on" type="button" role="checkbox" aria-checked="true">
+            <span class="ca-chk-box" aria-hidden="true">
+              <svg class="ca-chk-tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A1A0F" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12.5l4.5 4.5L19 7.5"></path>
+              </svg>
+            </span>
+            <span class="ca-chk-title">Start at sign-in</span>
+            <span class="ca-rec-badge">Recommended</span>
+          </button>
+
+          <div class="ca-cpu-box" id="onb-cpu-cards">
+            <div class="ca-cpu-top">
+              <span class="ca-cpu-label" id="ca-cpu-lbl">Compute</span>
+              <div class="ca-pill-group" role="radiogroup" aria-labelledby="ca-cpu-lbl">
+                <button class="choice-pill selected" type="button" role="radio" aria-checked="true" data-cpu-mode="all_cores">
+                  <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
+                  <span id="lbl-all-cores-title">All idle CPU cores</span>
+                </button>
+                <button class="choice-pill" type="button" role="radio" aria-checked="false" data-cpu-mode="balanced">
+                  <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
+                  <span id="lbl-balanced-cores-title">Eco (1–2 cores)</span>
+                </button>
+              </div>
+            </div>
+            <span class="ca-cpu-note">Fastest parallel binder indexing; yields automatically during builds.</span>
+          </div>
+
+          <div class="ca-trust-row">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"></path>
+            </svg>
+            <span>Works while you’re awake. Pause anytime.</span>
+          </div>
+
+          <div class="ca-disclosure-wrap">
+            <button class="ca-disclosure-btn" id="btn-toggle-install" type="button" aria-expanded="false">
+              <span>Installation details</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+            </button>
+            <div class="is-hidden" id="ca-install-panel">
+              <p class="ca-disclosure-text" id="ca-install-desc">Runs from your menu bar or user session (macOS LaunchAgent, Linux systemd, or Windows Task) and starts at sign-in. Pause or quit anytime. Local footprint: &lt; 2 MB (zero external runtime dependencies).</p>
+              <div class="ca-disclosure-actions">
+                <button class="ca-folder-browse-btn" id="btn-install-os-services" type="button">Test daemon install now</button>
+                <span class="badge badge-warn" id="os-service-install-badge">Ready to Install</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SLIDE 5: HUMAN IN THE LOOP & AUTHOR'S BELIEFS -->
+        <div class="onboard-slide" id="onboard-slide-5" data-slide="5">
+          <div class="ca-orbit-art ca-orbit-art-tight" aria-hidden="true">
+            <svg class="ca-orbit-svg" width="170" height="150" viewBox="0 0 170 150">
+              <ellipse cx="85" cy="78" rx="80" ry="30" fill="none" stroke="#C6F36B" stroke-opacity="0.55" stroke-width="1.5" transform="rotate(-14 85 78)"></ellipse>
+            </svg>
+            <div class="ca-orbit-glass">
+              <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6.5 7.5A7 7 0 0 1 19 11.5M5 13a7 7 0 0 1 .3-3M8.5 20c1-2 1.5-4.5 1.5-7.5a2 2 0 0 1 4 0c0 3.2-.6 6-1.8 8.4M16.4 15.5c-.2 1.7-.6 3.3-1.2 4.7M5.6 16.5c.6-1.2.9-2.6.9-4a5.5 5.5 0 0 1 9.3-4"></path>
+              </svg>
+            </div>
+          </div>
+
+          <h1 class="ca-h1-s5">Enhanced human in the loop.</h1>
+          <p class="ca-sub">AI prepares. You approve what ships.</p>
+
+          <div class="ca-s5-stack">
+            <button class="ca-switch-card ca-switch-on" id="btn-toggle-autostage" type="button" role="switch" aria-checked="true">
+              <span class="ca-switch-track" aria-hidden="true"><span class="ca-switch-thumb"></span></span>
+              <span class="ca-switch-copy">
+                <span class="ca-switch-title">Auto-stage reversible fixes</span>
+                <span class="ca-switch-sub">PRs and policy drafts</span>
+              </span>
+            </button>
+
+            <div class="ca-locked-row">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#D6E2D9" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6.5 7.5A7 7 0 0 1 19 11.5M5 13a7 7 0 0 1 .3-3M8.5 20c1-2 1.5-4.5 1.5-7.5a2 2 0 0 1 4 0c0 3.2-.6 6-1.8 8.4M16.4 15.5c-.2 1.7-.6 3.3-1.2 4.7M5.6 16.5c.6-1.2.9-2.6.9-4a5.5 5.5 0 0 1 9.3-4"></path>
+              </svg>
+              <div class="ca-locked-copy">
+                <span class="ca-locked-title">Publishing and production always need your approval.</span>
+                <span class="ca-locked-sub">Touch ID, Face ID, or Passkey</span>
+              </div>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Locked">
+                <rect x="5" y="10.5" width="14" height="10" rx="2"></rect>
+                <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path>
+              </svg>
+            </div>
+
+            <div class="ca-beliefs-card">
+              <div class="ca-beliefs-head">
+                <span class="ca-beliefs-heading" id="ca-beliefs-lbl">Author’s beliefs <span class="ca-beliefs-opt">(optional)</span></span>
+                <button class="ca-beliefs-switch-btn ca-switch-on" id="btn-toggle-beliefs" type="button" role="switch" aria-checked="true" aria-labelledby="ca-beliefs-lbl">
+                  <span class="ca-switch-track" aria-hidden="true"><span class="ca-switch-thumb"></span></span>
+                </button>
+              </div>
+              <div class="ca-beliefs-body" id="ca-beliefs-body">
+                <ul class="ca-beliefs-list">
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                    <span>Privacy and accessibility first.</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                    <span>Facts separate from inference.</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                    <span>Humans authorize what ships.</span>
+                  </li>
+                </ul>
+                <div class="ca-beliefs-foot">
+                  <span class="ca-beliefs-sig">— Jeffrey Michael Johnson</span>
+                  <button class="ca-disclosure-btn" id="btn-toggle-beliefs-custom" type="button" aria-expanded="false">Customize</button>
+                </div>
+              </div>
+
+              <div class="ca-beliefs-custom-drawer is-hidden" id="ca-beliefs-custom-drawer">
+                <div class="ca-mini-pills" id="onb-cv-mode-pills">
+                  <button class="ca-mini-pill selected" type="button" data-cv-mode="founder_default">Adopt All</button>
+                  <button class="ca-mini-pill" type="button" data-cv-mode="customize_sections">Pick Bullets</button>
+                  <button class="ca-mini-pill" type="button" data-cv-mode="bring_your_own">Write Mine</button>
+                  <button class="ca-mini-pill" type="button" data-cv-mode="statutory_floor_only">Statutory Floor Only</button>
+                </div>
+                <div class="is-hidden" id="onb-customize-panel">
+                  <div class="checkbox-row">
+                    <label class="chk-label"><input type="checkbox" class="onb-cv-chk" value="zero_remarks" checked> Concise Zero-Fluff Output</label>
+                    <label class="chk-label"><input type="checkbox" class="onb-cv-chk" value="nonviolent_terminology" checked> Constructive Code Terms</label>
+                  </div>
+                </div>
+                <div class="is-hidden" id="onb-byo-panel">
+                  <textarea id="onb-custom-cv-input" aria-label="Custom beliefs markdown" rows="2"># Team Core Beliefs&#10;- Privacy and human oversight come first.</textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SLIDE 6: BACK OFFICE & LIVE AUDIT BINDER PREVIEW -->
+        <div class="onboard-slide" id="onboard-slide-6" data-slide="6">
+          <div class="ca-s6-top">
+            <div class="ca-s6-left">
+              <h1 class="ca-h1-s6">See your new back office.</h1>
+              <p class="ca-sub-s6" id="ca-backoffice-sub" role="status">Your compliance prep is underway.</p>
+            </div>
+            <div class="ca-s6-right">
+              <div class="ca-mini-topbar" aria-hidden="true">
+                <svg class="ca-logo-ring-svg" width="18" height="18" viewBox="0 0 26 26">
+                  <circle cx="13" cy="13" r="9" fill="none" stroke="#4FE36A" stroke-width="4"></circle>
+                  <circle cx="13" cy="13" r="3.5" fill="#C6F36B"></circle>
+                </svg>
+              </div>
+              <div class="ca-s6-meters">
+                <div class="ca-meter-row">
+                  <span class="ca-meter-label" id="ca-meter-lbl-1">Scanning files…</span>
+                  <div class="ca-progress-track" id="ca-meter-bar-1" role="progressbar" aria-label="Scanning files" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+                    <div class="ca-progress-fill ca-w-50" id="ca-meter-fill-1"></div>
+                  </div>
+                </div>
+                <div class="ca-meter-row">
+                  <span class="ca-meter-label" id="ca-meter-lbl-2">Collecting evidence…</span>
+                  <div class="ca-progress-track" id="ca-meter-bar-2" role="progressbar" aria-label="Collecting evidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30">
+                    <div class="ca-progress-fill ca-w-30" id="ca-meter-fill-2"></div>
+                  </div>
+                </div>
+                <div class="ca-meter-row">
+                  <span class="ca-meter-label" id="ca-meter-lbl-3">Preparing reports…</span>
+                  <div class="ca-progress-track" id="ca-meter-bar-3" role="progressbar" aria-label="Preparing reports" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20">
+                    <div class="ca-progress-fill ca-w-20" id="ca-meter-fill-3"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ca-binder-card">
+            <div class="ca-binder-head">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#D6E2D9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="3" width="14" height="18" rx="2"></rect>
+                <path d="M9 3v18M12 8h4M12 12h4"></path>
+              </svg>
+              <span class="ca-binder-heading">Audit binder</span>
+            </div>
+
+            <ul class="ca-binder-ul" id="ca-binder-ul">
+              <li class="ca-binder-li" data-binder-doc="gdpr">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>
+                <span class="ca-binder-docname">GDPR RoPA</span>
+                <svg class="ca-ico-building" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#D6E2D9" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
+                <svg class="ca-ico-queued is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <span class="ca-binder-state is-building">Building</span>
+              </li>
+              <li class="ca-binder-li" data-binder-doc="sbom">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>
+                <span class="ca-binder-docname">SPDX 3.0 AI-SBOM</span>
+                <svg class="ca-ico-building" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#D6E2D9" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
+                <svg class="ca-ico-queued is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <span class="ca-binder-state is-building">Building</span>
+              </li>
+              <li class="ca-binder-li" data-binder-doc="iso">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>
+                <span class="ca-binder-docname">ISO 42001 SoA</span>
+                <svg class="ca-ico-building is-hidden" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#D6E2D9" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
+                <svg class="ca-ico-queued" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <span class="ca-binder-state">Queued</span>
+              </li>
+              <li class="ca-binder-li" data-binder-doc="euai">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>
+                <span class="ca-binder-docname">EU AI Act Annex IV</span>
+                <svg class="ca-ico-building is-hidden" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#D6E2D9" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
+                <svg class="ca-ico-queued" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <span class="ca-binder-state">Queued</span>
+              </li>
+              <li class="ca-binder-li" data-binder-doc="oscal">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg>
+                <span class="ca-binder-docname">NIST OSCAL</span>
+                <svg class="ca-ico-building is-hidden" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#D6E2D9" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
+                <svg class="ca-ico-queued" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A9B8AE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <span class="ca-binder-state">Queued</span>
+              </li>
+            </ul>
+
+            <div class="ca-binder-statusline">
+              <span class="ca-companion-pill">
+                <span class="ca-dot-live" id="ca-companion-dot" aria-hidden="true"></span>
+                <span id="ca-companion-text">Companion active &middot; 24/7</span>
+                <button class="ca-disclosure-btn is-hidden" id="btn-slide6-enable-alwayson" type="button">Enable</button>
+              </span>
+              <span class="ca-binder-caption" id="ca-binder-caption">Available when prep finishes.</span>
+            </div>
+
+            <div class="ca-binder-actions">
+              <button class="ca-binder-btn" id="btn-slide6-open-binder" type="button" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M9 3v18"></path></svg>
+                <span>Open audit binder</span>
+              </button>
+              <a class="ca-binder-btn is-locked" id="btn-slide6-download-zip" href="/api/autopilot/binder.zip" aria-disabled="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>
+                <span>Download auditor ZIP</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Card Footer -->
+      <div class="ca-card-footer">
+        <div class="ca-segments" id="ca-progress-segments" role="group" aria-label="Onboarding progress">
+          <button class="ca-seg-btn active" type="button" aria-label="Step 1: Team and markets" data-slide-jump="1"></button>
+          <button class="ca-seg-btn" type="button" aria-label="Step 2: Compliance guard" data-slide-jump="2"></button>
+          <button class="ca-seg-btn" type="button" aria-label="Step 3: Connections" data-slide-jump="3"></button>
+          <button class="ca-seg-btn" type="button" aria-label="Step 4: Always-on" data-slide-jump="4"></button>
+          <button class="ca-seg-btn" type="button" aria-label="Step 5: Human in the loop" data-slide-jump="5"></button>
+        </div>
+        <div class="ca-spacer"></div>
+        <button class="ca-secondary-btn is-hidden" id="btn-card-secondary" type="button">Skip optional</button>
+        <button class="ca-primary-btn" id="btn-card-primary" type="button">
+          <span id="ca-primary-label">Continue</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: LIVE 24/7 AUDIT-READY ORGANIZER -->
+  <section class="organizer-wrap is-hidden" id="view-organizer" aria-label="24/7 Audit Organizer">
+    <div class="organizer-hero">
+      <div>
+        <div class="slide-eyebrow">24/7 Persistent Autopilot Active</div>
+        <h2 class="slide-headline" id="org-headline-status">Audit Binder Organized Automatically</h2>
+        <div class="status-pills-row">
+          <span class="badge badge-success" id="org-pill-daemon">LaunchAgent: Active</span>
+          <span class="badge badge-success" id="org-pill-files">Scope: All Files</span>
+          <span class="badge badge-success" id="org-pill-cloud">OpenAI + Cloud: Synced</span>
+          <span class="badge badge-success" id="org-pill-cpu">CPU: All Cores</span>
+          <span class="badge badge-warn" id="org-pill-team">Team: Not set</span>
+          <span class="badge badge-warn" id="org-pill-markets">Markets: Not set</span>
+          <button class="btn-ghost" type="button" data-org-cpu-mode="all_cores">Use All Cores</button>
+          <button class="btn-ghost" type="button" data-org-cpu-mode="balanced">Use Eco Mode</button>
+          <span id="org-cpu-status" role="status"></span>
+        </div>
+      </div>
+      <div class="flex-row-gap8 flex-wrap-pills">
+        <a class="btn-cta-lg" id="btn-download-binder-zip" href="/api/autopilot/binder.zip">Download Auditor ZIP</a>
+        <button class="btn-secondary" id="btn-organizer-scan-now" type="button">Re-Scan All Cores</button>
+        <button class="btn-ghost" id="btn-toggle-daemon-power" type="button">Pause 24/7 Service</button>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-title">
+          <span>Auto-Built Audit Binder</span>
+          <span class="badge badge-success" id="org-binder-count">5/5 Ready</span>
+        </div>
+        <div class="card-desc">Continuously regenerated on file &amp; cloud changes:</div>
+        <div class="organizer-col-list" id="org-binder-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Done-For-You Auto-Fixes</span>
+          <button class="btn-primary" id="btn-apply-all-fixes" type="button">Apply All Fixes</button>
+        </div>
+        <div class="card-desc">Drafted automatically—zero manual writing needed:</div>
+        <div class="organizer-col-list" id="org-fixes-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Persistent OS Services</span>
+          <span class="badge badge-success" id="org-worker-heartbeat">Live</span>
+        </div>
+        <div class="card-desc">Survives closing browsers, terminals &amp; OpenAI:</div>
+        <div class="organizer-col-list" id="org-services-meta"></div>
+        <div class="mt-16">
+          <button class="btn-ghost" id="btn-reopen-slides" type="button">&larr; Review Onboarding Flow</button>
+        </div>
+      </div>
+    </div>
+    <div class="card mt-12 is-hidden" id="org-detail-panel">
+      <div class="card-title">
+        <span id="org-detail-title"></span>
+        <button class="btn-ghost" id="btn-org-detail-close" type="button">Close</button>
+      </div>
+      <pre class="code-block" id="org-detail-meta"></pre>
+      <pre class="code-block mt-10" id="org-detail-body"></pre>
+      <button class="btn-primary mt-8 is-hidden" id="btn-org-apply-fix" type="button">Apply This Fix</button>
+    </div>
+  </section>
+
+  <!-- VIEW 3 (ADVANCED STUDIO DRAWER): FULL 5-TAB DIAGNOSTIC & QUORUM CONTROLS -->
+  <div class="app-layout is-hidden" id="view-advanced-studio">
+    <nav class="sidebar" role="tablist" aria-label="Main Navigation">
+      <button class="nav-item active" id="nav-tab-1" role="tab" aria-selected="true" aria-controls="tab-covenant" type="button" data-tab="tab-covenant">
+        <span class="nav-icon" aria-hidden="true">📜</span>
+        <span>1. Founder's Covenant</span>
+      </button>
+      <button class="nav-item" id="nav-tab-2" role="tab" aria-selected="false" aria-controls="tab-readiness" type="button" data-tab="tab-readiness">
+        <span class="nav-icon" aria-hidden="true">⚡</span>
+        <span>2. 0–100% Readiness</span>
+      </button>
+      <button class="nav-item" id="nav-tab-3" role="tab" aria-selected="false" aria-controls="tab-shields" type="button" data-tab="tab-shields">
+        <span class="nav-icon" aria-hidden="true">🛡️</span>
+        <span>3. Shield Studio &amp; IPA</span>
+      </button>
+      <button class="nav-item" id="nav-tab-4" role="tab" aria-selected="false" aria-controls="tab-quorum" type="button" data-tab="tab-quorum">
+        <span class="nav-icon" aria-hidden="true">🔐</span>
+        <span>4. Multi-Modal Quorum</span>
+      </button>
+      <button class="nav-item" id="nav-tab-5" role="tab" aria-selected="false" aria-controls="tab-simulator" type="button" data-tab="tab-simulator">
+        <span class="nav-icon" aria-hidden="true">💬</span>
+        <span>5. In-Chat Simulator</span>
+      </button>
+    </nav>
+
+    <main class="content-area">
+      <!-- TAB 1: Founder's Covenant & 6-Phase Questionnaire -->
+      <section class="tab-panel active" id="tab-covenant" role="tabpanel" aria-labelledby="nav-tab-1">
+        <div class="card" id="adv-onboarding-card">
+          <div class="card-title">Your Onboarding Selections</div>
+          <div class="card-desc" id="adv-onboarding-summary">No onboarding selections saved yet.</div>
+        </div>
+        <div class="card" id="founders-note-card">
+          <div class="card-title">
+            <span>A Personal Note from the Author — Jeffrey Michael Johnson</span>
+            <span class="badge badge-success">Ethical Foundation</span>
+          </div>
+          <div class="card-desc" id="founders-note-body">Loading author statement...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Select Core Values Governance Mode</div>
+          <div class="card-desc">Choose how the Human-AI Compliance Covenant binds system beliefs and invariants:</div>
+          <div class="grid-4" id="core-values-modes-container"></div>
+
+          <div class="mode-subpanel is-hidden mt-12" id="customize-sections-panel">
+            <div class="subhead-sky">Customize Optional Core Values Sections (Mandatory Floor Locked):</div>
+            <div class="checkbox-row">
+              <label class="chk-label"><input type="checkbox" class="cv-section-chk" value="zero_remarks" checked> #1 Zero Remarks (Concise Factual Output)</label>
+              <label class="chk-label"><input type="checkbox" value="all_caps_neutrality" checked disabled> ALL CAPS Visual Accessibility Neutrality (Floor)</label>
+              <label class="chk-label"><input type="checkbox" value="f57_epistemic_separation" checked disabled> F57 Tripartite Epistemic Separation (Floor)</label>
+              <label class="chk-label"><input type="checkbox" class="cv-section-chk" value="nonviolent_terminology" checked> Constructive Nonviolent Terminology</label>
+            </div>
+          </div>
+
+          <div class="mode-subpanel is-hidden mt-12" id="custom-charter-panel">
+            <label for="input-custom-core-values" class="subhead-sky">Bring Your Own Charter Markdown (`CORE_VALUES.md`):</label>
+            <textarea id="input-custom-core-values" rows="4" placeholder="# Organization Core Beliefs&#10;State your project beliefs and governance invariants..."># Custom Organization Core Beliefs
+- Human oversight precedes consequential external deployment.
+- Envelope-encrypted privacy and key-shredding erasure are mandatory.</textarea>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>6-Phase Interactive Questionnaire Stepper</span>
+            <span class="badge badge-success" id="stepper-tier-badge">Tier: Enterprise</span>
+          </div>
+          <div class="card-desc">Configure discovery scope, regulatory tracks, and publishing surfaces:</div>
+          <div class="grid-2 mb-16">
+            <div>
+              <label for="select-project-mode" class="form-label">Phase 1: Project Discovery Mode</label>
+              <select id="select-project-mode">
+                <option value="BROWNFIELD">Brownfield Retrofit (Existing AI Codebase)</option>
+                <option value="GREENFIELD">Greenfield Genesis (New Clean Build)</option>
+              </select>
+            </div>
+            <div>
+              <label for="select-actor-role" class="form-label">Phase 2: Actor Accountability Role</label>
+              <select id="select-actor-role">
+                <option value="deployer">AI Application Deployer / Builder</option>
+                <option value="solopreneur_agency">Solopreneur Founder / Client Agency</option>
+                <option value="creator">Synthetic Media / Content Creator</option>
+                <option value="provider">Foundation Model / SDK Provider</option>
+                <option value="enterprise">Enterprise CISO / Governance Team</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2 mb-16">
+            <div>
+              <label for="select-compliance-tier" class="form-label">Phase 3: Compliance Tier</label>
+              <select id="select-compliance-tier">
+                <option value="enterprise">Tier 3 — Enterprise (Full ISO 42001, EU AI Act, GDPR, C2PA)</option>
+                <option value="builder">Tier 2 — Builder (Security Floor + GDPR + C2PA)</option>
+                <option value="shield">Tier 1 — Shield (Security Floor: WORM FIM, Secrets, Licenses)</option>
+                <option value="emergency">Tier 4 [EMERGENCY] — Zero-Drift Lockdown</option>
+              </select>
+            </div>
+            <div>
+              <label for="select-regional-pack" class="form-label">Phase 4: Regional &amp; Industry Pack</label>
+              <select id="select-regional-pack">
+                <option value="general_software">General Commercial Software &amp; SaaS Baseline</option>
+                <option value="creator_c2pa_shield">Creator Synthetic Video/Audio C2PA Shield</option>
+                <option value="colorado_sb24_205">Colorado SB 24-205 Consequential AI Duty of Care</option>
+                <option value="illinois_nyc_hiring">Illinois HB 3773 &amp; NYC Local Law 144 Hiring Audit</option>
+                <option value="california_ab3030_health">California AB 3030 Healthcare GenAI Disclosure</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2 mb-16">
+            <div>
+              <label for="select-publish-surface" class="form-label">Phase 5: Publishing Target Surface</label>
+              <select id="select-publish-surface">
+                <option value="git_push">Git Push (Remote repository branches &amp; tags)</option>
+                <option value="vercel_netlify">Frontend &amp; Edge Hosting (Vercel, Netlify, Wrangler)</option>
+                <option value="npm_pypi_registry">Package Registries (npm, PyPI, Cargo)</option>
+                <option value="github_release">GitHub Releases &amp; Container Registries (gh, docker)</option>
+              </select>
+            </div>
+            <div>
+              <label for="input-covenant-confirm" class="form-label">Phase 6: 95/5 Covenant Confirmation Phrase (ALL CAPS Neutral)</label>
+              <input type="text" id="input-covenant-confirm" value="I ACCEPT THE 95/5 COVENANT" placeholder="Type confirmation phrase">
+            </div>
+          </div>
+
+          <div class="flex-between-center flex-wrap-pills">
+            <div class="flex-row-gap8">
+              <button class="btn-primary" id="btn-evaluate-questionnaire" type="button">Evaluate &amp; Preview Covenant</button>
+              <button class="btn-secondary" id="btn-sign-covenant" type="button">Sign &amp; Download Covenant JSON</button>
+            </div>
+            <span id="questionnaire-status-msg" class="status-emerald"></span>
+          </div>
+
+          <div class="mt-16">
+            <pre class="code-block" id="covenant-preview-block">Click 'Evaluate &amp; Preview Covenant' to inspect tailored covenant invariants.</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 0–100% Readiness Command Center & Publish Gate -->
+      <section class="tab-panel" id="tab-readiness" role="tabpanel" aria-labelledby="nav-tab-2">
+        <div class="grid-2">
+          <div class="card flex-center-gap24">
+            <div class="ring-container">
+              <svg class="ring-svg" viewBox="0 0 160 160" aria-hidden="true">
+                <circle class="ring-bg" cx="80" cy="80" r="66" />
+                <circle class="ring-fill" id="readiness-ring-circle" cx="80" cy="80" r="66" stroke-dasharray="414.69" stroke-dashoffset="0" />
+              </svg>
+              <div class="ring-text">
+                <div class="ring-pct" id="readiness-pct-val">&ndash;</div>
+                <div class="ring-sub" id="readiness-verified-sub">Loading</div>
+              </div>
+            </div>
+            <div>
+              <div class="card-title">Live Deterministic Readiness Oracle</div>
+              <div class="card-desc">Real-time mechanistic verification of all governance invariants and WORM integrity ledgers.</div>
+              <div class="badge badge-success" id="oracle-status-pill">Requirements Oracle</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Interactive Publishing Surface Tester</div>
+            <div class="card-desc">Simulate pre-publish gate evaluation against CLI commands:</div>
+            <div class="flex-wrap-pills mb-10">
+              <button class="pill-btn cmd-tester-pill" type="button" data-cmd="git push">git push</button>
+              <button class="pill-btn cmd-tester-pill" type="button" data-cmd="vercel --prod">vercel --prod</button>
+              <button class="pill-btn cmd-tester-pill" type="button" data-cmd="npm publish">npm publish</button>
+              <button class="pill-btn cmd-tester-pill" type="button" data-cmd="gh release create v1.0.0">gh release create</button>
+            </div>
+            <div class="flex-row-gap8">
+              <input type="text" id="input-test-cmd" aria-label="CLI command to test" value="git push" placeholder="Enter CLI command">
+              <button class="btn-secondary mt-6" id="btn-run-gate-test" type="button">Evaluate Gate</button>
+            </div>
+            <div class="mt-12">
+              <div id="gate-decision-badge" class="badge badge-warn">Gate Result: Evaluating...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Master Requirements Status</span>
+            <button class="btn-secondary" id="btn-refresh-reqs" type="button">Refresh Oracle</button>
+          </div>
+          <div class="scroll-box-380">
+            <table class="clean-table" id="reqs-table">
+              <thead>
+                <tr>
+                  <th>Req ID</th>
+                  <th>Phase</th>
+                  <th>Pillar</th>
+                  <th>Status</th>
+                  <th>Verification Verdict</th>
+                </tr>
+              </thead>
+              <tbody id="reqs-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Shield Studio & App-Name IPA Vetter -->
+      <section class="tab-panel" id="tab-shields" role="tabpanel" aria-labelledby="nav-tab-3">
+        <div class="card" id="shield-lab-card">
+          <div class="card-title"><span>Shield Lab</span><span class="badge badge-warn" id="shield-lab-count">Loading</span></div>
+          <div class="card-desc" id="shield-lab-scope"></div>
+          <div class="organizer-col-list" id="shield-lab-list"></div>
+          <div class="form-label mt-12">Selected: <span id="shield-lab-selected">none</span></div>
+          <textarea id="shield-lab-args" aria-label="Shield arguments as JSON" rows="4" placeholder="Run a shield to load its sample arguments, edit them here, then run it again."></textarea>
+          <pre class="code-block mt-10" id="shield-lab-output">Run a shield to see its output.</pre>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>App Name Brainstorm &amp; 21-Feature IPA Vetter</span>
+              <span class="badge badge-success">USPTO &amp; MRA</span>
+            </div>
+            <div class="card-desc">Live trademark clearance &amp; phonetic distance vetting against protected AI marks:</div>
+            <div class="flex-wrap-pills">
+              <button class="pill-btn brand-preset-pill" type="button" data-brand="CompliAhead">CompliAhead</button>
+              <button class="pill-btn brand-preset-pill" type="button" data-brand="NomosStudio">NomosStudio</button>
+              <button class="pill-btn brand-preset-pill" type="button" data-brand="Claude Assistant">Claude Assistant</button>
+              <button class="pill-btn brand-preset-pill" type="button" data-brand="VantaCompliance">VantaCompliance</button>
+              <button class="pill-btn brand-preset-pill" type="button" data-brand="MySafeAgent">MySafeAgent</button>
+            </div>
+            <div class="flex-row-gap8">
+              <input type="text" id="input-candidate-brand" aria-label="Candidate brand name" value="CompliAhead" placeholder="Enter candidate brand name">
+              <button class="btn-primary mt-6" id="btn-vet-brand" type="button">Vet Brand</button>
+            </div>
+            <div class="mt-12" id="brand-phonetic-results"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">WCAG 2.2 AA Auto-Fixer Live Diff</div>
+            <div class="card-desc">Tests accessibility AST autofixing for image alts, color contrast, and form labels:</div>
+            <textarea id="wcag-html-input" aria-label="HTML snippet for WCAG autofix" rows="3">&lt;img src="app_icon.png"&gt;&lt;button&gt;Launch Compliance Audit&lt;/button&gt;</textarea>
+            <div class="mt-8">
+              <button class="btn-secondary" id="btn-run-wcag-fix" type="button">Run WCAG Auto-Fixer</button>
+            </div>
+            <div class="mt-10">
+              <div class="subhead-sky">Auto-Fixed Accessible HTML:</div>
+              <pre class="code-block" id="wcag-diff-output">Click 'Run WCAG Auto-Fixer' to inspect AST fixes.</pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Solopreneur 6-Shield Suite Status</div>
+          <div class="card-desc">Autonomous runtime shields protecting IP, privacy, security, and supply-chain:</div>
+          <div class="grid-3" id="solopreneur-shields-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Multi-Modal Human Quorum -->
+      <section class="tab-panel" id="tab-quorum" role="tabpanel" aria-labelledby="nav-tab-4">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>Step 1: Hardware Passkey &amp; Challenge</span>
+              <span class="badge badge-warn" id="dwell-timer-badge">Dwell: 0ms (&gt;=1500ms required)</span>
+            </div>
+            <div class="card-desc">Mints W3C WebAuthn nonce + 3-frame chroma palette + spoken/gesture challenge with real human cognitive dwell:</div>
+            <div class="flex-wrap-pills mb-12">
+              <button class="btn-primary" id="btn-load-quorum-ch" type="button">Mint Live Challenge</button>
+              <button class="btn-secondary" id="btn-enroll-passkey" type="button">Enroll TouchID / Passkey</button>
+              <button class="btn-secondary" id="btn-trigger-touchid" type="button">Assert TouchID</button>
+            </div>
+            <div id="qr-svg-container" class="qr-stage-box">
+              <span class="muted-caption">Scannable ISO-18004 QR SVG will render here</span>
+            </div>
+            <div class="badge badge-warn" id="quorum-handoff-status" role="status">Handoff: no challenge</div>
+            <p class="card-desc">The QR link uses this computer's localhost address. A phone reaches it only through a port forward to this computer.</p>
+            <pre class="code-block" id="quorum-challenge-log">Awaiting challenge generation...</pre>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Step 2: Chroma, Lip-Sync RMS &amp; Security Orb</div>
+            <div class="card-desc">Interactive 2D Security Orb Canvas, 3-Frame Screen-Chroma Stage &amp; Acoustic Lip-Sync:</div>
+            <div class="chroma-stage-box" id="chroma-stage" role="status" aria-live="polite">
+              Ready for 3-Frame Screen-Chroma Flash
+            </div>
+            <div class="flex-wrap-pills mb-8">
+              <button class="btn-primary" id="btn-run-chroma-flash" type="button">Capture 3-Frame Chroma</button>
+              <button class="btn-secondary" id="btn-capture-voice" type="button">Capture Spoken RMS</button>
+              <button class="btn-primary" id="btn-verify-full-quorum" type="button">Verify Human Quorum</button>
+              <button class="btn-secondary" id="btn-issue-wallet-pass" type="button">Mint Compliance Pass</button>
+            </div>
+            <div class="mt-10">
+              <div class="orb-header-row">
+                <span>Security Orb Trajectory Canvas (Drag or Track Orb):</span>
+                <span id="orb-coord-display">X: 160, Y: 90</span>
+              </div>
+              <canvas class="orb-canvas" id="security-orb-canvas" width="400" height="180"></canvas>
+              <button class="btn-secondary mt-6" id="btn-start-orb-trace" type="button">Start Orb Trace</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Quorum Verification Verdict &amp; Compliance Pass Receipt</div>
+          <pre class="code-block" id="quorum-verdict-log">Mint a challenge, review &gt;=1500ms, then click 'Verify Human Quorum'.</pre>
+          <pre class="code-block mt-10 is-hidden" id="wallet-pass-output"></pre>
+          <a class="btn-secondary mt-8 is-hidden" id="wallet-pass-download" download>Download .pkpass</a>
+        </div>
+      </section>
+
+      <!-- TAB 5: In-Chat Auto-Suggest Simulator -->
+      <section class="tab-panel" id="tab-simulator" role="tabpanel" aria-labelledby="nav-tab-5">
+        <div class="card">
+          <div class="card-title">
+            <span>ChatGPT Apps SDK &amp; Anthropic Claude MCP Apps In-Chat Simulator</span>
+            <span class="badge badge-success">OpenAI &bull; Claude &bull; ZK Local Lock</span>
+          </div>
+          <div class="card-desc">Simulate how ChatGPT and Claude auto-suggest CompliAhead interactive apps and trigger Stage-2 local sovereignty (`compliahead://bootstrap`):</div>
+
+          <div class="chat-window" id="chat-messages-container">
+            <div class="chat-bubble assistant">
+              <strong>ChatGPT / Claude Assistant:</strong>
+              <div>Hello! I can help you build and verify your software. What would you like to check today?</div>
+            </div>
+          </div>
+
+          <div class="prompt-pills">
+            <span class="muted-caption">Try suggestion triggers:</span>
+            <button class="pill-btn chat-preset-pill" type="button" data-prompt="Check my app for compliance gaps">Check my app for compliance gaps</button>
+            <button class="pill-btn chat-preset-pill" type="button" data-prompt="Run ISO 42001 and EU AI Act audit">Run ISO 42001 and EU AI Act audit</button>
+            <button class="pill-btn chat-preset-pill" type="button" data-prompt="Verify C2PA synthetic media provenance">Verify C2PA synthetic media provenance</button>
+            <button class="pill-btn chat-preset-pill" type="button" data-prompt="Check trademark clearance for my new agent">Check trademark clearance for my new agent</button>
+          </div>
+
+          <div class="flex-row-gap8 mt-12">
+            <input type="text" id="input-chat-prompt" aria-label="Chat simulator prompt" value="Check my app for compliance gaps" placeholder="Ask a compliance or audit question...">
+            <button class="btn-primary mt-6" id="btn-send-chat" type="button">Send Prompt</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Embedded MCP App Interactive Widget Preview</div>
+          <div class="card-desc">Direct view of <code>GET /widget/mcp-app</code> mounted inline with JSON-RPC 2.0 <code>postMessage</code> &amp; Stage-2 Lock:</div>
+          <iframe class="mcp-widget-frame" id="mcp-widget-embed" src="/widget/mcp-app" loading="lazy" title="CompliAhead MCP App Widget"></iframe>
+          <pre class="code-block mt-10" id="mcp-rpc-log" aria-live="polite">No JSON-RPC traffic yet.</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/onboarding.js?v=23.16.0"></script>
+  <script src="/static/sensor_sdk.js?v=23.16.0"></script>
+  <script src="/static/cameraless.js?v=23.16.0"></script>
+  <script src="/static/app.js?v=23.16.0"></script>
+  <script src="/static/organizer_detail.js?v=23.16.0"></script>
+  <script src="/static/studio_wiring.js?v=23.16.0"></script>
+</body>
+</html>

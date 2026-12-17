@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+# Release ceremony: this file carries no digest. The installer digest lives in CompliAhead.Studio.installer.yaml and is
+# written by scripts/update_package_manager_checksums.py --win-installer <signed.msi> (--dry-run, then --apply).
+PackageIdentifier: CompliAhead.Studio
+PackageVersion: 23.0.0
+PackageLocale: en-US
+Publisher: CompliAhead
+PackageName: CompliAhead Studio
+PackageUrl: https://compliahead.org
+License: Apache-2.0
+ShortDescription: AI compliance gap checker and publishing gate studio
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

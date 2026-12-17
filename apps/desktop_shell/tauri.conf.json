@@ -1,0 +1,94 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CompliAhead Studio",
+  "version": "23.0.0",
+  "identifier": "org.compliahead.studio",
+  "build": {
+    "frontendDist": "../command_center/static",
+    "devUrl": "http://localhost:8430"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "compliahead-studio",
+        "title": "CompliAhead Studio \u2014 Sovereign AI Governance & WORM Command Center",
+        "url": "http://localhost:8430",
+        "width": 1360,
+        "height": 880,
+        "minWidth": 1024,
+        "minHeight": 720,
+        "resizable": true,
+        "transparent": true,
+        "fullscreen": false,
+        "visible": false
+      },
+      {
+        "label": "compliahead-os-popover",
+        "title": "CompliAhead \u2014 Invisible OS Layer",
+        "url": "http://localhost:8430/os-layer?host=tauri",
+        "width": 440,
+        "height": 760,
+        "minWidth": 380,
+        "minHeight": 520,
+        "resizable": true,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "skipTaskbar": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' http://localhost:8430 http://localhost:8421 http://127.0.0.1:8430 http://127.0.0.1:8421; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' http://localhost:8430 http://localhost:8421 http://127.0.0.1:8430 http://127.0.0.1:8421; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'",
+      "freezePrototype": true,
+      "dangerousDisableAssetCspModification": false
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "compliahead"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/icon.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "targets": [
+      "dmg",
+      "app",
+      "msi",
+      "nsis",
+      "deb",
+      "appimage"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "Sovereign AI Compliance, WORM Auditability & Publishing Gate Studio",
+    "macOS": {
+      "minimumSystemVersion": "13.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "python3"
+        ]
+      }
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  }
+}

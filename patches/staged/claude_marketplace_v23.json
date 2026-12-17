@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "compliahead-marketplace",
+  "description": "Marketplace entry for the CompliAhead Claude Code plugin. Conformity: NOT CLAIMED.",
+  "owner": {
+    "name": "Jeffrey Michael Johnson",
+    "url": "https://compliahead.org"
+  },
+  "plugins": [
+    {
+      "name": "compliahead",
+      "description": "CompliAhead: AI compliance check, compliance gaps scanner, ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, C2PA provenance, IPA trademark vetter, and 7-gate publish blocker. Conformity: NOT CLAIMED.",
+      "version": "23.0.0",
+      "license": "Apache-2.0",
+      "category": "compliance",
+      "tags": [
+        "security",
+        "governance"
+      ],
+      "keywords": [
+        "compliance",
+        "compliance-gaps",
+        "compliance-check",
+        "iso-42001",
+        "eu-ai-act",
+        "gdpr",
+        "nist-ai-rmf",
+        "c2pa"
+      ],
+      "source": "./",
+      "homepage": "https://compliahead.org"
+    }
+  ]
+}
