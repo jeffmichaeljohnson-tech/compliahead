@@ -258,7 +258,7 @@ class TestPackageChecksumUpdater(_Trees):
     def setUp(self) -> None:
         super().setUp()
         for rel in (pkg.CASK_REL, pkg.WINGET_REL):
-            _put(self.ws, rel, (ROOT / rel).read_bytes())
+            _put(self.ws, rel, re.sub(rb'(?i)(sha256\s+"|InstallerSha256:\s*")[0-9a-f]{64}(")', rb'\g<1>' + ZERO.encode() + rb'\g<2>', (ROOT / rel).read_bytes(), count=1))
         self.dmg, self.msi = (_put(self.tmp, name, os.urandom(4096)) for name in ("CompliAhead_23.0.0_universal.dmg", "CompliAhead_23.0.0_x64_en-US.msi"))
 
     def run_pkg(self, *argv: str) -> tuple[int, dict]:
@@ -280,7 +280,7 @@ class TestPackageChecksumUpdater(_Trees):
         self.assertEqual((code, out["written"]), ("KeyboardInterrupt", [pkg.WINGET_REL]))  # held until the outcome was printed
         self.assertEqual(self.run_pkg("--check-placeholders")[:1], (0,))
         for rel, token in ((pkg.CASK_REL, dmg_sha), (pkg.WINGET_REL, msi_sha.upper())):
-            original = (ROOT / rel).read_bytes()
+            original = before[rel][1]
             self.assertEqual((original.count(ZERO.encode()), (self.ws / rel).read_bytes()), (1, original.replace(ZERO.encode(), token.encode())))  # only the token moved
             if sys.platform != "win32": self.assertEqual(stat.S_IMODE(os.lstat(self.ws / rel).st_mode), before[rel][0] & 0o7777)
 

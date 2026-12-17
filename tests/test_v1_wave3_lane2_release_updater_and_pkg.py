@@ -281,7 +281,7 @@ class TestNotarizeCliSubcommands(unittest.TestCase):
         url = re.search(r'\n  url "([^"]+)"', static_cask).group(1)
         cask = _notar(self.tmp, "render-homebrew", "--version", "23.0.0", "--sha256", "ab" * 32, "--url", url)[1]["files"]["compliahead-studio.rb"]
         body = [ln for ln in static_cask.splitlines() if not ln.startswith("#")]
-        self.assertEqual(cask.splitlines(), [ln.replace("0" * 64, "ab" * 32) for ln in body])
+        self.assertEqual(cask.splitlines(), [re.sub(r'sha256 "[0-9a-f]{64}"', f'sha256 "{"ab" * 32}"', ln) for ln in body])
         inst_url = re.search(r"InstallerUrl: (\S+)", (WINGET / "CompliAhead.Studio.installer.yaml").read_text(encoding="utf-8")).group(1)
         files = _notar(self.tmp, "render-winget", "--version", "23.0.0", "--sha256", "ab" * 32, "--url", inst_url)[1]["files"]
         for name, text in files.items():

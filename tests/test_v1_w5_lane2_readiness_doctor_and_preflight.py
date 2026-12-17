@@ -1,8 +1,6 @@
-"""Wave-5 Lane T2: the Category B readiness doctor (`scripts/category_b_readiness_doctor.py`, `compliahead readiness-doctor`),
-the store preflight's `-h` / `--offline-fixtures` rehearsal and live-mode refusals, and the MCP registry namespace
-`org.compliahead/compliahead`. Conformity: NOT CLAIMED. These tests measure repository files and local runs only: the live
-HTTPS transport is always replaced by a fake (no test reaches compliahead.org), the offline rehearsal also runs once with
-sockets disabled in-process, and every workspace that is modified is a temporary copy."""
+"""Wave-5 Lane T2: `category_b_readiness_doctor.py`, store preflight rehearsal/refusals, and MCP registry `org.compliahead/compliahead`.
+Conformity: NOT CLAIMED. Tests measure repository files and local runs only: HTTPS transport is faked (no test reaches
+compliahead.org), the offline rehearsal runs once with sockets disabled in-process, and modified workspaces are temp copies."""
 
 import ast, base64, contextlib, hashlib, io, json, os, re, shutil, stat, subprocess, sys, tempfile, unittest
 from pathlib import Path
@@ -50,11 +48,12 @@ def _copy_repo(dst: Path) -> Path:
 
 
 def _mini_ws(dst: Path) -> Path:
-    """Only the files the local doctor audit reads, copied with their modes (bridge scripts keep 0o755)."""
     ws = dst / "mini"
     for rel in MINI:
-        (ws / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / rel, ws / rel)
+        (dst_f := ws / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / rel, dst_f)
+        if rel in {r for r, _rx in doc.DIGEST_FILES.values()}:
+            dst_f.write_text(re.sub(r'(?i)(sha256\s+"|InstallerSha256:\s*")[0-9a-f]{64}(")', rf'\g<1>{doc.ZERO_DIGEST}\g<2>', dst_f.read_text(encoding="utf-8"), count=1), encoding="utf-8")
     return ws
 
 
@@ -200,7 +199,7 @@ class TestReadinessDoctor(unittest.TestCase):
         self.assertEqual(rep["tiers"]["tier_2_signing_ceremonies"]["signing_inputs"]["apple_team_id"], {"source": "env:APPLE_TEAM_ID", "well_formed": True})
         self.assertTrue(set(doc.NOT_CHECKED) <= set(rep["not_checked"]))  # `production_ready` never covers these
         undo = {"AUTHORITY_P256_KEY_NOT_ENROLLED": lambda: (ws / "governance/fim_authority_pub.json").unlink(),
-                "HOMEBREW_SHA256_ALL_ZERO_PLACEHOLDER": lambda: shutil.copy2(ROOT / doc.DIGEST_FILES["homebrew"][0], ws / doc.DIGEST_FILES["homebrew"][0])}
+                "HOMEBREW_SHA256_ALL_ZERO_PLACEHOLDER": lambda: (p := ws / doc.DIGEST_FILES["homebrew"][0]).write_text(re.sub(r'sha256 "[0-9a-f]{64}"', f'sha256 "{doc.ZERO_DIGEST}"', p.read_text(encoding="utf-8"), count=1), encoding="utf-8")}
         for name, value, want in (("APPLE_TEAM_ID", "", "SIGNING_INPUT_UNSET:apple_team_id"), ("APPLE_TEAM_ID", "abc", "SIGNING_INPUT_INVALID:apple_team_id"),
                                   ("COMPLIAHEAD_ANDROID_CERT_SHA256", f"{FP1},{FP1}", "SIGNING_INPUT_DUPLICATE:android_cert_sha256"),
                                   ("COMPLIAHEAD_ANDROID_CERT_SHA256", ":".join(["00"] * 32), "SIGNING_INPUT_INVALID:android_cert_sha256"),
@@ -317,7 +316,7 @@ class TestReadinessDoctor(unittest.TestCase):
                 self.assertEqual((code, rep["ok"], rep["mode"]), want, out[-2000:])
                 self.assertEqual((rep["live_credentials_verified"], rep["conformity"], rep["structural_failures"]), (False, "NOT CLAIMED", []))
                 self.assertTrue(argv[-1] != "--offline-fixtures" or rep["tiers"]["tier_3_marketplace_bundles"]["rehearsal"]["ok"])
-                self.assertTrue(argv[-1] != "--require-production-ready" or f"HOMEBREW_SHA256_ALL_ZERO_PLACEHOLDER:{doc.DIGEST_FILES['homebrew'][0]}" in rep["pending_human_ceremonies"])
+                self.assertTrue(argv[-1] != "--require-production-ready" or "SIGNING_INPUT_UNSET:apple_team_id" in rep["pending_human_ceremonies"])
         _no_residue(self, COPY)
         _make_ready(ready := _mini_ws(self.tmp), self.tmp / "keygen")
         code, out = _run([wrapper, "readiness-doctor", "--require-production-ready"], ready, **READY_ENV)
