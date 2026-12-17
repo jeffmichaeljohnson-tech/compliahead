@@ -30,7 +30,7 @@ OWNED_TEXT = (".github/workflows/compliahead-release.yml", "platforms/homebrew/c
 
 
 def _run(argv: list[str], ws: Path, extra_env: dict[str, str] | None = None) -> tuple[int, dict]:
-    env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG") if k in os.environ}
+    env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG", "NOMOS42_OPENSSL_PATH", "SYSTEMROOT") if k in os.environ}
     env.update({"COMPLIAHEAD_ROOT": str(ws), **(extra_env or {})})
     proc = subprocess.run([PY, "-I", *argv], capture_output=True, text=True, env=env, cwd=str(ws), timeout=120, check=False)
     try:
@@ -53,7 +53,7 @@ def _keypair(ws: Path, keys: Path, stem: str) -> tuple[Path, Path, dict[str, str
     with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as fh:
         fh.write(pem)
     pub_pem = keys / f"{stem}.pub.pem"
-    subprocess.run([PINNED_SYSTEM_BINARIES["openssl"], "ec", "-in", str(key), "-pubout", "-out", str(pub_pem)], capture_output=True, check=True, timeout=30)
+    subprocess.run([os.environ.get("NOMOS42_OPENSSL_PATH") if sys.platform == "win32" else PINNED_SYSTEM_BINARIES["openssl"], "ec", "-in", str(key), "-pubout", "-out", str(pub_pem)], capture_output=True, check=True, timeout=30)
     qx, qy = public_point_from_pem(ws, pem)
     return key, pub_pem, {"alg": "ES256", "qx": qx, "qy": qy}
 

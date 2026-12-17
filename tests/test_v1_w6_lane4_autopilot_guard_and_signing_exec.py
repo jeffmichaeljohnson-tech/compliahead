@@ -141,7 +141,7 @@ class TestOsRegistrationGuard(unittest.TestCase):
 
     def test_tmp_and_var_folders_paths_block_independently(self) -> None:
         with mock.patch.dict(os.environ, _env_without_disable(), clear=True):
-            tmp_ws = Path(tempfile.mkdtemp(dir="/tmp"))
+            tmp_ws = Path(tempfile.mkdtemp(dir="/tmp" if sys.platform != "win32" else None))
             try:
                 with self.assertRaisesRegex(PermissionError, f"{BLOCKED}: EPHEMERAL_WORKSPACE_PATH"):  # W6 merge: reason codes follow #3's live os_service (EPHEMERAL_{WORKSPACE,CODE}_PATH, OS_REGISTER_DISABLED)
                     os_service.assert_os_registration_permitted(tmp_ws, cli_path=NON_TEMP_CLI)

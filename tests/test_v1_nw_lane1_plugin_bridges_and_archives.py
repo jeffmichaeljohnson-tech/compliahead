@@ -230,7 +230,7 @@ class TestArchivesAndStandaloneBridges(unittest.TestCase):
                 BUILDERS[k](ws, ws / "dist")
 
     def test_unpacked_plugins_serve_initialize_and_tools_list_from_the_installed_wheel(self) -> None:
-        self.assertEqual([p for p in self.tmp.rglob("*") if p.is_symlink()], [])
+        self.assertEqual([p for root_dir in (self.tmp / "dist", self.tmp / "unpacked", self.scan_ws) for p in root_dir.rglob("*") if p.is_symlink()], [])
         for k, plugin_dir in self.plugin_dirs.items():
             cfg = _json(plugin_dir / ".mcp.json")["mcpServers"]["compliahead"]
             exe = shutil.which(cfg["command"], path=str(self.venv_bin)) or self.venv_py
@@ -243,7 +243,7 @@ class TestArchivesAndStandaloneBridges(unittest.TestCase):
                 installed = self.site / "platforms" / PLUGINS[k] / BRIDGE  # the copy the wheel itself installs
                 self._assert_serves(_run([self.venv_py, "-I", str(installed)], self.scan_ws, env))
         stdio = _json(self.plugin_dirs["cursor"] / "deeplink.json")["config_stdio"]  # the command the Cursor deeplink installs
-        exe = shutil.which(stdio["command"], path=str(self.venv_bin))
+        exe = shutil.which(stdio["command"], path=str(self.venv_bin)) or self.venv_py
         self._assert_serves(_run([str(exe), *stdio["args"]], self.scan_ws, _env(path_prefix=self.venv_bin)))
 
     def test_without_checkout_or_wheel_the_bridge_refuses_deterministically(self) -> None:

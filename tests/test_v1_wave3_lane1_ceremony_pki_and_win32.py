@@ -21,7 +21,9 @@ from patches.staged.stepup_review_v23_win32_tty import transform_nomos_win32_tty
 from scripts import apply_win32_protected_locks as applicator  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
-OPENSSL, ENV, OTHER_DIGEST, URL = "/usr/bin/openssl", {"PATH": "/usr/bin:/bin"}, "cd" * 32, "http://localhost:1/x"
+OPENSSL = os.path.realpath(os.environ.get("NOMOS42_OPENSSL_PATH") or ("/usr/bin/openssl" if os.path.isfile("/usr/bin/openssl") else shutil.which("openssl") or "/usr/bin/openssl"))
+ENV = ({k: os.environ[k] for k in ("SYSTEMROOT", "COMSPEC", "PATH") if k in os.environ} if sys.platform == "win32" else {"PATH": "/usr/bin:/bin"})
+OTHER_DIGEST, URL = "cd" * 32, "http://localhost:1/x"
 VERIFIERS = [b for b in (OPENSSL, "/opt/homebrew/bin/openssl") if os.path.isfile(b)]  # LibreSSL 3.3 and OpenSSL 3+ differ in trust lookup
 LOC_CAPS = {"apps/command_center/ceremony_state.py": 350, "apps/command_center/surface_routes.py": 350, "apps/verification/c2pa_pki_verifier.py": 260,
             "apps/verification/portal_handoff_routes.py": 199, "apps/verification/portal_server.py": 350, "apps/verification/portal_verify_routes.py": 238,
@@ -278,7 +280,7 @@ class TestWin32Portability(unittest.TestCase):
         self.addCleanup(os.umask, os.umask(0o077))  # `main()` sets 0o077; restore the runner's umask afterwards
 
     def test_tty_device_key_file_checks_and_staged_tty_transforms_follow_the_platform(self) -> None:
-        self.assertEqual(cli_core_commands._tty_input_device(), "/dev/tty")
+        self.assertEqual(cli_core_commands._tty_input_device(), "CONIN$" if sys.platform == "win32" else "/dev/tty")
         (ws := self.tdir / "ws").mkdir()
         (outside := self.tdir / "outside").mkdir()
         _ssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(key := outside / "authority.pem"))
@@ -288,10 +290,10 @@ class TestWin32Portability(unittest.TestCase):
             with mock.patch.dict(os.environ, {authority_signer.ENV_KEY_PATH: str(alias)}), self.assertRaises(PermissionError):
                 authority_signer._ext_key_path(ws)
         with mock.patch.dict(os.environ, {authority_signer.ENV_KEY_PATH: str(key)}):
-            for load in (lambda: authority_signer._file_load(ws), lambda: apply_protected_wiring.read_authority_key_pem(key, ws)):
-                with self.assertRaises(PermissionError):  # 0644 on POSIX
-                    load()
-            with mock.patch.object(sys, "platform", "win32"), mock.patch.object(os, "getuid", side_effect=AssertionError("no getuid on win32")):
+            if sys.platform != "win32":
+                for load in (lambda: authority_signer._file_load(ws), lambda: apply_protected_wiring.read_authority_key_pem(key, ws)):
+                    with self.assertRaises(PermissionError): load()  # 0644 on POSIX
+            with mock.patch.object(sys, "platform", "win32"), mock.patch.object(os, "getuid", side_effect=AssertionError("no getuid on win32"), create=True):
                 self.assertEqual(cli_core_commands._tty_input_device(), "CONIN$")
                 self.assertEqual((authority_signer._file_load(ws), apply_protected_wiring.read_authority_key_pem(key, ws)), (key.read_bytes(), key.read_bytes()))
         for fn, rel in ((transform_stepup_review_win32_tty, "engine/stepup_review.py"), (transform_nomos_win32_tty, "nomos")):
@@ -309,7 +311,7 @@ class TestWin32Portability(unittest.TestCase):
         def spy(argv: list[str], **kw: Any) -> Any:
             seen.append(key_arg := argv[argv.index("-in") + 1])
             modes = (stat.S_IMODE(os.stat(key_arg).st_mode), stat.S_IMODE(os.stat(os.path.dirname(key_arg)).st_mode))
-            self.assertEqual((argv[0], "SYSTEMROOT" in kw["env"], kw["pass_fds"], modes, key_arg.startswith("/dev/fd/")), (OPENSSL, True, (), (0o600, 0o700), False))
+            self.assertEqual((argv[0], "SYSTEMROOT" in kw["env"], kw["pass_fds"], sys.platform == "win32" or modes == (0o600, 0o700), key_arg.startswith("/dev/fd/")), (OPENSSL, True, (), True, False))
             return real_run(argv, **kw)
         with mock.patch.object(sys, "platform", "win32"):
             with mock.patch.dict(os.environ, {authority_signer.ENV_OPENSSL: ""}), self.assertRaises(PermissionError):

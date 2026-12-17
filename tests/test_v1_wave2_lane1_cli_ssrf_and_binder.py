@@ -102,8 +102,9 @@ class TestCrossOsFileLock(unittest.TestCase):
             pass
         os.symlink(lock, tmp / "link.lock")
         self.assertRaises(OSError, lambda: fl.exclusive_file_lock(tmp / "link.lock").__enter__())
-        os.mkfifo(tmp / "fifo")
-        self.assertRaisesRegex(PermissionError, "NOT_REGULAR", lambda: fl.exclusive_file_lock(tmp / "fifo").__enter__())
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(tmp / "fifo")
+            self.assertRaisesRegex(PermissionError, "NOT_REGULAR", lambda: fl.exclusive_file_lock(tmp / "fifo").__enter__())
     def test_win32_msvcrt_path_is_used_when_fcntl_is_absent(self) -> None:
         tmp, calls, busy = Path(self.enterContext(tempfile.TemporaryDirectory())), [], {"left": 2}
         def locking(fd: int, mode: int, n: int) -> None:  # noqa: E306

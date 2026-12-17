@@ -168,11 +168,9 @@ class TestExtendedBrandSurfaces(unittest.TestCase):
         cargo_bytes, result = (cargo := self.ws / "apps/desktop_shell/src-tauri/Cargo.toml").read_bytes(), []  # the old full-workspace marker
         cargo.unlink()
         self.assertEqual(verify_extended_brand_surfaces(self.ws, tokens)["extended_mismatches"], ["apps/desktop_shell/src-tauri/Cargo.toml:MISSING"])
-        os.mkfifo(cargo)  # a FIFO must be refused, not block the read; the daemon thread turns a block into a failure
-        (worker := threading.Thread(target=lambda: result.append(verify_extended_brand_surfaces(self.ws, tokens)), daemon=True)).start()
-        worker.join(10)
-        self.assertEqual([r["extended_mismatches"] for r in result], [["apps/desktop_shell/src-tauri/Cargo.toml:SYMLINK_HARDLINK_OR_IRREGULAR"]])
-        cargo.unlink()
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(cargo); (worker := threading.Thread(target=lambda: result.append(verify_extended_brand_surfaces(self.ws, tokens)), daemon=True)).start(); worker.join(10)  # FIFO refused without blocking
+            self.assertEqual([r["extended_mismatches"] for r in result], [["apps/desktop_shell/src-tauri/Cargo.toml:SYMLINK_HARDLINK_OR_IRREGULAR"]]); cargo.unlink()
         cargo.write_bytes(cargo_bytes)
         shutil.move(winget := self.ws / "platforms/winget", self.ws / "winget-real")
         os.symlink(self.ws / "winget-real", winget)

@@ -84,11 +84,12 @@ class TestWave7SigningAndNotarizeHardening(unittest.TestCase):
         app.write_bytes(b"zip")
         good_doc = {"artifact_root": str(self.root), "steps": [{"argv": [CS, "--verify", str(app)]}]}
 
-        os.chmod(self.root, 0o755)
-        rc_wide, out_wide = self._run_esp(good_doc)
-        self.assertEqual((rc_wide, out_wide.get("ok")), (2, False))
-        self.assertIn("ARTIFACT_ROOT_NOT_OWNER_ONLY_0700", out_wide["error"])
-        os.chmod(self.root, 0o700)
+        if os.name == "posix":
+            os.chmod(self.root, 0o755)
+            rc_wide, out_wide = self._run_esp(good_doc)
+            self.assertEqual((rc_wide, out_wide.get("ok")), (2, False))
+            self.assertIn("ARTIFACT_ROOT_NOT_OWNER_ONLY_0700", out_wide["error"])
+            os.chmod(self.root, 0o700)
 
         target2 = self.root / "App2.zip"
         target2.write_bytes(b"zip2")

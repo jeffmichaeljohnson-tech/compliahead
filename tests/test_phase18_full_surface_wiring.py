@@ -53,6 +53,7 @@ from apps.verification.cameraless_quorum import verify_orb_trace, verify_rms_ene
 from apps.verification.companion_receipt_verifier import canonical_companion_transcript  # noqa: E402
 from apps.verification.guardian_enrollment_gate import (  # noqa: E402
     ENROLLMENT_TICKET_WINDOW_NS,
+    _approve_python_executable,
     approve_command,
     guardian_key_sha256,
     require_enrollment_approval,
@@ -1020,7 +1021,8 @@ class TestGuardianEnrollmentGate(_PortalCase):
         lex.whitespace_split = True
         words = list(lex)
         self.assertEqual(words[0], f"COMPLIAHEAD_ROOT={self.tdir}")
-        self.assertEqual(words[1:3], [sys.executable, "-I"])
+        self.assertEqual(words[1:3], [_approve_python_executable(), "-I"])
+        self.assertTrue(Path(words[1]).is_file(), words[1])
         self.assertTrue(Path(words[3]).is_file(), words[3])
         self.assertEqual(Path(words[3]).name, "compliahead")
         self.assertEqual(words[4:], ["approve", "TKT-1;touch /tmp/nomos-x $(id)"])

@@ -19,9 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
-import json
-import os
-import re
+import json, os, posixpath, re  # noqa: E401
 import stat
 import subprocess
 import sys
@@ -93,7 +91,7 @@ def _read_regular_file(path: Path, field: str, *, require_single_link: bool) -> 
         return b""
     if st.st_size > MAX_PLAN_BYTES:
         raise PlanError("PLAN_TOO_LARGE")
-    with os.fdopen(os.open(raw, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as fh:
+    with os.fdopen(os.open(raw, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)), "rb") as fh:
         return fh.read(MAX_PLAN_BYTES + 1)
 
 
@@ -116,7 +114,7 @@ def _validate_argv(argv: object, index: int, root: str = "") -> list[str]:
             if os.path.lexists(item) and stat.S_ISREG((st := os.lstat(item)).st_mode) and st.st_nlink != 1:
                 raise PlanError(f"STEP_{index}_ARGV_PATH_HARDLINKED: {item}")
     head = argv[0]
-    if head not in ALLOWED_BINARIES or os.path.normpath(head) != head:
+    if head not in ALLOWED_BINARIES or (posixpath.normpath(head) if head.startswith("/") else os.path.normpath(head)) != head:
         raise PlanError(f"STEP_{index}_BINARY_NOT_ALLOWLISTED: {head}")
     if os.path.lexists(head) and not _ws.has_exact_disk_case(head):
         raise PlanError(f"STEP_{index}_BINARY_CASE_VARIANT_REFUSED: {head}")
@@ -170,8 +168,8 @@ def _check_argv_shape(argv: list[str], index: int, root: str) -> None:
     if (matched := next((p for p in (_shape_paths(argv, s) for s in shapes) if p is not None), None)) is None:
         raise PlanError(f"STEP_{index}_ARGV_SHAPE_NOT_ALLOWED: {json.dumps(argv[:3])}")
     for path in matched:
-        bad = ("NOT_ABSOLUTE_NORMALISED" if not os.path.isabs(path) or os.path.normpath(path) != path or ".." in path.split("/")
-               else "OUTSIDE_ARTIFACT_ROOT" if not path.startswith(root + "/") else "IS_SYMLINK" if not _is_link_free(path) else "")
+        bad = ("NOT_ABSOLUTE_NORMALISED" if not os.path.isabs(path) or os.path.normpath(path) != path or ".." in path.replace("\\", "/").split("/")
+               else "OUTSIDE_ARTIFACT_ROOT" if not path.startswith(root + os.sep) else "IS_SYMLINK" if not _is_link_free(path) else "")
         if bad:
             raise PlanError(f"STEP_{index}_ARGV_PATH_{bad}: {path}")
 
@@ -200,7 +198,7 @@ def _validate_inputs(inputs: object, index: int, base_dir: Path, root: str = "")
     for path in paths:
         _read_regular_file(path, "INPUT", require_single_link=True)
         p_str = os.path.normpath(os.path.abspath(str(path)))
-        if root and (not p_str.startswith(root + "/") or not _is_link_free(p_str)):
+        if root and (not p_str.startswith(root + os.sep) or not _is_link_free(p_str)):
             raise PlanError(f"STEP_{index}_INPUT_OUTSIDE_ARTIFACT_ROOT: {p_str}")
         out.append(p_str)
     return out

@@ -127,6 +127,24 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Pin OpenSSL binary for Windows authority signer & oracle checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = @(
+            'C:\Program Files\Git\usr\bin\openssl.exe',
+            'C:\Program Files\OpenSSL-Win64\bin\openssl.exe'
+          )
+          $found = $candidates | Where-Object { Test-Path $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $found) {
+            $cmd = Get-Command openssl.exe -ErrorAction SilentlyContinue
+            if ($cmd -and (Test-Path $cmd.Source -PathType Leaf)) { $found = $cmd.Source }
+          }
+          if (-not $found) { throw "No openssl.exe found on Windows runner" }
+          "NOMOS42_OPENSSL_PATH=$found" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          (Split-Path $found -Parent) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Write-Host "Pinned NOMOS42_OPENSSL_PATH=$found"
+
       - name: Free runner disk space above 25 GiB circuit breaker (Windows)
         shell: pwsh
         run: |

@@ -604,6 +604,8 @@ class TestPortalPersistenceAndDwell(PortalTestCase):
         outside = Path(self._tmp.name) / "outside"
         outside.mkdir()
         data_dir = self.portal._data_dir()
+        for q in (p for p in data_dir.rglob("*") if not p.is_symlink()):
+            os.chmod(q, 0o700)
         shutil.rmtree(data_dir)
         data_dir.symlink_to(outside)
         with self.assertRaises((OSError, ValueError)):

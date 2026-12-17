@@ -33,7 +33,7 @@ from engine.integrity_ledger import PersistentWormLedgerFIM  # noqa: E402
 from tests.test_phase23_cross_vendor_audit_closures import _copy_isolated_runtime  # noqa: E402
 
 PYTHON = sys.executable
-ENV = {"PATH": "/usr/bin:/bin:/opt/homebrew/bin", "LC_ALL": "en_US.UTF-8"}
+ENV = ({"PATH": os.environ.get("PATH", ""), **{k: os.environ[k] for k in ("SYSTEMROOT", "COMSPEC", "TEMP", "TMP", "NOMOS42_OPENSSL_PATH") if k in os.environ}} if sys.platform == "win32" else {"PATH": "/usr/bin:/bin:/opt/homebrew/bin", "LC_ALL": "en_US.UTF-8"})
 LATER = mock.patch("engine.stepup_review._now_ns", side_effect=lambda: time.time_ns() + 5_000_000_000)
 
 
@@ -159,7 +159,7 @@ class TestPhase23AsymmetricAuthorityAndHookHardening(unittest.TestCase):
         agent = PersistentWormLedgerFIM(self.ws)
         self.assertRaises(PermissionError, agent.set_scoped_write_lease, ["**/*"], label="agent")
         self.assertRaises(PermissionError, agent.create_checkpoint, "AGENT_RESEAL")
-        self.assertEqual(sqlite3.connect(agent.db_path).execute("SELECT MAX(seq_no) FROM worm_fim_checkpoints;").fetchone()[0], 2)
+        with contextlib.closing(sqlite3.connect(agent.db_path)) as db: self.assertEqual(db.execute("SELECT MAX(seq_no) FROM worm_fim_checkpoints;").fetchone()[0], 2)
         t_ok, t_agent, t_rej = (lead.spool_stepup_ticket("deploy", d * 64, "deploy-v1") for d in "abc")
         with LATER:
             self.assertEqual(len(lead.approve_stepup_ticket(t_ok, "deploy-v1", 1600.0)), 194)

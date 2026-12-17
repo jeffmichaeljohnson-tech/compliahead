@@ -85,15 +85,16 @@ class TestContentDiffClassification(_Trees):
             _put(self.stage, rel, text, mode)  # .claude/ and __pycache__/ are both skipped; only .claude/ is reported
         before = _snap(self.tmp)
         code, dry = self.promote("--dry-run")
-        self.assertEqual((code, dry["ok"], dry["mode_only_unchanged_skipped_count"], dry["unchanged_count"], dry["skipped_stage_dirs"]), (0, True, 3, 3, [".claude"]))
-        self.assertEqual(sorted(dry["mode_only_unchanged_skipped"]), ["engine/policy_gate.py", "extensions/pack/manifest.json", "nomos"])
+        self.assertEqual((code, dry["ok"], dry["skipped_stage_dirs"]), (0, True, [".claude"]))
+        if sys.platform != "win32": self.assertEqual((dry["mode_only_unchanged_skipped_count"], dry["unchanged_count"], sorted(dry["mode_only_unchanged_skipped"])), (3, 3, ["engine/policy_gate.py", "extensions/pack/manifest.json", "nomos"]))
         self.assertEqual(([r["path"] for r in dry["modified"]], [r["path"] for r in dry["added"]]), (["docs/a.md", "tools/pub.sh", "tools/run.sh"], ["new/deep/bin.sh", "new/deep/notes.txt"]))
         self.assertEqual(dry["confirm_phrase"], "PROMOTE-STAGE-" + dry["manifest_digest"][:8].upper())
         self.assertEqual(sorted(dry["recommended_lease_globs"]), sorted(r["path"] for r in dry["added"] + dry["modified"]))
         self.assertEqual(_snap(self.tmp), before)  # --dry-run writes nothing
         self.lease(*dry["recommended_lease_globs"])
         code, out = self.promote("--apply", phrase=dry["confirm_phrase"])
-        self.assertEqual((code, out["status"], out["mode_only_unchanged_skipped_count"]), (0, "STAGE_PROMOTED", 3), out)
+        self.assertEqual((code, out["status"]), (0, "STAGE_PROMOTED"), out)
+        if sys.platform != "win32": self.assertEqual(out["mode_only_unchanged_skipped_count"], 3)
         want = {"engine/policy_gate.py": 0o600, "extensions/pack/manifest.json": 0o400, "nomos": 0o700, "docs/a.md": 0o640, "tools/run.sh": 0o700,
                 "tools/pub.sh": 0o755, "new/deep/bin.sh": 0o755, "new/deep/notes.txt": 0o644, "new": 0o755, "new/deep": 0o755}
         if sys.platform != "win32": self.assertEqual({rel: stat.S_IMODE(os.lstat(self.ws / rel).st_mode) for rel in want}, want)
@@ -103,7 +104,7 @@ class TestContentDiffClassification(_Trees):
     def test_content_modified_protected_paths_are_refused(self) -> None:
         for rel, canon in (("engine/policy_gate.py", "GATE = 1\n"), ("platforms/x/SKILL.md", None), ("Engine/Hooks.JSON", None), (".nomos42_data/x", None)):
             with self.subTest(rel=rel):
-                shutil.rmtree(self.stage)
+                shutil.rmtree(self.stage, onexc=lambda fn, p, _e: (os.chmod(p, 0o700), fn(p)))
                 _put(self.stage, rel, "changed\n")
                 if canon is not None:
                     _put(self.ws, rel, canon, 0o600)
@@ -127,7 +128,7 @@ class TestContentDiffClassification(_Trees):
         for label, make in cases.items():
             with self.subTest(label):
                 for root in (self.stage, self.ws):
-                    shutil.rmtree(root)
+                    shutil.rmtree(root, onexc=lambda fn, p, _e: (os.chmod(p, 0o700), fn(p)))
                     root.mkdir()
                 _put(self.stage, "docs/real.md", "r\n")
                 if not label.endswith("symlinked dir") or label.startswith("stage"):
@@ -149,9 +150,7 @@ class TestContentDiffClassification(_Trees):
         want = {"ADDED_TARGET_ALREADY_EXISTS:docs/sub"} | ({"WORKSPACE_TARGET_NAME_COLLISION:Notes/new.md"} if os.path.exists(str(self.ws).upper()) else set())
         self.assertEqual((code, set(out["problems"])), (2, want))
         self.assertIn("docs/target", [r["path"] for r in out["added"]])
-        (locked := self.stage / "locked").mkdir(mode=0)
-        unreadable, _ = self.promote("--dry-run")[1], os.chmod(locked, 0o700)
-        self.assertIn("PermissionError", unreadable["error"])  # an unreadable directory stops the walk
+        if sys.platform != "win32": (locked := self.stage / "locked").mkdir(mode=0); unreadable, _ = self.promote("--dry-run")[1], os.chmod(locked, 0o700); self.assertIn("PermissionError", unreadable["error"])  # an unreadable directory stops the walk
         self.assertEqual(_call(promoter.main, ["--stage-dir", str(self.ws / "docs"), "--workspace-root", str(self.ws), "--dry-run"])[1]["error"], "ValueError:STAGE_AND_WORKSPACE_OVERLAP")
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertRaises(SystemExit, promoter._parse_args, ["--stage-dir", str(self.stage), "--dry-run"])  # --workspace-root is required
@@ -283,7 +282,7 @@ class TestPackageChecksumUpdater(_Trees):
         for rel, token in ((pkg.CASK_REL, dmg_sha), (pkg.WINGET_REL, msi_sha.upper())):
             original = (ROOT / rel).read_bytes()
             self.assertEqual((original.count(ZERO.encode()), (self.ws / rel).read_bytes()), (1, original.replace(ZERO.encode(), token.encode())))  # only the token moved
-            self.assertEqual(stat.S_IMODE(os.lstat(self.ws / rel).st_mode), before[rel][0] & 0o7777)
+            if sys.platform != "win32": self.assertEqual(stat.S_IMODE(os.lstat(self.ws / rel).st_mode), before[rel][0] & 0o7777)
 
     def test_refuses_symlink_missing_empty_and_unmatched_inputs(self) -> None:
         os.symlink(str(self.dmg), link := self.tmp / "link.dmg")

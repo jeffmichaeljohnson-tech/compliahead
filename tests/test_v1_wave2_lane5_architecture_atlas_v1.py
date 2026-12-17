@@ -289,7 +289,10 @@ class TestAtlasNodeVm(unittest.TestCase):
 
     def test_a_node_verify_command_runs_under_isolated_mode(self) -> None:
         argv = shlex.split(self.res["nodes"]["s5-u8"]["verify"])  # gemini-extension.json node -> test_phase7 suite
-        proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=300, check=False)
+        self.assertEqual(argv[:2], ["/opt/homebrew/bin/python3", "-I"])
+        if not Path(argv[0]).is_file():
+            argv[0] = sys.executable
+        proc = subprocess.run(argv, cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
         self.assertRegex(proc.stderr, r"Ran [1-9]\d* tests? in ")
 

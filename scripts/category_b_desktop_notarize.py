@@ -227,12 +227,12 @@ def build_executable_signing_plan(
 ) -> dict[str, Any]:
     """Build an `execute_signing_plan.py`-compatible JSON plan (`INT-W6-03` + `RR6-07`) inside `artifact_root`."""
     root_str = os.path.normpath(str(artifact_root))
-    if not os.path.isabs(root_str) or ".." in root_str.split("/"):
+    if not os.path.isabs(root_str) or ".." in root_str.replace("\\", "/").split("/"):
         raise ValueError("ARTIFACT_ROOT_MUST_BE_ABSOLUTE_NORMALISED")
     app, ent = Path(os.path.normpath(str(app_path))), Path(os.path.normpath(str(entitlements)))
     targets = [("APP_PATH", app), ("ENTITLEMENTS_PATH", ent), *((("DMG_OUT", Path(os.path.normpath(str(dmg_out)))),) if dmg_out is not None else ())]
     for label, p in targets:
-        if not os.path.isabs(str(p)) or not str(p).startswith(root_str + "/"):
+        if not os.path.isabs(str(p)) or not str(p).startswith(root_str + os.sep):
             raise ValueError(f"TARGET_OUTSIDE_ARTIFACT_ROOT:{label}")
     if app.suffix != ".app" or not isinstance(identity, str) or identity.strip() in ("", "-"):
         raise ValueError("INVALID_APP_OR_SIGNING_IDENTITY")
@@ -251,7 +251,7 @@ def build_executable_signing_plan(
 
 
 def _open_regular(path: Path) -> Any:
-    fh = os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)), "rb")
+    fh = os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)), "rb")
     if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
         fh.close()
         raise PermissionError("NOT_REGULAR_FILE")

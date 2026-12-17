@@ -23,7 +23,7 @@ from typing import Any, Callable
 ARTIFACT_PARENT_NAME = "release-dist"
 # Defence in depth: the containment rule already excludes these, and the check stays if that rule is ever loosened.
 REFUSED_ROOTS: frozenset[str] = frozenset({"/", "/Users", "/private", "/System/Volumes/Data", "/tmp", "/private/tmp", "/var", "/private/var"})
-SCRATCH_PARENT = "/tmp"
+SCRATCH_PARENT = "/tmp" if os.name != "nt" else tempfile.gettempdir()
 STEP_PATH = "/usr/bin:/bin"
 
 
@@ -36,18 +36,20 @@ def _refuse(reason: str) -> ArtifactRootError:
 
 
 def has_exact_disk_case(path: str) -> bool:
-    """True when every existing component of `path` matches the exact directory-entry case on disk."""
+    """True when every existing component of `path` matches exact directory case (no case-colliding siblings)."""
     if not path or not os.path.isabs(path):
         return False
-    cur = "/"
+    cur = Path(path).anchor or "/"
     for part in Path(path).parts[1:]:
         nxt = os.path.join(cur, part)
-        if not os.path.lexists(nxt):
-            break
         try:
             entries = os.listdir(cur)
         except OSError:
             return False
+        if not os.path.lexists(nxt):
+            if any(e.casefold() == part.casefold() for e in entries):
+                return False
+            break
         if part not in entries:
             return False
         cur = nxt
@@ -102,7 +104,7 @@ def validate_python_arg_paths(args: list[str], index: int, root: str) -> None:
     """Refuse python3 script args that look like paths unless they are normalised, link-free, exact-case and inside `root`."""
     for arg in args:
         if arg.startswith("/") or "/" in arg or "\\" in arg or ".." in arg.replace("\\", "/").split("/"):
-            if (not root or not os.path.isabs(arg) or os.path.normpath(arg) != arg or not arg.startswith(root + "/")
+            if (not root or not os.path.isabs(arg) or os.path.normpath(arg) != arg or not arg.startswith(root + os.sep)
                     or os.path.realpath(arg) != arg or not has_exact_disk_case(arg)):
                 raise ValueError(f"STEP_{index}_PYTHON_ARG_PATH_INVALID: {arg}")
             if os.path.lexists(arg) and stat.S_ISREG((st := os.lstat(arg)).st_mode) and st.st_nlink != 1:

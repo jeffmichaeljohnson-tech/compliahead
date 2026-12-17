@@ -6,8 +6,11 @@ Run: `/opt/homebrew/bin/python3 -I tests/test_v1_w9_ci_and_portability_hardening
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import ntpath
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -23,8 +26,11 @@ ROOT, sys.dont_write_bytecode = Path(__file__).resolve().parents[1], True
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from apps.autopilot import os_service  # noqa: E402
 from apps.verification import guardian_enrollment_gate as gate  # noqa: E402
-from bootstrap import brand_loader, fs_file_lock  # noqa: E402
+from bootstrap import brand_extended_surfaces, brand_loader, fs_file_lock  # noqa: E402
+from engine import hook_shell_and_payload as hsp  # noqa: E402
+from scripts import category_b_desktop_notarize as notar, execute_signing_plan as esp, signing_plan_workspace as spw  # noqa: E402
 from scripts.build_release_distributions import build_pep427_wheel  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
@@ -252,6 +258,62 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
                 os.close(fd)
             self.assertEqual(lp.read_bytes(), b"\0")
             self.assertEqual([m for _, m, _ in calls], [1, 2])
+
+    def test_09_brand_extended_surfaces_works_without_o_nofollow_and_refuses_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="w10_bes_") as tmp:
+            ws = Path(tmp).resolve()
+            (ws / "sub").mkdir()
+            target = ws / "sub" / "real.txt"
+            target.write_text("ok", encoding="utf-8")
+            link = ws / "sub" / "link.txt"
+            try:
+                os.symlink(target, link)
+            except OSError as exc:
+                self.skipTest(f"symlinks unavailable: {exc}")
+            with mock.patch.object(brand_extended_surfaces.os, "O_NOFOLLOW", 0, create=True), mock.patch.object(brand_extended_surfaces.os, "O_NONBLOCK", 0, create=True):
+                self.assertEqual(brand_extended_surfaces._read_single_link_file(ws, "sub/real.txt"), b"ok")
+                self.assertIsNone(brand_extended_surfaces._read_single_link_file(ws, "sub/link.txt"))
+
+    def test_10_os_service_blocks_private_var_folders_and_exact_disk_case_catches_collisions(self) -> None:
+        with mock.patch.dict(os.environ, {"COMPLIAHEAD_DISABLE_OS_REGISTER": ""}, clear=False):
+            self.assertEqual(os_service.os_registration_block_reason(Path("/opt/app"), cli_path=Path("/private/var/folders/zz/compliahead")), "EPHEMERAL_CODE_PATH")
+        with tempfile.TemporaryDirectory(prefix="w10_case_") as tmp:
+            base = Path(tmp).resolve()
+            (base / "BUILD").mkdir()
+            (base / "BUILD" / "InsideFile.txt").write_text("x", encoding="utf-8")
+            fake_lexists = lambda p: p not in (str(base / "build"), str(base / "BUILD" / "insidefile.txt"))  # noqa: E731
+            with mock.patch.object(spw.os.path, "lexists", side_effect=fake_lexists):
+                self.assertFalse(spw.has_exact_disk_case(str(base / "build")))
+                self.assertFalse(spw.has_exact_disk_case(str(base / "BUILD" / "insidefile.txt")))
+                self.assertTrue(spw.has_exact_disk_case(str(base / "BUILD" / "InsideFile.txt")))
+
+    def test_11_protected_target_and_signing_validators_handle_win32_separators(self) -> None:
+        win_root = r"C:\Work\ISO-42001"
+        spec = importlib.util.spec_from_file_location("_w10_staged_hsp", ROOT / "patches/staged/hook_shell_and_payload_w8.py")
+        assert spec is not None and spec.loader is not None
+        staged_hsp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(staged_hsp)
+        with (
+            mock.patch.object(staged_hsp.os, "sep", "\\"),
+            mock.patch.object(staged_hsp.os.path, "isabs", return_value=False),
+            mock.patch.object(staged_hsp.os.path, "join", side_effect=lambda a, b: f"{a}\\{b}".lstrip("\\") if a else b),
+            mock.patch.object(staged_hsp.os.path, "realpath", side_effect=lambda p: p.replace("/", "\\")),
+        ):
+            self.assertTrue(staged_hsp._protected_target("engine\\policy_gate.py", {win_root}, win_root))
+        self.assertTrue(hsp._protected_target("engine/policy_gate.py", {str(ROOT)}, str(ROOT)))
+        win_dist, plan_app, plan_ent = r"C:\work\release-dist\build", r"C:\work\release-dist\build\App.app", r"C:\work\release-dist\build\ent.plist"
+        with mock.patch.object(notar.os.path, "isabs", return_value=True), mock.patch.object(notar.os.path, "normpath", side_effect=lambda s: s), mock.patch.object(notar.os, "sep", "\\"):
+            doc = notar.build_executable_signing_plan(win_dist, plan_app, "DevID", plan_ent, "prof", nested_code=[])
+        self.assertEqual(doc["steps"][0]["argv"][0], "/usr/bin/codesign")
+        real_posix_norm = posixpath.normpath
+        with (
+            mock.patch.object(esp.os, "sep", "\\"),
+            mock.patch.object(esp.os.path, "isabs", side_effect=lambda s: ntpath.isabs(s) or s.startswith("/")),
+            mock.patch.object(esp.os.path, "normpath", side_effect=lambda s: real_posix_norm(s) if s.startswith("/") else ntpath.normpath(s)),
+            mock.patch.object(esp, "_is_link_free", return_value=True),
+        ):
+            self.assertEqual(esp._validate_argv(["/usr/bin/codesign", "--verify", plan_app], 0, win_dist), ["/usr/bin/codesign", "--verify", plan_app])
+            esp._check_argv_shape(["/usr/bin/codesign", "--verify", plan_app], 0, win_dist)
 
 
 if __name__ == "__main__":

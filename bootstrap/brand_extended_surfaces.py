@@ -74,11 +74,10 @@ def _read_single_link_file(ws: Path, rel: str) -> bytes | None:
     """
     folder = ws
     for part in Path(rel).parts[:-1]:
-        folder = folder / part
-        if os.path.islink(folder):
-            return None
+        if os.path.islink(folder := folder / part): return None
+    if os.path.islink(target := ws / rel): return None
     try:
-        fd = os.open(ws / rel, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+        fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0))
     except OSError:
         return None
     with os.fdopen(fd, "rb") as handle:

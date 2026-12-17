@@ -25,6 +25,7 @@ from apps.autopilot.service_manifests import (
     ALLOWED_CLOUD_SCOPES,
     ALLOWED_CPU_MODES,
     ALLOWED_WATCH_SCOPES,
+    EPHEMERAL_ROOTS,
     LAUNCH_AGENT_LABEL,
     MACOS_FULL_DISK_URI,
     _autopilot_dir,
@@ -44,7 +45,7 @@ _CODE_ROOT = Path(__file__).resolve().parents[2]
 
 def _ephemeral_roots() -> tuple[Path, ...]:
     """Folders the OS or a test harness may delete at any time (`tempfile`, `/tmp`, macOS `/var/folders`)."""
-    return tuple({Path(os.path.realpath(p)) for p in (tempfile.gettempdir(), "/tmp", "/var/folders")})
+    return tuple({Path(q) for p in (*EPHEMERAL_ROOTS, tempfile.gettempdir()) for q in (p, os.path.realpath(p))})
 
 
 def _code_entries() -> list[Path]:

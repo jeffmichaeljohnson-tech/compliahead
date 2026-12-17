@@ -196,9 +196,12 @@ class TestAud13And17Exporters(unittest.TestCase):
         self.assertNotEqual(unread["status"], "CONFIRMED_DATA_BREACH")
         rel = self.exporter.export_artifact("gdpr-art33", measured_access_log_hash=digest, measured_access_log_path="access.log")
         self.assertTrue(rel["measured_access_log_verified"])
-        fifo = self.ws / "access.fifo"
-        os.mkfifo(fifo)
-        for odd_path in (str(self.ws), str(self.ws / "missing.log"), "/dev/null", str(fifo)):
+        odd_paths = [str(self.ws), str(self.ws / "missing.log"), os.devnull]
+        if hasattr(os, "mkfifo"):
+            fifo = self.ws / "access.fifo"
+            os.mkfifo(fifo)
+            odd_paths.append(str(fifo))
+        for odd_path in odd_paths:
             odd = self.exporter.export_artifact("gdpr-art33", measured_access_log_hash=digest, measured_access_log_path=odd_path)
             self.assertNotEqual(odd["status"], "CONFIRMED_DATA_BREACH", odd_path)
         none = self.exporter.export_artifact("gdpr-art33")

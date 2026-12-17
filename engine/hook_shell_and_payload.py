@@ -77,7 +77,7 @@ def _commands(toks: list[tuple[str, bool]]) -> list[tuple[list[str], list[str]]]
                     words, targets = [], []
     return [c for c in [*cmds, (words, targets)] if c[0] or c[1]]
 def _norm(word: str) -> str:
-    return m.group(1) if (m := re.fullmatch(r"-[a-z]*m(\S+)", base := word.rsplit("/", 1)[-1].casefold())) else base
+    return m.group(1) if (m := re.fullmatch(r"-[a-z]*m(\S+)", base := re.split(r"[/\\]", word)[-1].casefold())) else base
 def _program(words: list[str]) -> tuple[int, bool]:
     names = [_norm(w) for w in words]
     i = next((k for k in range(len(words)) if not (_ASSIGN.match(words[k]) or names[k] in _KEYWORDS)), len(words))
@@ -124,11 +124,11 @@ def _protected_target(target: str, cwds: set[str], root_str: str) -> bool:
     t, prefixes = os.path.expandvars(os.path.expanduser(target)), IMMUTABLE_PROTECTED_PREFIXES + DATA_PROTECTED_PREFIXES
     if not t or "$" in t or "`" in t or ("{" in t and "}" in t) or (not os.path.isabs(t) and "" in cwds):
         return bool(t)
-    for base in ["/"] if os.path.isabs(t) else sorted(cwds):
+    for base in [""] if os.path.isabs(t) else sorted(cwds):
         joined = os.path.join(base, t)
         for cand in (glob.glob(joined) if any(c in t for c in "*?[") else []) + [joined]:
             full = os.path.realpath(cand)
-            if full.casefold() == root_str.casefold() or (full.casefold().startswith(root_str.casefold() + "/") and (is_immutable_protected_path(rel := full[len(root_str) + 1 :], prefixes) or any(p.casefold().startswith(rel.casefold().rstrip("/") + "/") for p in prefixes))):
+            if full.casefold() == root_str.casefold() or (full.casefold().startswith(root_str.casefold() + os.sep) and (is_immutable_protected_path(rel := full[len(root_str) + 1 :].replace("\\", "/"), prefixes) or any(p.casefold().startswith(rel.casefold().rstrip("/") + "/") for p in prefixes))):
                 return True
     return False
 

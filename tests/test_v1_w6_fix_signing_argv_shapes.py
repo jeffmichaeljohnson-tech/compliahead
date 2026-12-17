@@ -60,16 +60,16 @@ class _Base(unittest.TestCase):
     def _allowed_shapes(self) -> list[list[str]]:
         r = self.root
         return [
-            [CS, "--force", "--timestamp", "--options", "runtime", "--sign", "Developer ID Application: X", self.app + "/Contents/MacOS/helper"],
-            [CS, "--force", "--timestamp", "--options", "runtime", "--sign", "Developer ID Application: X", "--entitlements", r + "/app.plist", self.app],
-            [CS, "--force", "--sign", "Developer ID Application", "--timestamp", r + "/CompliAhead.dmg"],
+            [CS, "--force", "--timestamp", "--options", "runtime", "--sign", "Developer ID Application: X", os.path.join(self.app, "Contents", "MacOS", "helper")],
+            [CS, "--force", "--timestamp", "--options", "runtime", "--sign", "Developer ID Application: X", "--entitlements", os.path.join(r, "app.plist"), self.app],
+            [CS, "--force", "--sign", "Developer ID Application", "--timestamp", os.path.join(r, "CompliAhead.dmg")],
             [CS, "--verify", "--deep", "--strict", "--verbose=2", self.app],
             [CS, "--verify", self.app],
             [XC, "notarytool", "submit", self.app + ".zip", "--keychain-profile", "compliahead-notary", "--wait"],
-            [XC, "notarytool", "submit", r + "/CompliAhead.dmg", "--keychain-profile", "compliahead-notary"],
+            [XC, "notarytool", "submit", os.path.join(r, "CompliAhead.dmg"), "--keychain-profile", "compliahead-notary"],
             [XC, "stapler", "staple", self.app],
-            [XC, "stapler", "validate", r + "/CompliAhead.dmg"],
-            [PS, "--sign", "Developer ID Installer: X", "--timestamp", r + "/in.pkg", r + "/out.pkg"],
+            [XC, "stapler", "validate", os.path.join(r, "CompliAhead.dmg")],
+            [PS, "--sign", "Developer ID Installer: X", "--timestamp", os.path.join(r, "in.pkg"), os.path.join(r, "out.pkg")],
         ]
 
 
@@ -87,7 +87,7 @@ class TestSigningArgvShapes(_Base):
             [XC, "-r", "sh"], [XC, "--sdk", "macosx", "notarytool", "submit", a, "--keychain-profile", "p"],
             [XC, "notarytool", "history"], [XC, "notarytool", "submit", a], [XC, "stapler", "staple"],
             [XC, "stapler", "staple", a, a], [XC, "--version"], [XC],
-            [XC, "notarytool", "submit", a, "--key", self.root + "/AuthKey.p8", "--keychain-profile", "p"],
+            [XC, "notarytool", "submit", a, "--key", os.path.join(self.root, "AuthKey.p8"), "--keychain-profile", "p"],
         )
         for argv in cases:
             for mode in ("--dry-run", "--apply"):
@@ -103,7 +103,7 @@ class TestSigningArgvShapes(_Base):
             [CS, "--force", "--timestamp", "--sign", "-", a], [CS, "--timestamp", "--options", "library", "--sign", "X", a],
             [CS, "--force", "--sign", "X", a], [CS, "--verify", "--verify", a], [CS, "--verify", a, a],
             [CS, "--sign", "X", "--timestamp", "--", a], [CS, "--force", "--timestamp", "--sign"], [CS, a],
-            [PS, "--sign", "X", r + "/in.pkg"], [PS, "--keychain", "k", "--sign", "X", r + "/in.pkg", r + "/out.pkg"],
+            [PS, "--sign", "X", os.path.join(r, "in.pkg")], [PS, "--keychain", "k", "--sign", "X", os.path.join(r, "in.pkg"), os.path.join(r, "out.pkg")],
         )
         for argv in cases:
             self._refused(argv, "ARGV_SHAPE_NOT_ALLOWED")
@@ -137,11 +137,11 @@ class TestPathsStayInsideArtifactRoot(_Base):  # RR6-01
     def test_paths_outside_relative_or_dotdot_are_refused(self) -> None:
         b, r, a = self.base, self.root, self.app  # link-free stand-ins for ~/.zshrc, /etc/hosts, ~/.ssh/id_ed25519 (outside the root)
         outside = (
-            [CS, "--force", "--timestamp", "--sign", "X", b + "/home/.zshrc"],
-            [CS, "--force", "--timestamp", "--sign", "X", "--entitlements", b + "/etc/hosts", a],
-            [PS, "--sign", "X", r + "/in.pkg", b + "/home/.zprofile"],
-            [XC, "notarytool", "submit", b + "/home/.ssh/id_ed25519", "--keychain-profile", "p"],
-            [XC, "stapler", "staple", b + "/elsewhere.app"], [CS, "--verify", r], [CS, "--verify", r + "_sibling/App.app"],
+            [CS, "--force", "--timestamp", "--sign", "X", os.path.join(b, "home", ".zshrc")],
+            [CS, "--force", "--timestamp", "--sign", "X", "--entitlements", os.path.join(b, "etc", "hosts"), a],
+            [PS, "--sign", "X", os.path.join(r, "in.pkg"), os.path.join(b, "home", ".zprofile")],
+            [XC, "notarytool", "submit", os.path.join(b, "home", ".ssh", "id_ed25519"), "--keychain-profile", "p"],
+            [XC, "stapler", "staple", os.path.join(b, "elsewhere.app")], [CS, "--verify", r], [CS, "--verify", r + "_sibling" + os.sep + "App.app"],
         )
         for argv in outside:
             self._refused(argv, "ARGV_PATH_OUTSIDE_ARTIFACT_ROOT")
@@ -153,7 +153,7 @@ class TestPathsStayInsideArtifactRoot(_Base):  # RR6-01
             self._refused([XC, "stapler", "staple", path], "ARGV_PATH_")
 
     def test_keychain_profile_is_a_bare_name_not_a_path(self) -> None:
-        for name in (self.root + "/creds", "a/b", "..", ".hidden", "x" * 65):
+        for name in (os.path.join(self.root, "creds"), "a/b", "..", ".hidden", "x" * 65):
             self._refused([XC, "notarytool", "submit", self.app + ".zip", "--keychain-profile", name], "ARGV_SHAPE_NOT_ALLOWED")
 
     def test_artifact_root_must_be_a_real_absolute_directory(self) -> None:
@@ -176,11 +176,11 @@ class TestNoSymlinkAlongAnyPath(_Base):  # RR6-02
         Path(real_dir, "App.zip").write_bytes(b"x")
         os.symlink(real_dir, os.path.join(self.root, "linkdir"))
         os.symlink(os.path.join(real_dir, "App.zip"), os.path.join(self.root, "link.zip"))
-        for path in (self.root + "/linkdir/App.zip", self.root + "/linkdir/new.pkg", self.root + "/link.zip"):
+        for path in (os.path.join(self.root, "linkdir", "App.zip"), os.path.join(self.root, "linkdir", "new.pkg"), os.path.join(self.root, "link.zip")):
             self._refused([XC, "stapler", "staple", path], "ARGV_PATH_IS_SYMLINK")
-        self.assertEqual(self._call([[XC, "stapler", "staple", real_dir + "/App.zip"]])[0], 0)  # positive control
+        self.assertEqual(self._call([[XC, "stapler", "staple", os.path.join(real_dir, "App.zip")]])[0], 0)  # positive control
         plan = Path(self.base, "p2.json")  # an input reached through a symlinked parent directory
-        plan.write_text(json.dumps({"artifact_root": self.root, "steps": [{"argv": [CS, "--verify", self.app], "inputs": [self.root + "/linkdir/App.zip"]}]}))
+        plan.write_text(json.dumps({"artifact_root": self.root, "steps": [{"argv": [CS, "--verify", self.app], "inputs": [os.path.join(self.root, "linkdir", "App.zip")]}]}))
         buf = io.StringIO()
         esp.run(["--plan-json", str(plan)], runner=self.runner, stream=buf)
         self.assertIn("INPUT_PATH_HAS_SYMLINK_COMPONENT", json.loads(buf.getvalue())["error"])

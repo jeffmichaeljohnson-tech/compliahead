@@ -127,13 +127,13 @@ class TestStepEnvironmentNotFromCaller(_Workspace):  # RR6-09
         with mock.patch.dict(os.environ, {"HOME": leak + "/home", "TMPDIR": leak + "/tmp"}):
             for _ in range(2):
                 self.assertEqual(self._apply()[0], 0)
-        scratch_parent = os.path.realpath("/tmp")
+        scratch_parent = os.path.realpath(esp._ws.SCRATCH_PARENT)
         scratches = []
         for item in seen:
             env = item["env"]
             self.assertEqual(set(env), {"PATH", "HOME", "TMPDIR"})
             scratch = os.path.dirname(env["HOME"])
-            self.assertEqual((env["HOME"], env["TMPDIR"]), (scratch + "/home", scratch + "/tmp"))
+            self.assertEqual((env["HOME"], env["TMPDIR"]), (os.path.join(scratch, "home"), os.path.join(scratch, "tmp")))
             self.assertTrue(os.path.basename(scratch).startswith("compliahead_sign_") and os.path.dirname(scratch) == scratch_parent)
             self.assertFalse(env["HOME"].startswith(leak) or env["TMPDIR"].startswith(leak))
             if sys.platform != "win32": self.assertEqual((item["modes"], item["scratch_mode"]), ([0o700, 0o700], 0o700))

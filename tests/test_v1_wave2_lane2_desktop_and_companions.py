@@ -93,10 +93,10 @@ class TestScopeHygiene(unittest.TestCase):
                        "cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8"):
             self.assertIn(needle, script)
         if sys.platform != "win32": self.assertEqual(subprocess.run(["/bin/bash", "-n", str(ROOT / rel)], check=False).returncode, 0)
-        with tempfile.TemporaryDirectory() as tmp:
-            copy = Path(tmp) / "bootstrap_gradle_wrapper.sh"
-            copy.write_text(script, encoding="utf-8")
-            if sys.platform != "win32": proc = subprocess.run(["/bin/bash", str(copy)], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, check=False); self.assertEqual((proc.returncode, proc.stderr.split(":")[0]), (2, "BOOTSTRAP_REFUSED"))
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as bin_dir:
+            (copy := Path(tmp) / "bootstrap_gradle_wrapper.sh").write_text(script, encoding="utf-8")
+            if (dn := shutil.which("dirname")): os.symlink(dn, Path(bin_dir) / "dirname")
+            if sys.platform != "win32": proc = subprocess.run(["/bin/bash", str(copy)], env={"PATH": bin_dir}, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False); self.assertEqual((proc.returncode, proc.stderr.split(":")[0]), (2, "BOOTSTRAP_REFUSED"))
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["bootstrap_gradle_wrapper.sh"])
 
 
