@@ -395,29 +395,33 @@ class TestPhase26CrossVendorAuditRemediations(unittest.TestCase):
             ledger = PersistentWormLedgerFIM(ws)
             port = _free_port()
             server, _ = create_command_center_http_server(port=port, workspace_root=ws)
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            self.addCleanup(server.server_close)
-            self.addCleanup(server.shutdown)
-            ledger.create_checkpoint("P26_DOM_SEAL")
+            srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
+            srv_thread.start()
+            try:
+                ledger.create_checkpoint("P26_DOM_SEAL")
 
-            spec1 = {
-                "scenario": "p26SceneAndRehearsal",
-                "path": "/os-layer",
-                "base": f"http://localhost:{port}",
-                "tree": _page_tree(static_dir / "os_layer.html"),
-                "scripts": [str(static_dir / "sensor_sdk.js"), str(static_dir / "os_layer.js")],
-            }
-            p1 = subprocess.run([node, "-e", harness], input=json.dumps(spec1), capture_output=True, text=True, timeout=90, check=False)
-            self.assertEqual(p1.returncode, 0, p1.stderr[-1000:])
-            r1 = json.loads(p1.stdout)
-            self.assertEqual(r1["errors"], [], r1)
-            self.assertTrue(r1["receipt"]["rehearsal"])
-            self.assertEqual(r1["receipt"]["challengeTicket"], "LOCAL_REHEARSAL")
-            self.assertEqual(r1["receipt"]["covenant"]["status"], "UNSIGNED")
+                spec1 = {
+                    "scenario": "p26SceneAndRehearsal",
+                    "path": "/os-layer",
+                    "base": f"http://localhost:{port}",
+                    "tree": _page_tree(static_dir / "os_layer.html"),
+                    "scripts": [str(static_dir / "sensor_sdk.js"), str(static_dir / "os_layer.js")],
+                }
+                p1 = subprocess.run([node, "-e", harness], input=json.dumps(spec1), capture_output=True, text=True, timeout=90, check=False)
+                self.assertEqual(p1.returncode, 0, p1.stderr[-1000:])
+                r1 = json.loads(p1.stdout)
+                self.assertEqual(r1["errors"], [], r1)
+                self.assertTrue(r1["receipt"]["rehearsal"])
+                self.assertEqual(r1["receipt"]["challengeTicket"], "LOCAL_REHEARSAL")
+                self.assertEqual(r1["receipt"]["covenant"]["status"], "UNSIGNED")
 
-            draft_after = load_onboarding_draft(ws)
-            self.assertEqual(draft_after["scene"], "midnight")
-            self.assertEqual(draft_after["core_values_mode"], "customize_sections")
+                draft_after = load_onboarding_draft(ws)
+                self.assertEqual(draft_after["scene"], "midnight")
+                self.assertEqual(draft_after["core_values_mode"], "customize_sections")
+            finally:
+                server.shutdown()
+                server.server_close()
+                srv_thread.join(timeout=5)
 
         spec2 = {
             "scenario": "p26OfflineSpecimen",

@@ -208,8 +208,13 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
-          BUNDLES="$(case "${RUNNER_OS}" in macOS) echo dmg,app;; Linux) echo deb,appimage;; Windows) echo msi,nsis;; esac)"
-          cargo tauri build --bundles "${BUNDLES}" --config "${RUNNER_TEMP}/tauri_stage/tauri.bundle.overlay.json" -- --locked
+          case "${RUNNER_OS}" in
+            macOS)   BUNDLES="dmg,app" ;;
+            Linux)   BUNDLES="deb,appimage" ;;
+            Windows) BUNDLES="msi,nsis" ;;
+            *) echo "Unsupported RUNNER_OS: ${RUNNER_OS}" >&2; exit 1 ;;
+          esac
+          cargo tauri build --verbose --bundles "${BUNDLES}" --config "${RUNNER_TEMP}/tauri_stage/tauri.bundle.overlay.json" -- --locked
 
       # A .app is a directory, so it travels as a .app.tar.gz; Tauri writes one only when updater artifacts are enabled.
       - name: Archive the macOS Studio app bundle
