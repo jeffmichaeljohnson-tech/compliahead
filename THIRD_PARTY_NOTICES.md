@@ -28,11 +28,11 @@
 
 ## 3. Desktop Shell Rust / Cargo Dependencies (`apps/desktop_shell/src-tauri/Cargo.lock`)
 
-`apps/desktop_shell/src-tauri/Cargo.toml` declares `5` direct dependencies resolving across `426` locked external crates in `Cargo.lock`:
+`apps/desktop_shell/src-tauri/Cargo.toml` declares `5` direct dependencies resolving across `397` locked external crates in `Cargo.lock`:
 
-- **Direct dependencies (`Cargo.toml`):** `tauri 2.12.5` (`Apache-2.0 OR MIT`), `tauri-build 2.7.4` (`Apache-2.0 OR MIT`), `tauri-plugin-deep-link 2.6.3` (`Apache-2.0 OR MIT`), `serde 1.0.229` (`MIT OR Apache-2.0`), `serde_json 1.0.154` (`MIT OR Apache-2.0`).
-- **Transitive `MPL-2.0` crates (Weak File-Level Copyleft):** The Tauri / WebKit / Servo dependency graph resolves `cssparser 0.37.0`, `cssparser-macros 0.7.1`, `dtoa-short 0.3.5`, `option-ext 0.2.0`, and `selectors 0.38.0` under the **Mozilla Public License 2.0 (`MPL-2.0`)**. Source code and modifications for any `MPL-2.0`-covered files remain available under `MPL-2.0` section 3.2 alongside their upstream crate distributions on crates.io.
-- **Tri-licensed `r-efi` crate (`r-efi 6.0.0` / `5.3.0`):** Licensed under `MIT OR Apache-2.0 OR LGPL-2.1-or-later`. CompliAhead expressly elects the **Apache-2.0 / MIT** license terms for `r-efi`.
+- **Direct dependencies (`Cargo.toml`):** `tauri 2.13.1` (`Apache-2.0 OR MIT`), `tauri-build 2.8.1` (`Apache-2.0 OR MIT`), `tauri-plugin-deep-link 2.6.3` (`Apache-2.0 OR MIT`), `serde 1.0.230` (`MIT OR Apache-2.0`), `serde_json 1.0.157` (`MIT OR Apache-2.0`).
+- **Transitive `MPL-2.0` crates (Weak File-Level Copyleft):** The Tauri / WebKit / Servo dependency graph resolves `cssparser 0.38.0`, `cssparser-macros 0.7.1`, `dtoa-short 0.3.5`, `option-ext 0.2.0`, and `selectors 0.41.0` under the **Mozilla Public License 2.0 (`MPL-2.0`)**. Source code and modifications for any `MPL-2.0`-covered files remain available under `MPL-2.0` section 3.2 alongside their upstream crate distributions on crates.io.
+- **Tri-licensed `r-efi` crate (`r-efi 7.2.0` / `5.3.0`):** Licensed under `MIT OR Apache-2.0 OR LGPL-2.1-or-later`. CompliAhead expressly elects the **Apache-2.0 / MIT** license terms for `r-efi`.
 - Full transitive crate versions and checksums are pinned in `apps/desktop_shell/src-tauri/Cargo.lock`.
 
 ---

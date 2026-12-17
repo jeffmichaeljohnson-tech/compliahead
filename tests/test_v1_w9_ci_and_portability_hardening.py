@@ -390,6 +390,10 @@ class TestWave9CiAndPortabilityHardening(unittest.TestCase):
         self.assertIsNotNone(m)
         ver = tuple(int(x) for x in m.group(1).split("."))  # type: ignore[union-attr]
         self.assertGreaterEqual(ver, (0, 18, 4))
+        glib_vers = re.findall(r'name = "glib"\nversion = "([0-9.]+)"', cargo_lock)
+        self.assertTrue(glib_vers)
+        for raw_ver in glib_vers:
+            self.assertGreaterEqual(tuple(int(x) for x in raw_ver.split(".")), (0, 20, 0))
 
 
 if __name__ == "__main__":
