@@ -11,7 +11,7 @@ Builds:
 
 from __future__ import annotations
 
-import json, os, struct, sys, zlib
+import json, os, sys
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from bootstrap.brand_loader import load_brand_tokens  # noqa: E402
+from scripts.build_companion_store_assets import render_rgba_icon_png  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
 
@@ -54,34 +55,10 @@ EXTENSION_CSP = (
 
 
 def render_deterministic_shield_png(size: int) -> bytes:
-    """Render a deterministic RGBA PNG (`size x size`) using pure Python stdlib `zlib` + `struct`."""
-    if size < 8 or size > 1024:
+    """Render a deterministic RGBA PNG (`size x size`) from the canonical CompliAhead master icon."""
+    if size < 16 or size > 1024:
         raise ValueError("ICON_SIZE_OUT_OF_RANGE")
-    rows: list[bytes] = []
-    pad = max(1, size // 8)
-    border = max(1, size // 12)
-    for y in range(size):
-        row = bytearray([0])
-        for x in range(size):
-            in_box = pad <= x < (size - pad) and pad <= y < (size - pad)
-            on_edge = in_box and (
-                x < pad + border or x >= size - pad - border or y < pad + border or y >= size - pad - border
-            )
-            in_core = abs(x - (size // 2)) + abs(y - (size // 2)) <= max(2, size // 5)
-            if on_edge or in_core:
-                row.extend((16, 185, 129, 255))
-            else:
-                row.extend((11, 15, 25, 255))
-        rows.append(bytes(row))
-    raw_scanlines = b"".join(rows)
-
-    def _chunk(tag: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    idat = zlib.compress(raw_scanlines, level=9)
-    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+    return render_rgba_icon_png(size)
 
 
 def ensure_extension_icons(target_dir: Path | None = None) -> dict[str, str]:

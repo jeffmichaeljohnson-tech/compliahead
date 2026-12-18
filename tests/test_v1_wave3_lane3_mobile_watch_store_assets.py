@@ -127,9 +127,9 @@ class TestCompanionIcons(unittest.TestCase):
                 self.assertEqual(_png_header(data)[:4], (px, px, 8, 2))
                 raw = zlib.decompress(b"".join(body for tag, body in _png_chunks(data) if tag == b"IDAT"))
                 self.assertEqual(len(raw), px * (1 + 3 * px))
-                self.assertEqual(raw[1:4], bytes((0x0B, 0x10, 0x20)))  # top-left pixel is the obsidian field
-                mid = (px // 2) * (1 + 3 * px) + 1 + 3 * (px // 2)
-                self.assertNotEqual(raw[mid:mid + 3], bytes((0x0B, 0x10, 0x20)))  # centre carries the shield mark
+                self.assertEqual(raw[1:4], bytes((0xFF, 0xFF, 0xFF)))  # top-left corner is white field
+                mid_row = (px // 2) * (1 + 3 * px) + 1
+                self.assertTrue(any(raw[mid_row + 3 * x:mid_row + 3 * x + 3] != bytes((0xFF, 0xFF, 0xFF)) for x in range(px)))
 
     def test_generator_is_deterministic_and_matches_disk(self) -> None:
         first, second = assets.render_companion_assets(), assets.render_companion_assets()

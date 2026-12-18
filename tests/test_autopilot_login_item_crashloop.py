@@ -67,6 +67,15 @@ class _SandboxedHome(unittest.TestCase):
         os.environ.pop("COMPLIAHEAD_DISABLE_OS_REGISTER", None)
         self.addCleanup(self._ws.cleanup)
         self.addCleanup(self._home.cleanup)
+        self.addCleanup(self._deregister_and_drain_autopilot)
+
+    def _deregister_and_drain_autopilot(self) -> None:
+        from apps.autopilot.binder_organizer import binder_synthesis_lock, deregister_background_worker
+
+        deregister_background_worker(self.ws)
+        if (auto := self.ws / ".nomos42_data/autopilot").is_dir():
+            with binder_synthesis_lock(self.ws, auto):
+                pass
 
     @property
     def user_plist(self) -> Path:
@@ -92,7 +101,6 @@ class TestNoLoginItemForThrowawayPaths(_SandboxedHome):
         from apps.command_center.server import CommandCenterStudio
 
         studio = CommandCenterStudio(workspace_root=self.ws, origin="http://localhost:8432")
-        self.addCleanup(lambda: __import__("apps.autopilot.binder_organizer", fromlist=["x"]).deregister_background_worker(self.ws))
         hdrs = {"Host": "localhost:8432", "Origin": "http://localhost:8432", "Content-Type": "application/json", "X-CompliAhead-CSRF": studio.csrf_token}
         code, _, _ = studio.dispatch_request("POST", "/api/autopilot/toggle-service", hdrs, b'{"enable": true}')
         self.assertEqual(code, 200)
@@ -104,7 +112,6 @@ class TestNoLoginItemForThrowawayPaths(_SandboxedHome):
         from apps.command_center.server import CommandCenterStudio
 
         studio = CommandCenterStudio(workspace_root=self.ws, origin="http://localhost:8432")
-        self.addCleanup(lambda: __import__("apps.autopilot.binder_organizer", fromlist=["x"]).deregister_background_worker(self.ws))
         hdrs = {"Host": "localhost:8432", "Origin": "http://localhost:8432", "Content-Type": "application/json", "X-CompliAhead-CSRF": studio.csrf_token}
         code, _, body = studio.dispatch_request("POST", "/api/autopilot/toggle-service", hdrs, b'{"enable": true}')
         self.assertEqual((code, json.loads(body)["service"]["os_registration_mode"][:18]), (200, "REFUSED_EPHEMERAL_"))

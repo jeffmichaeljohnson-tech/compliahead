@@ -8,7 +8,7 @@ into a regular-file-only macOS `.app` bundle with `Info.plist`, `PkgInfo`, and M
 
 from __future__ import annotations
 
-import hashlib, json, os, plistlib, re, shutil, stat, struct, subprocess, sys, tempfile, unicodedata, zlib
+import hashlib, json, os, plistlib, re, shutil, stat, struct, subprocess, sys, tempfile, unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
 
 from bootstrap.brand_loader import load_brand_tokens  # noqa: E402
 from engine import clean_subproc_env  # noqa: E402
+from scripts.build_companion_store_assets import render_rgba_icon_png  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
 MACHO_MAGICS: frozenset[bytes] = frozenset({
@@ -127,32 +128,11 @@ TAURI_ICONS_DIR = ROOT / "apps" / "desktop_shell" / "src-tauri" / "icons"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-def _png_chunk(tag: bytes, data: bytes) -> bytes:
-    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-
 def render_icon_png(size: int) -> bytes:
-    """Deterministic 8-bit RGBA PNG: rounded-square blue gradient with a white ring (integer math only)."""
+    """Deterministic 8-bit RGBA PNG rendered from the canonical 1024x1024 CompliAhead brand icon."""
     if not 16 <= size <= 1024:
         raise ValueError(f"UNSUPPORTED_ICON_SIZE:{size}")
-    radius, c2 = size * 22 // 100, size - 1
-    ring_out, ring_in = (size * 30 // 100) ** 2, (size * 22 // 100) ** 2
-    rows = bytearray()
-    for y in range(size):
-        rows.append(0)
-        for x in range(size):
-            cx, cy = min(x, c2 - x), min(y, c2 - y)
-            if cx < radius and cy < radius and (radius - cx) ** 2 + (radius - cy) ** 2 > radius * radius:
-                rows += b"\x00\x00\x00\x00"
-                continue
-            d2 = (2 * x - c2) ** 2 // 4 + (2 * y - c2) ** 2 // 4
-            if ring_in <= d2 <= ring_out:
-                rows += b"\xff\xff\xff\xff"
-                continue
-            t = (x + y) * 255 // (2 * c2)
-            rows += bytes((0x1E + (0x0E - 0x1E) * t // 255, 0x3A + (0xA5 - 0x3A) * t // 255, 0x8A + (0xE9 - 0x8A) * t // 255, 0xFF))
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    return PNG_MAGIC + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + _png_chunk(b"IEND", b"")
+    return render_rgba_icon_png(size)
 
 
 def render_icns(png128: bytes, png256: bytes) -> bytes:
@@ -253,7 +233,7 @@ def build_macos_verifier_app_bundle(
     if not privacy_src.is_file() or privacy_src.is_symlink():
         raise ValueError("MISSING_OR_SYMLINK_PRIVACY_MANIFEST")
     _write_regular_asset(resources_dir / "PrivacyInfo.xcprivacy", privacy_src.read_bytes())
-    _write_regular_asset(resources_dir / "AppIcon.icns", render_icns(render_icon_png(128), render_icon_png(256)))
+    _write_regular_asset(resources_dir / "AppIcon.icns", render_icns(render_rgba_icon_png(128, ws), render_rgba_icon_png(256, ws)))
 
     exec_path = macos_dir / exec_name
     compiled = False

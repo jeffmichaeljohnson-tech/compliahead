@@ -5,7 +5,7 @@ monotonic backoff up to `timeout_sec`; Windows locks byte 0 with `msvcrt.locking
 
 from __future__ import annotations
 
-import contextlib, os, stat, sys, threading, time  # noqa: E401
+import contextlib, errno, os, stat, sys, threading, time  # noqa: E401
 from pathlib import Path
 from typing import Any, Iterator
 
