@@ -85,7 +85,7 @@ def _hub_ok(raw: bytes) -> bool:
 
 def _lock_and_brand_ok(lock_raw: bytes, brand_raw: bytes) -> bool:
     try:
-        return sorted(r["req_id"] for r in json.loads(lock_raw)["requirements"]) == [f"REQ-{i:02d}" for i in range(1, 56)] and json.loads(brand_raw)["version"] == "23.0.0"
+        return sorted(r["req_id"] for r in json.loads(lock_raw)["requirements"]) == [f"REQ-{i:02d}" for i in range(1, 56)] and json.loads(brand_raw)["version"] == "23.0.1"
     except (ValueError, KeyError, TypeError):
         return False
 
@@ -188,8 +188,8 @@ def oracle_09_rfc3161_der_timestamp_verifier() -> OracleResult:
                   and nonce["reason"].startswith("TSTINFO_NONCE_MISMATCH") and not trailing["ok"] and trailing["reason"].startswith("TSR_NOT_A_SINGLE_SEQUENCE"))
         reqs = json.loads((_REPO / "governance/REQUIREMENTS_LOCK.json").read_bytes())["requirements"]
         short, full = (json.dumps({"requirements": reqs[:n]}).encode("utf-8") for n in (54, 55))
-        neg_ok = neg_ok and not _lock_and_brand_ok(short, b'{"version": "23.0.0"}') and not _lock_and_brand_ok(full, b'{"version": "23.1.0"}')
-    return pos_ok, neg_ok, "59-byte DER TimeStampReq + synthetic .tsr + 55-REQ lock / 23.0.0 brand; imprint, nonce, trailing byte, 54-REQ lock and 23.1.0 brand refused"
+        neg_ok = neg_ok and not _lock_and_brand_ok(short, b'{"version": "23.0.1"}') and not _lock_and_brand_ok(full, b'{"version": "23.1.0"}')
+    return pos_ok, neg_ok, "59-byte DER TimeStampReq + synthetic .tsr + 55-REQ lock / 23.0.1 brand; imprint, nonce, trailing byte, 54-REQ lock and 23.1.0 brand refused"
 
 
 def _rewrite_zip(zip_bytes: bytes, changes: dict[str, bytes]) -> bytes:

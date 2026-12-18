@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "compliahead-desktop-shell"
-version = "23.0.0"
+version = "23.0.1"
 dependencies = [
  "serde",
  "serde_json",

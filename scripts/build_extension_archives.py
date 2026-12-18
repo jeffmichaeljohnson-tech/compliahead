@@ -40,7 +40,7 @@ def write_repro_zip_entry(zf: zipfile.ZipFile, arcname: str, payload: bytes, *, 
 def _brand_slug_ver_display(workspace_root: Path) -> tuple[str, str, str]:
     tokens = load_brand_tokens(workspace_root)
     slug = str(tokens.get("slug") or "compliahead").strip().lower()
-    version = str(tokens.get("version") or "23.0.0").strip()
+    version = str(tokens.get("version") or "23.0.1").strip()
     display_name = str(tokens.get("display_name") or "CompliAhead — AI Compliance Check & Publish Gate").strip()
     return slug, version, display_name
 

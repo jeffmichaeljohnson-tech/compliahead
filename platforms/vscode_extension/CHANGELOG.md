@@ -2,6 +2,10 @@
 
 All notable changes to the CompliAhead VS Code extension are listed here.
 
+## 23.0.1
+
+- Package locked CompliAhead v1.0 brand assets and tokens (Conformity: NOT CLAIMED).
+
 ## 23.0.0
 
 - Chat participant `@compliahead` (`compliahead.compliance-gate`) with `gaps`, `check` and `trademark` commands; listed under the `Chat` category.

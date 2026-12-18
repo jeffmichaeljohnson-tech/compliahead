@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CompliAhead — AI Compliance, Gaps & ISO 42001 Check Action API
-  version: 23.0.0
+  version: 23.0.1
   description: >
     Deterministic ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, OMB M-25-22, and IMDA Agentic AI
     governance gateway for OpenAI Custom GPT Actions and Enterprise Agents. The /v1 operations run on the

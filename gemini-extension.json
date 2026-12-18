@@ -1,6 +1,6 @@
 {
   "name": "compliahead",
-  "version": "23.0.0",
+  "version": "23.0.1",
   "description": "Use when the user asks about compliance, compliance gaps, compliance check, ISO 42001, EU AI Act, GDPR, NIST AI RMF, C2PA, trademark clearance, or safe publishing. Sovereign socketless WORM compliance micro-kernel and 7-gate publish blocker.",
   "license": "Apache-2.0",
   "contextFileName": "AGENTS.md",

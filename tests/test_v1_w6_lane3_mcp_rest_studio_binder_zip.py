@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -I
 """Wave 6 Lane 3: `.zip` auditor packs and `authority_pub` across MCP stdio, REST `/api/v1/verify_binder` and the Studio
-auditor routes; the installed-package workspace guard (no `site-packages/.nomos42_data`); `23.0.0` OSCAL metadata; the
+auditor routes; the installed-package workspace guard (no `site-packages/.nomos42_data`); `23.0.1` OSCAL metadata; the
 offline readiness doctor and single-file verifier routes. Each accepted case is paired with a refused or failing case."""
 
 import base64, io, json, os, shutil, subprocess, sys, tempfile, unittest, zipfile  # noqa: E401
@@ -263,9 +263,9 @@ class TestRestVerifyBinder(_Packs):
     def test_rest_and_mcp_export_emit_23_0_0_oscal_metadata(self) -> None:
         code, doc = self.gw.dispatch_rest_request("GET", "/v1/export?format=oscal", auth_header=f"Bearer {TOKEN}")
         meta = doc["assessment-results"]["metadata"]
-        self.assertEqual((code, meta["version"], meta["title"], meta["oscal-version"]), (200, "23.0.0", bio.OSCAL_METADATA_TITLE, "1.1.2"))
+        self.assertEqual((code, meta["version"], meta["title"], meta["oscal-version"]), (200, "23.0.1", bio.OSCAL_METADATA_TITLE, "1.1.2"))
         mcp_doc, err = _call("compliahead_export_evidence", self.gw.workspace_root, {"format": "oscal"})
-        self.assertEqual(((m := mcp_doc["assessment-results"]["metadata"])["version"], m["title"], err), ("23.0.0", "CompliAhead OSCAL v1.1.2 Assessment Results", False))
+        self.assertEqual(((m := mcp_doc["assessment-results"]["metadata"])["version"], m["title"], err), ("23.0.1", "CompliAhead OSCAL v1.1.2 Assessment Results", False))
         raw = EvidenceExporter(self.gw.workspace_root).export_artifact("oscal")
         self.assertEqual(raw["assessment-results"]["metadata"]["version"], "22.0.0")  # control: the engine output is stale and unedited
         self.assertEqual(bio.normalize_assessment_metadata(raw)["assessment-results"]["results"], raw["assessment-results"]["results"])

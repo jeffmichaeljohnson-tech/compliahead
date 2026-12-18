@@ -1,6 +1,6 @@
 # CompliAhead MV3 Extension: Store Reviewer Notes (Chrome Web Store and Mozilla AMO)
 
-Applies to `manifest.chrome.json`, `manifest.firefox.json` and `manifest.json` in this folder (version 23.0.0).
+Applies to `manifest.chrome.json`, `manifest.firefox.json` and `manifest.json` in this folder (version 23.0.1).
 The `tests/test_v1_wave2_lane3_catb_stores_and_windsurf.py` suite checks that every permission named below matches
 the manifests, so this file cannot silently drift from what is shipped.
 
@@ -58,7 +58,7 @@ generated or downloaded on nine AI generation studios, and show them in the tool
   - Extension pages enforce `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';` (the exact `content_security_policy.extension_pages` value in all three manifests).
   - `manifest.firefox.json` sets `browser_specific_settings.gecko.strict_min_version = "140.0"` and `data_collection_permissions.required = ["none"]`.
 
-## Origin, Sender and Payload Limits (v23.0.0 hardening)
+## Origin, Sender and Payload Limits (v23.0.1 hardening)
 
 These limits are enforced in the shipped JavaScript. Each one below is exercised by
 `tests/test_v1_w5_lane4_mv3_and_ci_workflows.py`, which runs the scripts under Node with stubbed browser APIs. Not yet

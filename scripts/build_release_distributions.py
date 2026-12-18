@@ -33,7 +33,7 @@ from scripts.build_mcpb_bundle import (  # noqa: E402
 inferred_anger_or_yelling: bool = False
 
 PACKAGE_NAME = "compliahead"
-PACKAGE_VERSION = "23.0.0"
+PACKAGE_VERSION = "23.0.1"
 REPRO_EPOCH = 1767225600  # 2026-01-01T00:00:00Z
 
 WHEEL_INCLUDE_PATHS: tuple[str, ...] = (

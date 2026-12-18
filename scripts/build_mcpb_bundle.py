@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 CompliAhead v23 Reproducible `.mcpb` Bundle Builder (`scripts/build_mcpb_bundle.py`).
-Packages the full v23 sovereign runtime into `.nomos42_data/dist/compliahead-v23.0.0.mcpb`
+Packages the full v23 sovereign runtime into `.nomos42_data/dist/compliahead-v23.0.1.mcpb`
 (and legacy alias `nomos42.mcpb`) while excluding private `CORE-VALUES-MASTER.md`,
 `CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md`, local WORM databases, secrets, and symlinks.
 """
@@ -126,7 +126,7 @@ def build_reproducible_mcpb(workspace_root: Path | None = None, output_dir: Path
     root = Path(workspace_root or ROOT).resolve()
     tokens = load_brand_tokens(root)
     slug = str(tokens.get("slug") or "compliahead").strip().lower()
-    version = str(tokens.get("version") or "23.0.0").strip()
+    version = str(tokens.get("version") or "23.0.1").strip()
     dist_dir = Path(output_dir).resolve() if output_dir is not None else (root / ".nomos42_data" / "dist")
     dist_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(dist_dir, 0o700)

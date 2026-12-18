@@ -2,7 +2,7 @@ schema_version: "1.2"
 skill:
   id: nomos42-sovereign-governance
   name: Nomos-42 Sovereign AI Governance & Publishing Gate
-  version: 23.0.0
+  version: 23.0.1
   ecosystem: openclaw_clawhub
   license: Apache-2.0
   runtime:

@@ -305,7 +305,7 @@ def build_openapi_v1_spec() -> dict[str, Any]:
             op["x-openai-isConsequential"] = op_id == "spoolHumanStepUpTicket"
     paths["/v1/export"]["get"]["parameters"] = [{"name": "format", "in": "query", "required": False,
                                                  "schema": {"type": "string", "enum": list(EXPORT_FORMATS), "default": "oscal"}}]
-    info = {"title": "CompliAhead Local Sovereign Gateway", "version": "23.0.0", "description": OPENAPI_DESCRIPTION}
+    info = {"title": "CompliAhead Local Sovereign Gateway", "version": "23.0.1", "description": OPENAPI_DESCRIPTION}
     doc = {"openapi": "3.1.0", "info": info, "servers": list(OPENAPI_SERVERS), "paths": paths,
            "components": {"securitySchemes": {"BearerAuth": {"type": "http", "scheme": "bearer"}}, "schemas": _REQUEST_SCHEMAS}}
     return json.loads(json.dumps(doc))  # no caller can mutate the shared schema constants through the result

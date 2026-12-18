@@ -12,7 +12,7 @@ and Dual-Opus adversarial concurrency/escaping/wheel-mode remediations:
    `client_id` extraction on `POST /oauth/token`.
 4. Concurrent `build_full_audit_binder()` + `build_auditor_pack_zip_bytes()` race-freedom (skipping
    `.tmp` dotfiles), `os_service.py` control-char rejection & wheel-mode fallback, worker deregistration,
-   `brand-sync` alignment across 18 surfaces, and deterministic `compliahead-openai-plugin-23.0.0.zip`.
+   `brand-sync` alignment across 18 surfaces, and deterministic `compliahead-openai-plugin-23.0.1.zip`.
 5. `GET /v1/openapi.json` returns an OpenAPI 3.1 `paths` object (a dict keyed by route), matching the GPT Action YAML.
 6. Wave 5 Lane 3 adversarial pass: JSON/YAML OpenAPI parity, binder signer pinning (a real openssl P-256 signature), the
    binder-path symlink race, hostile REST/remote input answered with 4xx, deeply nested JSON on the REST and stdio servers,
@@ -387,7 +387,7 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             gw = DualModeOpenApiMcpGateway(workspace_root=self._create_sandbox_ws(tmp), bearer_token="b" * 40)
             code, spec = gw.dispatch_rest_request("GET", "/v1/openapi.json")
-        self.assertEqual((code, spec["openapi"], spec["info"]["version"]), (200, "3.1.0", "23.0.0"))
+        self.assertEqual((code, spec["openapi"], spec["info"]["version"]), (200, "3.1.0", "23.0.1"))
         self.assertIsInstance(spec["paths"], dict)
         expected = {
             "/v1/health": ("get", "getGatewayHealth"), "/v1/openapi.json": ("get", "getOpenApiDocument"),
@@ -396,7 +396,7 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
             "/v1/verify-binder": ("post", "verifyComplianceBinder"),
         }
         yaml_text = (ROOT / "platforms/agent_ecosystems/openapi_gpt_action.yaml").read_text(encoding="utf-8")
-        self.assertTrue(yaml_text.startswith("openapi: 3.1.0\n") and "  version: 23.0.0\n" in yaml_text)
+        self.assertTrue(yaml_text.startswith("openapi: 3.1.0\n") and "  version: 23.0.1\n" in yaml_text)
         for route, (method, op_id) in expected.items():
             with self.subTest(route=route):
                 op = spec["paths"][route][method]

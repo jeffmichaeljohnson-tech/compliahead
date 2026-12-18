@@ -22,7 +22,7 @@ _SAFE_PY_BASENAME_RE: re.Pattern[str] = re.compile(r"^python(?:\d+(?:\.\d+)*t?)?
 
 DEFAULT_BRAND_TOKENS: dict[str, Any] = {
     "schema_version": "1.0.0",
-    "version": "23.0.0",
+    "version": "23.0.1",
     "codename": "CompliAhead",
     "display_name": "CompliAhead",
     "slug": "compliahead",

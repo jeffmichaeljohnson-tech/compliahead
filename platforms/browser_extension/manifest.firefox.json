@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CompliAhead: AI Compliance Check",
-  "version": "23.0.0",
+  "version": "23.0.1",
   "description": "Zero-knowledge local C2PA 2.1 & ISCC provenance shadow for web AI generation studios. Zero raw pixels or prompts leave the device.",
   "permissions": [
     "storage",

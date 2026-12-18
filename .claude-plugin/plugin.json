@@ -1,6 +1,6 @@
 {
   "name": "compliahead",
-  "version": "23.0.0",
+  "version": "23.0.1",
   "description": "CompliAhead: AI compliance check, compliance gaps scanner, ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, C2PA provenance, IPA trademark vetter, and 7-gate publish blocker. Conformity: NOT CLAIMED.",
   "author": {
     "name": "Jeffrey Michael Johnson",

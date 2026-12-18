@@ -73,12 +73,12 @@ class TestStagedManifests(unittest.TestCase):
         raw = (STAGED / "claude_marketplace_v23.json").read_bytes()
         self.assertEqual(raw, MKT.read_bytes())
         plugin = json.loads(raw)["plugins"][0]
-        self.assertEqual((plugin["name"], plugin["version"], plugin["source"]), ("compliahead", "23.0.0", "./"))
+        self.assertEqual((plugin["name"], plugin["version"], plugin["source"]), ("compliahead", "23.0.1", "./"))
 
     def test_plugin_manifest_fields_align_with_the_marketplace(self) -> None:
         doc = json.loads((STAGED / "claude_plugin_v23.json").read_text(encoding="utf-8"))
         mkt_plugin = json.loads(MKT.read_text(encoding="utf-8"))["plugins"][0]
-        self.assertEqual((doc["name"], doc["version"], doc["description"]), ("compliahead", "23.0.0", mkt_plugin["description"]))
+        self.assertEqual((doc["name"], doc["version"], doc["description"]), ("compliahead", "23.0.1", mkt_plugin["description"]))
         self.assertEqual((doc["license"], doc["homepage"], doc["keywords"]), (mkt_plugin["license"], mkt_plugin["homepage"], mkt_plugin["keywords"]))
 
     def test_mcp_root_is_portable_and_the_plugin_override_and_skills_path_match_the_installed_layout(self) -> None:
@@ -171,7 +171,7 @@ class TestVerifyStagedBundle(unittest.TestCase):
                  ("claude_plugin_v23.json", {k: v for k, v in plugin.items() if k != "version"}),
                  ("claude_plugin_v23.json", dict(plugin, description="nomos42 22.0.0")), ("claude_plugin_v23.json", dict(plugin, name="Nomos42")),
                  ("claude_marketplace_v23.json", dict(mkt, plugins=[dict(mkt["plugins"][0], version="22.0.0")])),
-                 ("claude_marketplace_v23.json", dict(mkt, plugins=[mkt["plugins"][0], dict(mkt["plugins"][0], version="23.0.1")])))
+                 ("claude_marketplace_v23.json", dict(mkt, plugins=[mkt["plugins"][0], dict(mkt["plugins"][0], version="23.0.0")])))
         for name, doc in cases:
             with self.subTest(name=name, doc=sorted(doc)):
                 self.assertEqual(self._violations(name, json.dumps(doc)), [f"STALE_VERSION:{name}"])

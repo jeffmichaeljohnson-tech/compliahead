@@ -28,7 +28,7 @@ OWNED = ("bootstrap/brand_extended_surfaces.py", "bootstrap/brand_sync.py", SWIF
          "scripts/build_macos_app_bundle.py", f"{VA}/ios_companion/project.yml", "tests/test_v1_nw_lane4_extended_brand_and_companion_guards.py")
 LOC = {"bootstrap/brand_extended_surfaces.py": 200, "bootstrap/brand_sync.py": 280, OWNED[-1]: 380}
 NODE, SWIFT = shutil.which("node") or ("/opt/homebrew/bin/node" if Path("/opt/homebrew/bin/node").exists() else None), shutil.which("swift")
-VER, OLD = "23.0.0", "22.0.0"
+VER, OLD = "23.0.1", "22.0.0"
 WG = "platforms/winget/CompliAhead.Studio"
 # One drift per extended surface, in the detector's file order: (path, exact text replaced once, replacement).
 DRIFTS = (
@@ -44,10 +44,10 @@ DRIFTS = (
 EXTRA_DRIFTS = (  # second-axis drifts the first table does not reach
     ("apps/desktop_shell/src-tauri/tauri.conf.json", '"withGlobalTauri": false,', '"withGlobalTauri": false, "extraKey": 1,'),
     (f"{VA}/ios_companion/project.yml", "        PRODUCT_NAME: CompliAheadMobile\n", f"        PRODUCT_NAME: CompliAheadMobile\n        MARKETING_VERSION: {OLD}\n"),
-    (CASK, 'url "https://', 'url "' + PLAIN), (f"{VA}/ios_companion/Info.plist", "<string>230000</string>", "<string>220000</string>"),
+    (CASK, 'url "https://', 'url "' + PLAIN), (f"{VA}/ios_companion/Info.plist", "<string>230001</string>", "<string>220000</string>"),
     (f"{VA}/wearos/build.gradle.kts", 'applicationId = "org.compliahead.watch"', 'applicationId = "org.compliahead.watch"\n        applicationId = "org.other.watch"'),
     ("platforms/mcp_registry/registry_submission.server.json", f'"version": "{VER}",\n      "runtimeHint"', f'"version": "{OLD}",\n      "runtimeHint"'),
-    (f"{VA}/wearos/build.gradle.kts", "versionCode = 230000", "versionCode = 220000"), (CASK, "v#{version}/CompliAhead_#{version}", f"v{OLD}/CompliAhead_{OLD}"),
+    (f"{VA}/wearos/build.gradle.kts", "versionCode = 230001", "versionCode = 220000"), (CASK, "v#{version}/CompliAhead_#{version}", f"v{OLD}/CompliAhead_{OLD}"),
     (f"{WG}.installer.yaml", f"download/v{VER}/CompliAhead_{VER}", f"download/v{OLD}/CompliAhead_{OLD}"), (f"{WG}.installer.yaml", "InstallerUrl: https://", "InstallerUrl: " + PLAIN))
 MV, SHA = "ManifestVersion: 1.6.0", "    InstallerSha256:"  # anchors for second-value drifts written in a shape a strict reader skips
 EXTRA_DRIFTS += tuple((f"platforms/winget/CompliAhead.Studio{n}.yaml", MV, MV + add) for n, add in (("", f"\nPackageVersion : {OLD}"),
@@ -57,20 +57,20 @@ EXTRA_DRIFTS += tuple((f"platforms/winget/CompliAhead.Studio{n}.yaml", MV, MV + 
     (f"{VA}/ios_companion/project.yml", "BUNDLE_IDENTIFIER: org.compliahead.watch", "BUNDLE_IDENTIFIER: org.other.watch"),
     (f"{VA}/ios_companion/project.yml", (m := "org.compliahead.mobile\n"), m + "        PRODUCT_BUNDLE_IDENTIFIER: org.other.mobile\n"),
     (f"{VA}/ios_companion/project.yml", "        PRODUCT_NAME: CompliAheadMobile\n", f'        PRODUCT_NAME: CompliAheadMobile\n        "MARKETING_VERSION": {OLD}\n'),
-    (f"{VA}/ios_companion/project.yml", 'PRODUCT_NAME: CompliAheadWatch\n        MARKETING_VERSION: "23.0.0"\n', "PRODUCT_NAME: CompliAheadWatch\n"),
-    (f"{VA}/wearos/build.gradle.kts", "versionCode = 230000", "versionCode = 230000\n        android.defaultConfig.versionCode = 220000"),
+    (f"{VA}/ios_companion/project.yml", 'PRODUCT_NAME: CompliAheadWatch\n        MARKETING_VERSION: "23.0.1"\n', "PRODUCT_NAME: CompliAheadWatch\n"),
+    (f"{VA}/wearos/build.gradle.kts", "versionCode = 230001", "versionCode = 230001\n        android.defaultConfig.versionCode = 220000"),
     (CASK, "  name ", f'  on_arm do\n    url "{PLAIN}x.example/x.dmg"\n  end\n  name '), (CASK, "  name ", f'  desc "x"; version "{OLD}"\n  name '),
     (CASK, "  name ", "=begin\n=end\n  name "), (f"{VA}/ios_companion/project.yml", "INFOPLIST_FILE: Info.plist", "INFOPLIST_FILE: Other.plist"),
-    *((f"{VA}/wearos/build.gradle.kts", "versionCode = 230000", f"versionCode = 230000\n        {s}") for s in ('versionNameSuffix = "-rc1"', 'applicationIdSuffix = ".p"')))
-GRADLE, PYML, VC = f"{VA}/wearos/build.gradle.kts", f"{VA}/ios_companion/project.yml", "versionCode = 230000"
+    *((f"{VA}/wearos/build.gradle.kts", "versionCode = 230001", f"versionCode = 230001\n        {s}") for s in ('versionNameSuffix = "-rc1"', 'applicationIdSuffix = ".p"')))
+GRADLE, PYML, VC = f"{VA}/wearos/build.gradle.kts", f"{VA}/ios_companion/project.yml", "versionCode = 230001"
 ACCEPTED = (  # legitimate edits a line reader must not report: comments, livecheck, `verified:`, a second name, nested keys
     (GRADLE, VC, VC + "  // build number"), (GRADLE, VC, "/*\n         * versionCode = 220000 was the beta\n         */\n        " + VC),
     (CASK, "  name ", "  livecheck do\n    url :url\n  end\n  name "), (CASK, '_universal.dmg"', '_universal.dmg",\n      verified: "github.com/compliahead/"'),
     (CASK, '  name "CompliAhead Studio"\n', '  name "CompliAhead Studio"\n  name "CompliAhead"\n'),
     (f"{WG}.installer.yaml", MV, MV + "\nDependencies:\n  PackageDependencies:\n    - PackageIdentifier: Microsoft.VCRedist.2015+.x64"),
     (f"{WG}.locale.en-US.yaml", MV, MV + "\nReleaseNotes: PackageVersion bumped for this release"),
-    (PYML, 'CompliAheadWatch\n        MARKETING_VERSION: "23.0.0"', "CompliAheadWatch\n        MARKETING_VERSION: '23.0.0'"),
-    (PYML, 'CompliAheadMobile\n        MARKETING_VERSION: "23.0.0"', 'CompliAheadMobile\n        MARKETING_VERSION: "23.0.0"  # mirrors Info.plist'))
+    (PYML, 'CompliAheadWatch\n        MARKETING_VERSION: "23.0.1"', "CompliAheadWatch\n        MARKETING_VERSION: '23.0.1'"),
+    (PYML, 'CompliAheadMobile\n        MARKETING_VERSION: "23.0.1"', 'CompliAheadMobile\n        MARKETING_VERSION: "23.0.1"  # mirrors Info.plist'))
 
 
 _text = lambda rel: (ROOT / rel).read_text(encoding="utf-8")  # noqa: E731

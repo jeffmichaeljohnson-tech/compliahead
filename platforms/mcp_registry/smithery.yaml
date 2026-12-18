@@ -1,5 +1,5 @@
 name: compliahead
-version: "23.0.0"
+version: "23.0.1"
 title: "CompliAhead — AI Compliance, Gaps & ISO 42001 Check"
 description: "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA with tamper-evident WORM gates."
 repository: "https://github.com/compliahead/compliahead"

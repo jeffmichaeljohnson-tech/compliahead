@@ -342,7 +342,7 @@ class TestStaticSurfaceHygiene(unittest.TestCase):
     def test_marketplace_brand_fields_and_studio_lists_stay_aligned(self) -> None:
         d = json.loads((ROOT / "platforms/claude_marketplace/marketplace.json").read_text(encoding="utf-8"))
         plugin = d["plugins"][0]
-        self.assertEqual((plugin["name"], plugin["version"], plugin["source"]), ("compliahead", "23.0.0", "./"))
+        self.assertEqual((plugin["name"], plugin["version"], plugin["source"]), ("compliahead", "23.0.1", "./"))
         # `claude plugin validate` flags `categories` as unknown and asks for a marketplace description (measured 2026-11-01).
         self.assertTrue("CompliAhead" in plugin["description"] and "description" in d and "categories" not in plugin and plugin["tags"])
         chk = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bootstrap/brand_sync.py"), "--check"], cwd=str(ROOT),
@@ -366,14 +366,14 @@ class TestStaticSurfaceHygiene(unittest.TestCase):
             self.assertEqual((ROOT / "patches/staged/claude_marketplace_v23.json").read_bytes(), mkt)
             rels = ("patches/staged/claude_plugin_v23.json", "patches/staged/mcp_root_v23.json")
         plugin, mcp = (json.loads((ROOT / r).read_text(encoding="utf-8")) for r in rels)
-        self.assertEqual((plugin["name"], plugin["version"], plugin["description"]), ("compliahead", "23.0.0", mkt_doc["plugins"][0]["description"]))
+        self.assertEqual((plugin["name"], plugin["version"], plugin["description"]), ("compliahead", "23.0.1", mkt_doc["plugins"][0]["description"]))
         self.assertEqual(server := mcp["mcpServers"]["compliahead"], {"command": "python3", "args": ["-I", "mcp/compliahead_mcp_server.py"], "env": {"PYTHONSAFEPATH": "1", "PYTHONNOUSERSITE": "1"}})
         argv = [sys.executable, "-B", *(str(ROOT / a) if a.endswith(".py") else a for a in server["args"])]  # relative to the project root
         with tempfile.TemporaryDirectory() as cwd:
             out = subprocess.run(argv, input='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n', cwd=cwd, capture_output=True,
                                  env={"PYTHONSAFEPATH": "1", "PYTHONNOUSERSITE": "1", "PATH": os.environ.get("PATH", "")}, text=True, timeout=60, check=False)
         info = json.loads(out.stdout or "{}").get("result", {}).get("serverInfo", {})
-        self.assertEqual((info.get("name"), info.get("version")), ("compliahead", "23.0.0"), out.stderr)
+        self.assertEqual((info.get("name"), info.get("version")), ("compliahead", "23.0.1"), out.stderr)
 
 
 if __name__ == "__main__":

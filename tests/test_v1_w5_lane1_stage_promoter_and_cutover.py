@@ -259,7 +259,7 @@ class TestPackageChecksumUpdater(_Trees):
         super().setUp()
         for rel in (pkg.CASK_REL, pkg.WINGET_REL):
             _put(self.ws, rel, re.sub(rb'(?i)(sha256\s+"|InstallerSha256:\s*")[0-9a-f]{64}(")', rb'\g<1>' + ZERO.encode() + rb'\g<2>', (ROOT / rel).read_bytes(), count=1))
-        self.dmg, self.msi = (_put(self.tmp, name, os.urandom(4096)) for name in ("CompliAhead_23.0.0_universal.dmg", "CompliAhead_23.0.0_x64_en-US.msi"))
+        self.dmg, self.msi = (_put(self.tmp, name, os.urandom(4096)) for name in ("CompliAhead_23.0.1_universal.dmg", "CompliAhead_23.0.1_x64_en-US.msi"))
 
     def run_pkg(self, *argv: str) -> tuple[int, dict]:
         return _call(pkg.main, ["--workspace-root", str(self.ws), *argv])
@@ -292,7 +292,7 @@ class TestPackageChecksumUpdater(_Trees):
                 code, out = self.run_pkg(*argv, "--apply")
                 self.assertEqual(code, 2)
                 self.assertIn(needle, out["error"])
-        self.assertIn("ARTIFACT_NAME_MISMATCH:CompliAhead_23.0.0_x64_en-US.msi!=CompliAhead_23.0.0_universal.dmg", self.run_pkg("--dmg", str(self.msi), "--apply")[1]["error"])
+        self.assertIn("ARTIFACT_NAME_MISMATCH:CompliAhead_23.0.1_x64_en-US.msi!=CompliAhead_23.0.1_universal.dmg", self.run_pkg("--dmg", str(self.msi), "--apply")[1]["error"])
         real_read, before, reads = pkg.read_manifest, (self.ws / pkg.CASK_REL).read_bytes(), iter((False, True))
         drift = lambda ws, rel: (lambda d, m: (d + b"# edited\n" if next(reads) else d, m))(*real_read(ws, rel))  # noqa: E731
         with mock.patch.object(pkg, "read_manifest", drift):
@@ -320,12 +320,12 @@ class TestPackageChecksumUpdater(_Trees):
         env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "LANG") if k in os.environ} | {"COMPLIAHEAD_ROOT": str(self.ws)}
         render = lambda *argv: json.loads(subprocess.run([PY, "-I", str(ROOT / "scripts/category_b_desktop_notarize.py"), *argv], capture_output=True, text=True,  # noqa: E731
                                                          env=env, cwd=str(self.ws), timeout=120, check=True).stdout)["files"]
-        cask = (self.ws / pkg.CASK_REL).read_text(encoding="utf-8").replace("#{version}", "23.0.0")
+        cask = (self.ws / pkg.CASK_REL).read_text(encoding="utf-8").replace("#{version}", "23.0.1")
         url = re.search(r'\n  url "([^"]+)"', cask).group(1)
-        rendered = render("render-homebrew", "--version", "23.0.0", "--sha256", dmg_sha, "--url", url)["compliahead-studio.rb"]
+        rendered = render("render-homebrew", "--version", "23.0.1", "--sha256", dmg_sha, "--url", url)["compliahead-studio.rb"]
         self.assertEqual(rendered.splitlines(), [ln for ln in cask.splitlines() if not ln.startswith("#")])
         inst = (self.ws / pkg.WINGET_REL).read_text(encoding="utf-8")
-        files = render("render-winget", "--version", "23.0.0", "--sha256", msi_sha, "--url", re.search(r"InstallerUrl: (\S+)", inst).group(1))
+        files = render("render-winget", "--version", "23.0.1", "--sha256", msi_sha, "--url", re.search(r"InstallerUrl: (\S+)", inst).group(1))
         kv = lambda s: {k: v.strip('"') for k, v in re.findall(r"^\s*-?\s*([A-Za-z0-9]+): (.+)$", s, re.M)}  # noqa: E731  (render quotes values)
         self.assertEqual(kv(files["CompliAhead.Studio.installer.yaml"]), kv(inst))
 

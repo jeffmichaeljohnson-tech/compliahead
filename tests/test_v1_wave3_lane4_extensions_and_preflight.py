@@ -88,7 +88,7 @@ class TestPublicMcpEntrypoint(unittest.TestCase):
     def test_initialize_reports_brand_slug_and_store_title(self) -> None:
         tokens = load_brand_tokens(ROOT)
         info = pub.handle_jsonrpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize"})["result"]["serverInfo"]
-        self.assertEqual((info["name"], info["title"], info["version"]), ("compliahead", tokens["store_title"], "23.0.0"))
+        self.assertEqual((info["name"], info["title"], info["version"]), ("compliahead", tokens["store_title"], "23.0.1"))
         self.assertNotIn("nomos", json.dumps(info).casefold())
         with tempfile.TemporaryDirectory() as tmp:  # a scanned workspace's own brand tokens must not rename the server
             ws = _workspace(tmp)
@@ -263,7 +263,7 @@ class TestReleaseBuildAndStorePreflight(unittest.TestCase):
     def test_wheel_ships_entrypoint_and_only_compliahead_console_script(self) -> None:
         with zipfile.ZipFile(self.rep["wheel"]["wheel_path"]) as zf:
             names = zf.namelist()
-            entry_points = zf.read("compliahead-23.0.0.dist-info/entry_points.txt").decode("utf-8")
+            entry_points = zf.read("compliahead-23.0.1.dist-info/entry_points.txt").decode("utf-8")
         self.assertIn("compliahead_mcp/compliahead_mcp_server.py", names)
         self.assertFalse([n for n in names if n.startswith("mcp/")])
         self.assertEqual(_console_names(entry_points), ["compliahead"])  # so `nomos` is not registered

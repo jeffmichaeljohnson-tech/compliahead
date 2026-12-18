@@ -1,6 +1,6 @@
 {
   "name": "compliahead",
-  "version": "23.0.0",
+  "version": "23.0.1",
   "encoding": "config = base64(JSON with sorted keys, compact separators), percent-encoded in the query string",
   "deeplink": "cursor://anysphere.cursor-deeplink/mcp/install?name=compliahead&config=eyJ1cmwiOiJodHRwczovL2NvbXBsaWFoZWFkLm9yZy9tY3AifQ%3D%3D",
   "config": {

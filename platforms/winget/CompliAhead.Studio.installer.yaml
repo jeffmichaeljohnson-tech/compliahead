@@ -6,14 +6,14 @@
 #   /opt/homebrew/bin/python3 -I scripts/update_package_manager_checksums.py --win-installer <signed.msi> --dry-run
 # review the old/new token it prints, then repeat with --apply. It rewrites only the InstallerSha256 token (uppercase) and
 # keeps every other byte; `--check-placeholders` exits 0 once neither manifest holds the all-zero value.
-# The MSI must keep the file name InstallerUrl below ends with (CompliAhead_23.0.0_x64_en-US.msi); any other name is
+# The MSI must keep the file name InstallerUrl below ends with (CompliAhead_23.0.1_x64_en-US.msi); any other name is
 # refused with ARTIFACT_NAME_MISMATCH, so the DMG and the MSI cannot be swapped.
 PackageIdentifier: CompliAhead.Studio
-PackageVersion: 23.0.0
+PackageVersion: 23.0.1
 InstallerType: msi
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/compliahead/compliahead/releases/download/v23.0.0/CompliAhead_23.0.0_x64_en-US.msi
+    InstallerUrl: https://github.com/compliahead/compliahead/releases/download/v23.0.1/CompliAhead_23.0.1_x64_en-US.msi
     InstallerSha256: "0000000000000000000000000000000000000000000000000000000000000000"
 ManifestType: installer
 ManifestVersion: 1.6.0

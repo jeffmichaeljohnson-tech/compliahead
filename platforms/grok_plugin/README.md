@@ -6,7 +6,7 @@ Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks
 
 | Path | Purpose |
 | --- | --- |
-| `plugin.json`, `.grok-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.0.0`, `mcpServers: ./.mcp.json`) |
+| `plugin.json`, `.grok-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.0.1`, `mcpServers: ./.mcp.json`) |
 | `.mcp.json` | Local stdio server (`python3 -I scripts/run_mcp_bridge.py`) and remote Streamable HTTP server (`https://compliahead.org/mcp`) |
 | `hooks/hooks.json` | Lifecycle hooks; each runs `python3 -I "${GROK_PLUGIN_ROOT:-.}/scripts/hook_runner.py" <phase>` |
 | `scripts/hook_runner.py` | Hook runner. It delegates to `platforms/codex_plugin/scripts/hook_runner.py`, or to `scripts/hooks/pre_tool_gate.py` and `scripts/hooks/stop_gate.py` |
@@ -35,7 +35,7 @@ Resolve the SHA from a reviewed checkout and confirm it is exactly 40 lowercase 
 git rev-parse HEAD
 ```
 
-Short SHAs, branch names (`@main`) and tags (`@v23.0.0`) are not accepted by this project's install guidance.
+Short SHAs, branch names (`@main`) and tags (`@v23.0.1`) are not accepted by this project's install guidance.
 
 ## Hook behaviour
 
@@ -58,4 +58,4 @@ Short SHAs, branch names (`@main`) and tags (`@v23.0.0`) are not accepted by thi
 python3 -I ./compliahead dist
 ```
 
-The archive is written to `.nomos42_data/dist/compliahead-grok-plugin-23.0.0.zip`.
+The archive is written to `.nomos42_data/dist/compliahead-grok-plugin-23.0.1.zip`.

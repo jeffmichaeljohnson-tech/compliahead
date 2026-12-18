@@ -102,12 +102,12 @@ def staged_manifest_errors(name: str, raw: bytes) -> list[str]:
     errors = [f"HOST_PATH_LEAK:{name}"] if any(m in s for s in _strings(doc) for m in _HOST_PATH_MARKERS) else []
     legacy = any(t in s.lower() for s in _strings(doc) for t in ("nomos42", "22.0.0"))
     if name.endswith("claude_plugin_v23.json"):
-        if doc.get("name") != "compliahead" or doc.get("version") != "23.0.0" or legacy:
+        if doc.get("name") != "compliahead" or doc.get("version") != "23.0.1" or legacy:
             errors.append(f"STALE_VERSION:{name}")
         return errors
     if name.endswith("claude_marketplace_v23.json"):
         plugins = doc.get("plugins")
-        current = isinstance(plugins, list) and bool(plugins) and all(isinstance(p, dict) and p.get("version") == "23.0.0" for p in plugins)
+        current = isinstance(plugins, list) and bool(plugins) and all(isinstance(p, dict) and p.get("version") == "23.0.1" for p in plugins)
         return errors + ([] if current and not legacy else [f"STALE_VERSION:{name}"])
     servers = doc.get("mcpServers")
     entries = list(servers.values()) if isinstance(servers, dict) else []

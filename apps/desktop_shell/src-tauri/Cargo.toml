@@ -1,6 +1,6 @@
 [package]
 name = "compliahead-desktop-shell"
-version = "23.0.0"
+version = "23.0.1"
 description = "CompliAhead Cross-Platform Sovereign Desktop Shell (macOS, Windows, Linux)"
 authors = ["Jeffrey Michael Johnson"]
 license = "Apache-2.0"

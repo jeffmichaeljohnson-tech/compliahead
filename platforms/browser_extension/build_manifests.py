@@ -86,7 +86,7 @@ def _resolve_titles(workspace_root: Path | None = None) -> tuple[str, str, str]:
     tokens = load_brand_tokens(workspace_root or ROOT)
     codename = str(tokens.get("codename") or "CompliAhead").strip()
     slug = str(tokens.get("slug") or "compliahead").strip().lower()
-    version = str(tokens.get("version") or "23.0.0").strip()
+    version = str(tokens.get("version") or "23.0.1").strip()
     chrome_title = f"{codename}: AI Compliance Check"[:45]
     return chrome_title, slug, version
 

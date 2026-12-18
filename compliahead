@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CompliAhead (`./compliahead`) Portable CLI Wrapper (`v23.0.0`).
+CompliAhead (`./compliahead`) Portable CLI Wrapper (`v23.0.1`).
 Delegates to `bootstrap.cli_main:main` after sanitizing `sys.path` and `os.umask(0o077)`.
 """
 

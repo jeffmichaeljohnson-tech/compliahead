@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "compliahead-autopilot",
-  "version": "23.0.0",
+  "version": "23.0.1",
   "description": "Autonomous 24/7 AI compliance autopilot that installs persistent OS background services, watches files & cloud projects, auto-drafts fixes, and builds auditor-ready ISO 42001, EU AI Act, GDPR & C2PA binders.",
   "author": {
     "name": "Jeffrey Michael Johnson",

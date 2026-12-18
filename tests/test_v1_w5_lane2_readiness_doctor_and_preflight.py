@@ -156,14 +156,14 @@ class TestPreflightHelpAndOfflineFixtures(unittest.TestCase):
             tmp = Path(os.path.realpath(raw))
             (art := tmp / "artifact.bin").write_bytes(b"fixture artifact\n")
             (scratch := tmp / "scratch").mkdir(mode=0o700)
-            self.assertEqual(helpers.rehearse_signed_updater_manifest(scratch, art, "23.0.0"), [])
+            self.assertEqual(helpers.rehearse_signed_updater_manifest(scratch, art, "23.0.1"), [])
             if sys.platform != "win32": self.assertEqual(stat.S_IMODE(os.lstat(scratch / "updater_fixture_key.pem").st_mode), 0o600)
-            self.assertTrue((scratch / "signer/.nomos42_data/tmp").is_dir() and json.loads((scratch / "latest.json").read_text())["version"] == "23.0.0")
+            self.assertTrue((scratch / "signer/.nomos42_data/tmp").is_dir() and json.loads((scratch / "latest.json").read_text())["version"] == "23.0.1")
             real = helpers.importlib.import_module("apps.desktop_shell.updater_verifier").verify_update
             cases = (("23.0", contextlib.nullcontext(), "VERSION"),  # the builder refuses a non-semver version
-                     ("23.0.0", mock.patch("apps.desktop_shell.updater_verifier.verify_update", side_effect=lambda m, p, a, c, k: real(m, p, a + b"x", c, k)),
+                     ("23.0.1", mock.patch("apps.desktop_shell.updater_verifier.verify_update", side_effect=lambda m, p, a, c, k: real(m, p, a + b"x", c, k)),
                       "DIGEST_MISMATCH"),  # artifact bytes changed after signing
-                     ("23.0.0", mock.patch("bootstrap.authority_signer.generate_private_pem", side_effect=subprocess.TimeoutExpired("openssl", 30)), "TimeoutExpired"))
+                     ("23.0.1", mock.patch("bootstrap.authority_signer.generate_private_pem", side_effect=subprocess.TimeoutExpired("openssl", 30)), "TimeoutExpired"))
             for n, (version, patcher, needle) in enumerate(cases):
                 (scratch2 := tmp / f"s{n}").mkdir(mode=0o700)
                 with self.subTest(needle=needle), patcher:
@@ -330,7 +330,7 @@ class TestRegistryCliWiringAndHygiene(unittest.TestCase):
     def test_both_registry_manifests_bind_to_compliahead_org(self) -> None:
         srv, sub = (json.loads((ROOT / rel).read_text(encoding="utf-8")) for rel in doc.REGISTRY_FILES)
         for d in (srv, sub):
-            self.assertEqual((d["name"], d["version"], d["remotes"][0]["url"]), ("org.compliahead/compliahead", "23.0.0", "https://compliahead.org/mcp"))
+            self.assertEqual((d["name"], d["version"], d["remotes"][0]["url"]), ("org.compliahead/compliahead", "23.0.1", "https://compliahead.org/mcp"))
             self.assertEqual((d["repository"], d["packages"][0]["identifier"]), ({"url": "https://github.com/compliahead/compliahead", "source": "github"}, "compliahead"))
         self.assertEqual(srv["transports"], [{"type": "stdio", "command": "python3", "args": ["-I", "mcp/compliahead_mcp_server.py"]},
                                              {"type": "streamable-http", "url": "https://compliahead.org/mcp"}])
