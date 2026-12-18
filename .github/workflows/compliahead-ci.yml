@@ -151,6 +151,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_TEMP) {
+            $rtDrive = (Get-Item ([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP))).PSDrive.Name
+            $curTempDrive = (Get-Item ([System.IO.Path]::GetPathRoot($env:TEMP))).PSDrive.Name
+            if ((Get-PSDrive $rtDrive).Free -gt (Get-PSDrive $curTempDrive).Free) {
+              $pyTmp = Join-Path $env:RUNNER_TEMP 'py_tmp'
+              New-Item -ItemType Directory -Force -Path $pyTmp | Out-Null
+              $env:TEMP = $pyTmp
+              $env:TMP = $pyTmp
+              "TEMP=$pyTmp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+              "TMP=$pyTmp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            }
+          }
           $drive = (Get-Item .).PSDrive.Name
           $tempDrive = (Get-Item ([System.IO.Path]::GetPathRoot($env:TEMP))).PSDrive.Name
           $free = (Get-PSDrive $drive).Free

@@ -189,7 +189,7 @@ jobs:
 
       - name: Stage the standalone Python runtime for the bundle
         shell: bash
-        run: python -I scripts/stage_tauri_runtime.py --stage-dir "${RUNNER_TEMP}/tauri_stage"
+        run: python -I scripts/stage_tauri_runtime.py --stage-dir "${RUNNER_TEMP}/tauri_stage" --relative-to apps/desktop_shell/src-tauri
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable

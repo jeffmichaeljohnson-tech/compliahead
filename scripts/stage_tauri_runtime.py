@@ -84,12 +84,19 @@ def verify_staged_runtime(runtime_dir: Path) -> dict[str, Any]:
     return {"ok": not problems, "problems": problems, "files_staged": count, "tree_sha256": digest.hexdigest()}
 
 
-def build_tauri_bundle_overlay(runtime_dir: Path) -> dict[str, Any]:
+def build_tauri_bundle_overlay(runtime_dir: Path, relative_to: Path | None = None) -> dict[str, Any]:
     """Tauri v2 `--config` merge patch mapping the staged directory to `compliahead_runtime/` in the bundle."""
-    return {"bundle": {"resources": {Path(runtime_dir).resolve().as_posix() + "/": f"{RUNTIME_DIR_NAME}/"}}}
+    resolved = Path(runtime_dir).resolve()
+    src_key = resolved.as_posix()
+    if relative_to is not None:
+        try:
+            src_key = Path(os.path.relpath(resolved, Path(relative_to).resolve())).as_posix()
+        except ValueError:
+            src_key = resolved.as_posix()
+    return {"bundle": {"resources": {src_key.rstrip("/") + "/": f"{RUNTIME_DIR_NAME}/"}}}
 
 
-def stage_tauri_runtime(stage_dir: Path, workspace_root: Path | None = None) -> dict[str, Any]:
+def stage_tauri_runtime(stage_dir: Path, workspace_root: Path | None = None, relative_to: Path | None = None) -> dict[str, Any]:
     """Stage `<stage_dir>/compliahead_runtime/` and `<stage_dir>/tauri.bundle.overlay.json`; refuses a non-empty target."""
     ws = Path(workspace_root or ROOT).resolve()
     stage = Path(stage_dir).absolute()
@@ -109,19 +116,19 @@ def stage_tauri_runtime(stage_dir: Path, workspace_root: Path | None = None) -> 
     report = verify_staged_runtime(runtime_dir)
     if not report["ok"]:
         raise PermissionError(f"STAGED_RUNTIME_REJECTED:{report['problems'][:5]}")
-    overlay = build_tauri_bundle_overlay(runtime_dir)
+    overlay = build_tauri_bundle_overlay(runtime_dir, relative_to=relative_to)
     _write_regular_file(overlay_path, (json.dumps(overlay, indent=2, sort_keys=True) + "\n").encode("utf-8"), 0o644)
     return {"status": "TAURI_RUNTIME_STAGED", "runtime_dir": str(runtime_dir), "overlay_path": str(overlay_path), "overlay": overlay, **report}
 
 
 def main(argv: list[str] | None = None) -> int:
-    """`python -I scripts/stage_tauri_runtime.py --stage-dir DIR [--workspace DIR]`."""
+    """`python -I scripts/stage_tauri_runtime.py --stage-dir DIR [--workspace DIR] [--relative-to DIR]`."""
     os.umask(0o077)
     args = list(sys.argv[1:] if argv is None else argv)
     opts: dict[str, str] = {}
     idx = 0
     while idx < len(args):
-        if args[idx] in ("--stage-dir", "--workspace") and idx + 1 < len(args):
+        if args[idx] in ("--stage-dir", "--workspace", "--relative-to") and idx + 1 < len(args):
             opts[args[idx]], idx = args[idx + 1], idx + 2
         else:
             sys.stdout.write(json.dumps({"error": f"UNKNOWN_ARGUMENT:{args[idx][:60]}"}) + "\n")
@@ -130,7 +137,11 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(json.dumps({"error": "STAGE_DIR_REQUIRED"}) + "\n")
         return 2
     try:
-        report = stage_tauri_runtime(Path(opts["--stage-dir"]), Path(opts["--workspace"]) if opts.get("--workspace") else None)
+        report = stage_tauri_runtime(
+            Path(opts["--stage-dir"]),
+            Path(opts["--workspace"]) if opts.get("--workspace") else None,
+            Path(opts["--relative-to"]) if opts.get("--relative-to") else None,
+        )
     except (OSError, ValueError) as exc:
         sys.stdout.write(json.dumps({"error": f"{type(exc).__name__}:{str(exc)[:200]}"}, sort_keys=True) + "\n")
         return 2

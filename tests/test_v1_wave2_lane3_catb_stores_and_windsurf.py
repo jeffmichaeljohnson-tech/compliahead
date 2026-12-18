@@ -18,7 +18,7 @@ from scripts import category_b_desktop_notarize as notar, category_b_domain_and_
 from scripts.build_extension_archives import build_windsurf_plugin_archive  # noqa: E402
 from scripts.build_macos_app_bundle import render_icon_png  # noqa: E402
 from scripts.build_release_distributions import build_all_release_distributions  # noqa: E402
-from scripts.stage_tauri_runtime import stage_tauri_runtime, verify_staged_runtime  # noqa: E402
+from scripts.stage_tauri_runtime import build_tauri_bundle_overlay, stage_tauri_runtime, verify_staged_runtime  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
 PY, WS = sys.executable, ROOT / "platforms/windsurf_plugin"
@@ -325,6 +325,7 @@ class TestEdgeConfigWellKnownStagerAndSigning(unittest.TestCase):
             rt = Path((rep := stage_tauri_runtime(Path(tmp) / "stage", ROOT))["runtime_dir"])
             self.assertTrue(rep["ok"] and rep["files_staged"] > 100)
             self.assertEqual(_json(rep["overlay_path"]), {"bundle": {"resources": {rt.as_posix() + "/": "compliahead_runtime/"}}})
+            self.assertEqual(build_tauri_bundle_overlay(rt, relative_to=Path(tmp) / "a/b")["bundle"]["resources"], {"../../stage/compliahead_runtime/": "compliahead_runtime/"})
             self.assertEqual(list(rt.rglob("CORE-VALUES-MASTER.md")) + [p for p in rt.rglob("*") if ".nomos42_data" in p.parts or p.is_symlink()], [])
             probe = subprocess.run([PY, "-I", "-c", f"import sys; sys.path.insert(0, {str(rt)!r}); import platforms.agent_ecosystems.remote_mcp_apps_server, bootstrap.cli_main"], capture_output=True, text=True, timeout=120, cwd=tmp, check=False)
             self.assertEqual(probe.returncode, 0, probe.stderr[-400:])
