@@ -11,7 +11,7 @@ Builds:
 
 from __future__ import annotations
 
-import json, os, sys
+import json, os, stat, sys
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from bootstrap.brand_loader import load_brand_tokens  # noqa: E402
-from scripts.build_companion_store_assets import render_rgba_icon_png  # noqa: E402
+from scripts.build_companion_store_assets import _write_regular_file, render_rgba_icon_png  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
 
@@ -55,16 +55,20 @@ EXTENSION_CSP = (
 
 
 def render_deterministic_shield_png(size: int) -> bytes:
-    """Render a deterministic RGBA PNG (`size x size`) from the canonical CompliAhead master icon."""
+    """Render a deterministic RGBA PNG (`size x size`) from the full-bleed transparent CompliAhead mark."""
     if size < 16 or size > 1024:
         raise ValueError("ICON_SIZE_OUT_OF_RANGE")
-    return render_rgba_icon_png(size)
+    return render_rgba_icon_png(size, variant="mark_full")
 
 
 def ensure_extension_icons(target_dir: Path | None = None) -> dict[str, str]:
     """Write deterministic `icon16.png`, `icon32.png`, `icon48.png`, and `icon128.png` files with zero symlinks."""
     base = Path(target_dir or DIR)
+    if os.path.lexists(base) and not stat.S_ISDIR(os.lstat(base).st_mode):
+        raise ValueError(f"NON_DIRECTORY_EXTENSION_ROOT_REJECTED:{base}")
     icons_dir = base / "icons"
+    if os.path.lexists(icons_dir) and not stat.S_ISDIR(os.lstat(icons_dir).st_mode):
+        raise ValueError(f"NON_DIRECTORY_ICONS_DIR_REJECTED:{icons_dir}")
     icons_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(icons_dir, 0o755)
     mapping: dict[str, str] = {}
@@ -73,8 +77,7 @@ def ensure_extension_icons(target_dir: Path | None = None) -> dict[str, str]:
         dest = base / rel
         if dest.is_symlink():
             raise ValueError(f"SYMLINK_ICON_REJECTED:{dest}")
-        dest.write_bytes(render_deterministic_shield_png(sz))
-        os.chmod(dest, 0o644)
+        _write_regular_file(dest, render_deterministic_shield_png(sz))
         mapping[str(sz)] = rel
     return mapping
 

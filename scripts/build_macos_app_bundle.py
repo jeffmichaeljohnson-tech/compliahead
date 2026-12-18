@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 from bootstrap.brand_loader import load_brand_tokens  # noqa: E402
 from engine import clean_subproc_env  # noqa: E402
-from scripts.build_companion_store_assets import render_rgba_icon_png  # noqa: E402
+from scripts.build_companion_store_assets import PNG_MAGIC, _write_regular_file as _write_regular_asset, render_rgba_icon_png  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
 MACHO_MAGICS: frozenset[bytes] = frozenset({
@@ -125,14 +125,13 @@ def normalize_plist_doctype(plist_bytes: bytes) -> bytes:
 
 
 TAURI_ICONS_DIR = ROOT / "apps" / "desktop_shell" / "src-tauri" / "icons"
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-def render_icon_png(size: int) -> bytes:
-    """Deterministic 8-bit RGBA PNG rendered from the canonical 1024x1024 CompliAhead brand icon."""
+def render_icon_png(size: int, variant: str = "default") -> bytes:
+    """Deterministic 8-bit RGBA PNG rendered from the selected 1024x1024 CompliAhead brand icon variant."""
     if not 16 <= size <= 1024:
         raise ValueError(f"UNSUPPORTED_ICON_SIZE:{size}")
-    return render_rgba_icon_png(size)
+    return render_rgba_icon_png(size, variant=variant)
 
 
 def render_icns(png128: bytes, png256: bytes) -> bytes:
@@ -153,29 +152,16 @@ def render_ico(entries: list[tuple[int, bytes]]) -> bytes:
     return head + dirs + blobs
 
 
-def _write_regular_asset(path: Path, data: bytes) -> None:
-    if os.path.lexists(path) and not stat.S_ISREG(os.lstat(path).st_mode):
-        raise ValueError(f"NON_REGULAR_ICON_TARGET_REJECTED:{path.name}")
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))  # O_EXCL: never reuses a planted name
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.lexists(tmp):
-            os.unlink(tmp)
-        raise
-
-
 def build_tauri_icon_set(icons_dir: Path | None = None) -> dict[str, str]:
     """Materialize `32x32.png`, `128x128@2x.png`, `icon.icns`, `icon.ico` as regular files; returns SHA-256 per file."""
     raw_dir = Path(icons_dir or TAURI_ICONS_DIR)
     if os.path.lexists(raw_dir) and stat.S_ISLNK(os.lstat(raw_dir).st_mode):
         raise ValueError("SYMLINK_ICONS_DIR_REJECTED")
     raw_dir.mkdir(parents=True, exist_ok=True)
-    p32, p128, p256 = render_icon_png(32), render_icon_png(128), render_icon_png(256)
-    files = {"32x32.png": p32, "128x128@2x.png": p256, "icon.icns": render_icns(p128, p256), "icon.ico": render_ico([(32, p32), (256, p256)])}
+    p32 = render_icon_png(32, variant="mark_full")
+    p256_mark = render_icon_png(256, variant="mark_full")
+    p128, p256 = render_icon_png(128, variant="default"), render_icon_png(256, variant="default")
+    files = {"32x32.png": p32, "128x128@2x.png": p256, "icon.icns": render_icns(p128, p256), "icon.ico": render_ico([(32, p32), (256, p256_mark)])}
     for name, data in files.items():
         _write_regular_asset(raw_dir / name, data)
     return {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())}

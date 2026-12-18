@@ -1,0 +1,72 @@
+{
+  "conformity": "NOT CLAIMED",
+  "variants": {
+    "dark_squircle": {
+      "background": "dark_navy_squircle",
+      "destinations": [
+        "platforms/vscode_extension/icon.png",
+        "platforms/raycast_extension/icon.png",
+        "platforms/raycast_extension/assets/icon.png",
+        "platforms/raycast_extension/assets/command-icon.png",
+        "platforms/codex_plugin/assets/logo.png"
+      ],
+      "dimensions": "1024x1024",
+      "file": "compliahead_icon_dark_squircle_1024.png",
+      "sha256": "b2f1224d616051b793af584eff4913c126d7f669b35b7275a95128a7794e79f3"
+    },
+    "default": {
+      "background": "padded_white_squircle",
+      "destinations": [
+        "apps/desktop_shell/src-tauri/icons/icon.png",
+        "apps/desktop_shell/src-tauri/icons/128x128@2x.png",
+        "apps/desktop_shell/src-tauri/icons/icon.icns",
+        "CompliAheadVerifier.app/Contents/Resources/AppIcon.icns"
+      ],
+      "dimensions": "1024x1024",
+      "file": "compliahead_icon_1024.png",
+      "sha256": "5f76f204e06cc1f2a4cbdc8c0c52aea7f2cf094ec017afc89f7428177c8ea68c"
+    },
+    "light_squircle": {
+      "background": "full_white_squircle",
+      "destinations": [
+        "apps/verification/ios_companion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+        "apps/verification/watchos/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+        "apps/verification/wearos/src/main/res/mipmap-mdpi/ic_launcher.png",
+        "apps/verification/wearos/src/main/res/mipmap-hdpi/ic_launcher.png",
+        "apps/verification/wearos/src/main/res/mipmap-xhdpi/ic_launcher.png",
+        "apps/verification/wearos/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+        "apps/verification/wearos/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
+      ],
+      "dimensions": "1024x1024",
+      "file": "compliahead_icon_light_squircle_1024.png",
+      "sha256": "2586d76046850cf1ddfd62ebf10deb32b997b17b2192f5b1cf7887fa3889e7a6"
+    },
+    "mark_full": {
+      "background": "transparent_full_bleed",
+      "destinations": [
+        "platforms/browser_extension/icons/icon16.png",
+        "platforms/browser_extension/icons/icon32.png",
+        "platforms/browser_extension/icons/icon48.png",
+        "platforms/browser_extension/icons/icon128.png",
+        "platforms/codex_plugin/assets/icon-composer.png",
+        "platforms/codex_plugin/assets/icon-composer-dark.png",
+        "apps/desktop_shell/src-tauri/icons/32x32.png",
+        "apps/desktop_shell/src-tauri/icons/icon.ico",
+        "mcp_studio_logo"
+      ],
+      "dimensions": "1024x1024",
+      "file": "compliahead_icon_mark_full_1024.png",
+      "sha256": "6ee00b5a5a6e549765b27fc238d67b96c7c2c436f5ee51a8138826989e6bfc82"
+    },
+    "mark_padded": {
+      "background": "transparent_padded",
+      "destinations": [
+        "adaptive_icon_foreground",
+        "ui_overlay"
+      ],
+      "dimensions": "1024x1024",
+      "file": "compliahead_icon_mark_padded_1024.png",
+      "sha256": "60ce46ae561424114b6b5dcdbf0a49c05cbc804e2a3ace633c5c3f585d89e633"
+    }
+  }
+}

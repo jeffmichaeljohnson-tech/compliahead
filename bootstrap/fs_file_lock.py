@@ -5,7 +5,7 @@ monotonic backoff up to `timeout_sec`; Windows locks byte 0 with `msvcrt.locking
 
 from __future__ import annotations
 
-import contextlib, errno, os, stat, sys, threading, time  # noqa: E401
+import contextlib, os, stat, sys, threading, time  # noqa: E401
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -70,9 +70,8 @@ def lock_fd(fd: Any, *, shared: bool = False, timeout_sec: float | None = 10.0) 
     if _use_msvcrt() and os.fstat(num).st_size == 0:
         try:
             os.write(num, b"\0")
-        except OSError as exc:
-            if getattr(exc, "errno", None) != errno.EBADF:
-                pass
+        except OSError:
+            pass
     _acquire(num, shared, timeout_sec)
     try:
         yield num
