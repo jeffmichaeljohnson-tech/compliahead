@@ -3,7 +3,7 @@ Conformity: NOT CLAIMED. Exercises deterministic local repository artifacts with
 
 from __future__ import annotations
 
-import hashlib, json, os, stat, struct, sys, tempfile, unittest, zlib
+import hashlib, json, os, stat, struct, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +58,11 @@ class TestWave19BrandIconVariants(unittest.TestCase):
         self.assertRaisesRegex(ValueError, "PNG_IEND_OR_TRAILING_DATA_INVALID", assets.decode_png_pixels, sample + b"\x00")
         bad_len_iend = assets._png_chunk(b"IEND", b"x")
         self.assertRaisesRegex(ValueError, "PNG_IEND_OR_TRAILING_DATA_INVALID", assets.decode_png_pixels, _without_iend(sample) + bad_len_iend)
+        ihdr_chunk = sample[8:33]
+        dup_ihdr = sample[:33] + ihdr_chunk + sample[33:]
+        self.assertRaisesRegex(ValueError, "PNG_IHDR_INVALID_OR_DUPLICATE", assets.decode_png_pixels, dup_ihdr)
+        ooo_ihdr = sample[:8] + assets._png_chunk(b"tEXt", b"k\x00v") + sample[8:]
+        self.assertRaisesRegex(ValueError, "PNG_IHDR_INVALID_OR_DUPLICATE", assets.decode_png_pixels, ooo_ihdr)
 
     def test_04_direct_render_calls_reject_symlinked_root(self) -> None:
         with tempfile.TemporaryDirectory(prefix="w19_sym_") as tmp:
@@ -119,9 +124,9 @@ class TestWave19BrandIconVariants(unittest.TestCase):
             ("apps/verification/wearos/src/main/res/mipmap-xxxhdpi/ic_launcher.png", 192),
         ]
         for rel, sz in rgb_map:
-            with self.subTest(rel=rel, variant="light_squircle"):
+            with self.subTest(rel=rel, variant="dark_squircle"):
                 blob = (ROOT / rel).read_bytes()
-                self.assertEqual(_px(blob), _px(assets.render_shield_png(sz, ROOT, variant="light_squircle")))
+                self.assertEqual(_px(blob), _px(assets.render_shield_png(sz, ROOT, variant="dark_squircle")))
                 w, h, depth, ctype, *_ = struct.unpack(">IIBBBBB", _px(blob)[0])
                 self.assertEqual((w, h, depth, ctype), (sz, sz, 8, 2))
         self.assertTrue(hasattr(mac_bundle, "PNG_MAGIC"))

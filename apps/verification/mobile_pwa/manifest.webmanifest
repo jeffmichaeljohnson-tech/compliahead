@@ -3,7 +3,21 @@
   "short_name": "CompliAhead",
   "start_url": "/pwa/index.html",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#10b981",
-  "description": "Hardware Passkey Fingerprint + 3-Frame Screen-Chroma Visual + Gesture/Lip-Sync Human Verification Companion"
+  "background_color": "#0F2433",
+  "theme_color": "#0F2433",
+  "description": "Hardware Passkey Fingerprint + 3-Frame Screen-Chroma Visual + Gesture/Lip-Sync Human Verification Companion",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }

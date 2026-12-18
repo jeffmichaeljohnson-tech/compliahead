@@ -1,0 +1,24 @@
+/* CompliAhead v1.0 Brand Tokens (Local-First Cleanroom Font Stacks) */
+:root {
+  --ca-navy: #0F2433;
+  --ca-cobalt: #1D5CFF;
+  --ca-emerald: #10B981;
+  --ca-slate-mist: #F4F7FA;
+  --ca-white: #FFFFFF;
+
+  --ca-bg-primary: var(--ca-white);
+  --ca-bg-surface: var(--ca-slate-mist);
+  --ca-text-primary: var(--ca-navy);
+  --ca-action-primary: var(--ca-cobalt);
+  --ca-status-verified: var(--ca-emerald);
+
+  --ca-font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ca-font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ca-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --ca-bg-primary: var(--ca-navy);
+  --ca-bg-surface: #163247;
+  --ca-text-primary: var(--ca-white);
+}

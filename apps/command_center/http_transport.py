@@ -61,6 +61,18 @@ STATIC_ROUTES: dict[str, tuple[str, str]] = {
     "/static/CompliAhead_Stage2_Offline_Auditor_Verifier.html": ("CompliAhead_Stage2_Offline_Auditor_Verifier.html", _HTML),
     "/static/offline_auditor_verifier.css": ("offline_auditor_verifier.css", _CSS),
     "/static/offline_auditor_verifier.js": ("offline_auditor_verifier.js", _JS),
+    "/static/brand-tokens.css": ("brand-tokens.css", _CSS),
+    "/static/compliahead-icon-transparent.svg": ("compliahead-icon-transparent.svg", "image/svg+xml"),
+    "/static/compliahead-icon-monochrome-white.svg": ("compliahead-icon-monochrome-white.svg", "image/svg+xml"),
+    "/static/compliahead-icon-monochrome-dark.svg": ("compliahead-icon-monochrome-dark.svg", "image/svg+xml"),
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/favicon-16.png": ("favicon-16.png", "image/png"),
+    "/favicon-32.png": ("favicon-32.png", "image/png"),
+    "/apple-touch-icon.png": ("apple-touch-icon-180.png", "image/png"),
+    "/apple-touch-icon-180.png": ("apple-touch-icon-180.png", "image/png"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+    "/site.webmanifest": ("site.webmanifest", "application/manifest+json; charset=utf-8"),
 }
 _GUARDED_HEADERS = ("Content-Length", "Host", "Origin", "Authorization", "Transfer-Encoding", "X-Nomos-CSRF", "X-CompliAhead-CSRF", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest")
 

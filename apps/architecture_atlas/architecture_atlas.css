@@ -1,8 +1,8 @@
 :root {
   --ca-bg-deep: #0b1326;
-  --ca-reading-dark: #101A18;
-  --ca-accent-sage: #C6F36B;
-  --ca-accent-sage-dim: rgba(198, 243, 107, 0.15);
+  --ca-reading-dark: #0F2433;
+  --ca-accent-sage: #1D5CFF;
+  --ca-accent-sage-dim: rgba(29,92,255, 0.15);
   --ca-accent-mint: #5EEAD4;
   --ca-status-glacier: #78DAE5;
   --ca-status-glacier-dim: rgba(120, 218, 229, 0.16);
@@ -68,7 +68,7 @@ button {
 button:focus-visible,
 a:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid #d5f5e4;
+  outline: 2px solid #93C5FD;
   outline-offset: 3px;
 }
 
@@ -225,7 +225,7 @@ body[data-scene="graphite"] .wallpaper {
   height: 7px;
   border-radius: 50%;
   background: var(--ca-accent-sage);
-  box-shadow: 0 0 0 3px rgba(198, 243, 107, 0.16);
+  box-shadow: 0 0 0 3px rgba(29,92,255, 0.16);
 }
 
 .menubar-pill {
@@ -338,7 +338,7 @@ body[data-scene="graphite"] .wallpaper {
 .filter-btn.active[data-status-filter="repo"] {
   background: var(--ca-accent-sage-dim);
   color: var(--ca-accent-sage);
-  border-color: rgba(198, 243, 107, 0.44);
+  border-color: rgba(29,92,255, 0.44);
 }
 
 .filter-btn.active[data-status-filter="external"] {
@@ -456,7 +456,7 @@ body[data-scene="graphite"] .wallpaper {
   border-radius: 7px;
   background: var(--ca-accent-sage-dim);
   color: var(--ca-accent-sage);
-  border: 1px solid rgba(198, 243, 107, 0.36);
+  border: 1px solid rgba(29,92,255, 0.36);
 }
 
 .scene-title {
@@ -485,7 +485,7 @@ body[data-scene="graphite"] .wallpaper {
 .epistemic-tag.gate-repo {
   background: rgba(22, 62, 52, 0.55);
   color: var(--ca-accent-sage);
-  border: 1px solid rgba(198, 243, 107, 0.38);
+  border: 1px solid rgba(29,92,255, 0.38);
 }
 
 .epistemic-tag.gate-external {
@@ -558,7 +558,7 @@ svg.atlas-svg {
 
 .arch-node:hover,
 .arch-node:focus-visible {
-  filter: drop-shadow(0 0 10px rgba(198, 243, 107, 0.58));
+  filter: drop-shadow(0 0 10px rgba(29,92,255, 0.58));
   outline: none;
 }
 
@@ -647,7 +647,7 @@ body[data-status-view="external"] svg [data-epistemic="repo"] {
 }
 
 .track-card[data-track-priority="immediate"] {
-  border-color: rgba(198, 243, 107, 0.36);
+  border-color: rgba(29,92,255, 0.36);
 }
 
 .track-card-head {
@@ -692,7 +692,7 @@ body[data-status-view="external"] svg [data-epistemic="repo"] {
 /* Dark Pine Evidence Well for Built Baseline */
 .built-well {
   background: var(--ca-reading-dark);
-  border: 1px solid rgba(198, 243, 107, 0.22);
+  border: 1px solid rgba(29,92,255, 0.22);
   border-radius: 11px;
   padding: 9px 11px;
 }
@@ -709,7 +709,7 @@ body[data-status-view="external"] svg [data-epistemic="repo"] {
 
 .built-well-copy {
   font-size: 11.5px;
-  color: #d8ece2;
+  color: #E2E8F0;
   line-height: 1.48;
 }
 
@@ -752,7 +752,7 @@ body[data-status-view="external"] svg [data-epistemic="repo"] {
 .gate-repo {
   background: var(--ca-accent-sage-dim);
   color: var(--ca-accent-sage);
-  border: 1px solid rgba(198, 243, 107, 0.34);
+  border: 1px solid rgba(29,92,255, 0.34);
 }
 
 .gate-build {

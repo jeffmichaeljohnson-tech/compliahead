@@ -1,7 +1,7 @@
 /* CompliAhead Atlas Hub — Optical Glass surface tokens. Loaded by index.html only; no inline styles. */
 :root {
-  --ca-accent: #C6F36B;
-  --ca-accent-ink: #0B1A12;
+  --ca-accent: #1D5CFF;
+  --ca-accent-ink: #FFFFFF;
   --ca-text: #F3F7F4;
   --ca-muted: #B5C3BC;
   --ca-ice: #D7EFFB;
@@ -28,7 +28,7 @@ body {
 .skip-link { position: absolute; left: 16px; top: -48px; padding: 8px 12px; border-radius: 10px; background: var(--ca-accent); color: var(--ca-accent-ink); font-weight: 700; text-decoration: none; }
 .skip-link:focus-visible { top: 12px; }
 .hub { max-width: 1120px; margin: 0 auto; }
-.eyebrow { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #CCE5BB; font-weight: 700; }
+.eyebrow { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #CBD5E1; font-weight: 700; }
 h1 { font-size: clamp(28px, 4vw, 44px); letter-spacing: -.04em; line-height: 1.1; margin: 8px 0 10px; }
 .lead { color: var(--ca-muted); max-width: 760px; margin: 0 0 22px; }
 code { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ca-ice); }
@@ -51,7 +51,7 @@ code { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var
 .badge {
   display: inline-block; align-self: flex-start; padding: 4px 9px; margin-bottom: 10px; border-radius: 999px;
   font-size: 11px; font-weight: 700; color: var(--ca-accent);
-  background: rgba(198, 243, 107, .14); border: 1px solid rgba(198, 243, 107, .45);
+  background: rgba(29,92,255, .14); border: 1px solid rgba(29,92,255, .45);
 }
 .badge.neutral { color: var(--ca-ice); background: rgba(215, 239, 251, .10); border-color: var(--ca-edge); }
 .card h2 { font-size: 19px; letter-spacing: -.025em; margin: 4px 0 8px; }

@@ -1,13 +1,13 @@
 {
   "name": "compliahead-governance-extension",
-  "displayName": "CompliAhead — AI Compliance Check & Publish Gate",
+  "displayName": "CompliAhead \u2014 AI Compliance Check & Publish Gate",
   "description": "Real-time ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, and IMDA Agentic AI diagnostics, WORM FIM status bar, and unfailing publish gate for VS Code, Cursor, Windsurf, and Antigravity IDE.",
   "version": "23.0.0",
   "publisher": "compliahead",
   "license": "Apache-2.0",
   "icon": "icon.png",
   "galleryBanner": {
-    "color": "#0B1020",
+    "color": "#0F2433",
     "theme": "dark"
   },
   "homepage": "https://compliahead.org",

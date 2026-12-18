@@ -1,9 +1,18 @@
 {
+  "brand_version": "1.0.0",
   "conformity": "NOT CLAIMED",
+  "v1_bundle_root": "platforms/brand_assets/v1",
   "variants": {
     "dark_squircle": {
-      "background": "dark_navy_squircle",
+      "background": "midnight_navy_squircle",
       "destinations": [
+        "apps/verification/ios_companion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+        "apps/verification/watchos/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
+        "apps/verification/wearos/src/main/res/mipmap-mdpi/ic_launcher.png",
+        "apps/verification/wearos/src/main/res/mipmap-hdpi/ic_launcher.png",
+        "apps/verification/wearos/src/main/res/mipmap-xhdpi/ic_launcher.png",
+        "apps/verification/wearos/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+        "apps/verification/wearos/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
         "platforms/vscode_extension/icon.png",
         "platforms/raycast_extension/icon.png",
         "platforms/raycast_extension/assets/icon.png",
@@ -12,10 +21,10 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_dark_squircle_1024.png",
-      "sha256": "b2f1224d616051b793af584eff4913c126d7f669b35b7275a95128a7794e79f3"
+      "sha256": "559ceea35ffda5b71d2ccd1783da27f783af6203f2fc5b9f559137b2362cda84"
     },
     "default": {
-      "background": "padded_white_squircle",
+      "background": "midnight_navy_squircle",
       "destinations": [
         "apps/desktop_shell/src-tauri/icons/icon.png",
         "apps/desktop_shell/src-tauri/icons/128x128@2x.png",
@@ -24,22 +33,16 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_1024.png",
-      "sha256": "5f76f204e06cc1f2a4cbdc8c0c52aea7f2cf094ec017afc89f7428177c8ea68c"
+      "sha256": "559ceea35ffda5b71d2ccd1783da27f783af6203f2fc5b9f559137b2362cda84"
     },
     "light_squircle": {
-      "background": "full_white_squircle",
+      "background": "slate_mist_squircle",
       "destinations": [
-        "apps/verification/ios_companion/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
-        "apps/verification/watchos/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
-        "apps/verification/wearos/src/main/res/mipmap-mdpi/ic_launcher.png",
-        "apps/verification/wearos/src/main/res/mipmap-hdpi/ic_launcher.png",
-        "apps/verification/wearos/src/main/res/mipmap-xhdpi/ic_launcher.png",
-        "apps/verification/wearos/src/main/res/mipmap-xxhdpi/ic_launcher.png",
-        "apps/verification/wearos/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
+        "platforms/brand_assets/v1/logos/png/compliahead-icon-light-1024.png"
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_light_squircle_1024.png",
-      "sha256": "2586d76046850cf1ddfd62ebf10deb32b997b17b2192f5b1cf7887fa3889e7a6"
+      "sha256": "89cfeb8a63bb1d997dcdc792ea1f428e68d2797bc28ccd49dc8bb9a220bd2ad3"
     },
     "mark_full": {
       "background": "transparent_full_bleed",
@@ -56,7 +59,7 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_mark_full_1024.png",
-      "sha256": "6ee00b5a5a6e549765b27fc238d67b96c7c2c436f5ee51a8138826989e6bfc82"
+      "sha256": "683b44b0976d36aea317a25f3bdc30dd071634d77e57ec24ba46ca5e36d6bd1d"
     },
     "mark_padded": {
       "background": "transparent_padded",
@@ -66,7 +69,7 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_mark_padded_1024.png",
-      "sha256": "60ce46ae561424114b6b5dcdbf0a49c05cbc804e2a3ace633c5c3f585d89e633"
+      "sha256": "2eec43ff48d4b8db4e81ef90ab5d50ea22e5a00b332754193941ae087cffeac0"
     }
   }
 }

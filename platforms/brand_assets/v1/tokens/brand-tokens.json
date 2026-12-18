@@ -1,0 +1,56 @@
+{
+  "brand": {
+    "name": "CompliAhead",
+    "domain": "https://compliahead.org",
+    "version": "1.0.0",
+    "tagline": "Build at AI speed. Stay audit-ready 24/7.",
+    "conformity": "NOT CLAIMED"
+  },
+  "colors": {
+    "midnightNavy": {
+      "hex": "#0F2433",
+      "role": "Primary dark anchor, headlines, dark-mode canvas, baseline context"
+    },
+    "signalCobalt": {
+      "hex": "#1D5CFF",
+      "role": "Primary brand action, CTAs, active pre-decision gates, C-mark"
+    },
+    "forwardEmerald": {
+      "hex": "#10B981",
+      "role": "Verified/compliant status, cleared gates, chevron accent"
+    },
+    "slateMist": {
+      "hex": "#F4F7FA",
+      "role": "UI cards, subtle surfaces, secondary backgrounds"
+    },
+    "pureWhite": {
+      "hex": "#FFFFFF",
+      "role": "Primary light canvas, generous negative space"
+    }
+  },
+  "typography": {
+    "heading": {
+      "family": "Plus Jakarta Sans",
+      "weights": [
+        600,
+        700
+      ],
+      "letterSpacing": "-0.02em"
+    },
+    "body": {
+      "family": "Inter",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    },
+    "mono": {
+      "family": "JetBrains Mono",
+      "weights": [
+        400,
+        500
+      ]
+    }
+  }
+}

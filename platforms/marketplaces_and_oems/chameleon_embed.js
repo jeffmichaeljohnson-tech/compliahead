@@ -18,7 +18,7 @@ function mountNomosChameleonBadge(hostElement, options) {
     ":host { font-family: inherit; color: inherit; display: inline-block; }",
     ".pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;",
     "  border: 1px solid currentColor; font-size: 12px; font-weight: 600; cursor: pointer; }",
-    ".dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; }"
+    ".dot { width: 8px; height: 8px; border-radius: 50%; background: #1D5CFF; display: inline-block; }"
   ].join("\n");
 
   const pill = hostElement.ownerDocument.createElement("button");

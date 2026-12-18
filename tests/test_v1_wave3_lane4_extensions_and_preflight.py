@@ -230,7 +230,7 @@ class TestBrowserVscodeAndRaycastSources(unittest.TestCase):
 
     def test_vscode_and_raycast_package_metadata(self) -> None:
         vs = _json(ROOT / "platforms/vscode_extension/package.json")
-        self.assertEqual(vs["galleryBanner"], {"color": "#0B1020", "theme": "dark"})
+        self.assertEqual(vs["galleryBanner"], {"color": "#0F2433", "theme": "dark"})
         cmds = {c["command"] for c in vs["contributes"]["commands"]}
         self.assertTrue({"nomos42.checkPublishReadiness", "nomos42.launchQuestionnaire"} <= cmds)
         self.assertIn("Content.Changelog", (ROOT / "platforms/vscode_extension/CHANGELOG.md").read_text(encoding="utf-8"))
@@ -282,7 +282,7 @@ class TestReleaseBuildAndStorePreflight(unittest.TestCase):
             self.assertEqual(pre._check_vsix_opc(zf, content_types), [])
         self.assertTrue(all(f'Type="{asset}"' in xml for asset in pre.VSIX_REQUIRED_ASSETS))
         self.assertTrue("<Icon>extension/icon.png</Icon>" in xml and "<License>extension/LICENSE</License>" in xml)
-        self.assertIn('Branding.Color" Value="#0B1020"', xml)
+        self.assertIn('Branding.Color" Value="#0F2433"', xml)
 
     def test_mv3_archives_bundle_all_four_icons(self) -> None:
         for key in ("chrome_zip_path", "firefox_zip_path"):

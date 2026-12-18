@@ -301,7 +301,7 @@
       }
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.external ? 1.6 : 1.35, 0, Math.PI * 2);
-      ctx.fillStyle = p.external ? "rgba(245,197,106,0.40)" : "rgba(198,243,107,0.34)";
+      ctx.fillStyle = p.external ? "rgba(245,197,106,0.40)" : "rgba(29,92,255,0.34)";
       ctx.fill();
 
       for (let j = i + 1; j < particles.length; j++) {

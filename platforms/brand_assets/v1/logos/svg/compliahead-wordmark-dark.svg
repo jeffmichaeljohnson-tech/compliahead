@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="&#104;ttp://www.w3.org/2000/svg" viewBox="0 0 1440 320" width="1440" height="320" fill="none">
+  <g transform="translate(24, 16) scale(0.28125)">
+    <path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"/>
+    <polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#10B981"/>
+  </g>
+  <text x="332" y="212" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-size="148" font-weight="700" letter-spacing="-3" fill="#FFFFFF">CompliAhead</text>
+</svg>

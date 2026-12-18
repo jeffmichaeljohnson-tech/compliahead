@@ -1,9 +1,9 @@
 :root {
-  --bg-dark: #0b0f19;
-  --bg-panel: #131a2a;
-  --border-col: #243049;
-  --fg-main: #f8fafc;
-  --fg-dim: #94a3b8;
+  --bg-dark: #0F2433;
+  --bg-panel: #153044;
+  --border-col: #254A67;
+  --fg-main: #FFFFFF;
+  --fg-dim: #9FB3C8;
   --emerald: #10b981;
 }
 
@@ -13,7 +13,7 @@ body {
   width: 340px;
   background-color: var(--bg-dark);
   color: var(--fg-main);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 12px;
 }
 
@@ -94,7 +94,7 @@ body.all-caps-mode {
 .count-chip {
   padding: 1px 7px;
   border-radius: 999px;
-  background-color: #1e293b;
+  background-color: #1C3D56;
   color: var(--fg-main);
   font-weight: 700;
   font-size: 11px;
@@ -117,7 +117,7 @@ body.all-caps-mode {
 .receipt-item {
   padding: 5px 6px;
   border-bottom: 1px solid var(--border-col);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10px;
   color: #cbd5e1;
   word-break: break-all;
@@ -139,13 +139,13 @@ body.all-caps-mode {
 }
 
 .btn.primary {
-  background-color: var(--emerald);
-  border-color: var(--emerald);
-  color: #042f2e;
+  background-color: #1D5CFF;
+  border-color: #1D5CFF;
+  color: #FFFFFF;
 }
 
 .btn.secondary {
-  background-color: #1e293b;
+  background-color: #1C3D56;
   color: var(--fg-main);
 }
 
@@ -155,7 +155,7 @@ body.all-caps-mode {
 }
 
 .studio-link {
-  color: var(--emerald);
+  color: #1D5CFF;
   text-decoration: none;
   font-weight: 600;
 }

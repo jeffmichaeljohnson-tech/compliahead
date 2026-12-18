@@ -13,7 +13,7 @@ from pathlib import Path
 inferred_anger_or_yelling: bool = False
 
 ROOT, VA, MASTER_ICON_REL = Path(__file__).resolve().parents[1], "apps/verification", "platforms/brand_assets/compliahead_icon_1024.png"
-PNG_MAGIC, BACKGROUND_RGB, APPLE_ICON_SIZE = b"\x89PNG\r\n\x1a\n", (0xFF, 0xFF, 0xFF), 1024
+PNG_MAGIC, BACKGROUND_RGB, APPLE_ICON_SIZE = b"\x89PNG\r\n\x1a\n", (0x0F, 0x24, 0x33), 1024
 WEAR_OS_DENSITIES: dict[str, int] = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 ICON_VARIANTS: dict[str, str] = {"default": MASTER_ICON_REL, **{k: f"platforms/brand_assets/compliahead_icon_{k}_1024.png" for k in ("light_squircle", "dark_squircle", "mark_full", "mark_padded")}}
 
@@ -120,8 +120,8 @@ def render_rgba_icon_png(size: int, root: Path | None = None, variant: str = "de
     return _encode_png(size, 6, b"".join(b"\x00" + px[y * stride:(y + 1) * stride] for y in range(size)))
 
 
-def render_shield_png(size: int, root: Path | None = None, variant: str = "light_squircle") -> bytes:
-    """Deterministic 8-bit RGB (`colour_type 2`) PNG over solid white background; no alpha, no tRNS."""
+def render_shield_png(size: int, root: Path | None = None, variant: str = "dark_squircle") -> bytes:
+    """Deterministic 8-bit RGB (`colour_type 2`) PNG over solid Midnight Navy background; no alpha, no tRNS."""
     rel = _variant_rel(variant)
     px, rgb_stride = _resized_rgba(size, _resolve_master_root(root, rel), rel), size * 3
     raw, si = bytearray(size * (1 + rgb_stride)), 0
@@ -203,6 +203,7 @@ def decode_png_pixels(data: bytes) -> tuple[bytes, bytes]:
         tag, body = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + length]
         if len(body) != length or data[pos + 8 + length:pos + 12 + length] != struct.pack(">I", zlib.crc32(tag + body) & 0xFFFFFFFF):
             raise ValueError(f"PNG_CHUNK_CORRUPT:{tag!r}")
+        if tag == b"IHDR" and (pos != 8 or ihdr): raise ValueError("PNG_IHDR_INVALID_OR_DUPLICATE")
         ihdr, pos = body if tag == b"IHDR" else ihdr, pos + 12 + length
         if tag == b"IDAT":
             idat += body

@@ -229,8 +229,6 @@ class CommandCenterStudio:
             return self._safe_json({"error": verdict.message}, verdict.status_code)
 
         if verb == "GET":
-            if route == "/favicon.ico":
-                return 204, self._security_headers(), b""
             if route in STATIC_ROUTES:
                 f_name, c_type = STATIC_ROUTES[route]
                 if route == "/" and any(k in qs for k in ("tab", "view")):
