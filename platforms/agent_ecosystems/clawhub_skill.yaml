@@ -1,12 +1,12 @@
 schema_version: "1.2"
 skill:
   id: nomos42-sovereign-governance
-  name: Nomos-42 Sovereign AI Governance & Publishing Gate
-  version: 23.0.1
+  name: CompliAhead AI Governance & Publishing Gate
+  version: 23.0.2
   ecosystem: openclaw_clawhub
   license: Apache-2.0
   runtime:
-    python_binary: /opt/homebrew/bin/python3
+    python_binary: python3
     python_flags: ["-I"]
     socketless_hooks: true
   constitutional_bindings:
@@ -24,3 +24,5 @@ skill:
     template: telegram_mini_app.html
     min_dwell_ms: 1500
     require_init_data_hmac: true
+
+conformity: NOT CLAIMED

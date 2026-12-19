@@ -157,3 +157,14 @@ class OpenClawGovernanceConnector:
             "telegram_user": verified_claims.get("user", "verified_operator"),
             "approval_sig_hex": sig,
         }
+
+def _cli_main() -> int:
+    import json
+    import os
+    os.umask(0o077)
+    print(json.dumps({"connector": "openclaw", "conformity": "NOT CLAIMED"}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_cli_main())

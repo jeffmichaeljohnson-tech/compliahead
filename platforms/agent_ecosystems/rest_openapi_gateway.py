@@ -165,7 +165,7 @@ class DualModeOpenApiMcpGateway:
         if route == "/v1/openapi.json" and method.upper() == "GET":
             return 200, build_openapi_v1_spec()
         if route == "/v1/health" and method.upper() == "GET":
-            return 200, {"status": "OK", "service": "CompliAhead Local Sovereign Gateway", "version": "23.0.1", "conformity": CONFORMITY_NOT_CLAIMED}
+            return 200, {"status": "OK", "service": "CompliAhead Local Sovereign Gateway", "version": "23.0.2", "conformity": CONFORMITY_NOT_CLAIMED}
 
         if route == "/v1/telegram-ticket" and method.upper() == "GET":
             if not self.allow_unauthenticated_ticket_view and not self._ticket_view_authorized(auth_header, telegram_init_data):

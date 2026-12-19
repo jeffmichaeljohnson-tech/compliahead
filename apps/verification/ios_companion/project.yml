@@ -13,7 +13,7 @@ settings:
     SWIFT_VERSION: "5.0"
     GENERATE_INFOPLIST_FILE: NO
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: "C99J9FX7U6"
 targets:
   CompliAheadMobile:
     type: application
@@ -24,11 +24,14 @@ targets:
         buildPhase: resources
       - path: PrivacyInfo.xcprivacy
         buildPhase: resources
+    dependencies:
+      - target: CompliAheadWatch
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.compliahead.mobile
         PRODUCT_NAME: CompliAheadMobile
-        MARKETING_VERSION: "23.0.1"
+        MARKETING_VERSION: "23.0.2"
         INFOPLIST_FILE: Info.plist
         CODE_SIGN_ENTITLEMENTS: CompliAheadMobile.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -49,9 +52,9 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.compliahead.watch
+        PRODUCT_BUNDLE_IDENTIFIER: org.compliahead.mobile.watchkitapp
         PRODUCT_NAME: CompliAheadWatch
-        MARKETING_VERSION: "23.0.1"
+        MARKETING_VERSION: "23.0.2"
         INFOPLIST_FILE: ../watchos/Info.plist
         CODE_SIGN_ENTITLEMENTS: ../watchos/CompliAheadWatch.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -59,7 +62,7 @@ targets:
         SDKROOT: watchos
         WATCHOS_DEPLOYMENT_TARGET: "10.0"
         SUPPORTED_PLATFORMS: "watchos watchsimulator"
-        SKIP_INSTALL: NO
+        SKIP_INSTALL: YES
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
 schemes:
   CompliAheadMobile:

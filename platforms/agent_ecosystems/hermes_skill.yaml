@@ -2,7 +2,7 @@ apiVersion: hermes.nousresearch.com/v1
 kind: GovernanceSkillManifest
 metadata:
   name: nomos42-ai-governance-architect
-  version: 23.0.1
+  version: 23.0.2
   license: Apache-2.0
 spec:
   description: >
@@ -16,11 +16,13 @@ spec:
     max_token_amplification_ratio: 4.0
   tools:
     - name: nomos_scan_tool_call
-      entrypoint: "/opt/homebrew/bin/python3 -I ./nomos scan"
+      entrypoint: "python3 -I ./compliahead scan ."
       blocking: true
     - name: nomos_verify_ledger_status
-      entrypoint: "/opt/homebrew/bin/python3 -I ./nomos status"
+      entrypoint: "python3 -I ./nomos status"
       blocking: true
     - name: nomos_check_publish_gate
-      entrypoint: "/opt/homebrew/bin/python3 -I -m bootstrap.publish_gate"
+      entrypoint: "python3 -I -m bootstrap.publish_gate"
       blocking: true
+
+conformity: NOT CLAIMED

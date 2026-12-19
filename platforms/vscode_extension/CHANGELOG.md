@@ -2,7 +2,7 @@
 
 All notable changes to the CompliAhead VS Code extension are listed here.
 
-## 23.0.1
+## 23.0.2
 
 - Package locked CompliAhead v1.0 brand assets and tokens (Conformity: NOT CLAIMED).
 

@@ -71,7 +71,7 @@ header.app-header {
 .brand-icon {
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, var(--accent-emerald), var(--accent-sky));
+  background: linear-gradient(135deg, #1D5CFF, #336DFF);
   border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
@@ -89,7 +89,7 @@ header.app-header {
 .brand-tag {
   font-size: 11px;
   background: var(--bg-elevated);
-  color: var(--accent-emerald);
+  color: #9FB3C8;
   padding: 2px 8px;
   border-radius: 9999px;
   border: 1px solid var(--border);
@@ -159,9 +159,9 @@ nav.sidebar {
 
 .nav-item.active {
   background: var(--bg-elevated);
-  color: var(--accent-emerald);
-  border-color: rgba(16, 185, 129, 0.4);
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.15);
+  color: #F4F7FA;
+  border-color: rgba(29, 92, 255, 0.55);
+  box-shadow: 0 0 12px rgba(29, 92, 255, 0.18);
 }
 
 .nav-icon {
@@ -292,8 +292,8 @@ input[type="text"], textarea, select {
 
 input[type="text"]:focus, textarea:focus, select:focus {
   outline: none;
-  border-color: var(--accent-emerald);
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.3);
+  border-color: #1D5CFF;
+  box-shadow: 0 0 8px rgba(29, 92, 255, 0.3);
 }
 
 /* Code & Output Blocks */
@@ -343,9 +343,9 @@ button:focus-visible {
 }
 
 .mode-pill.selected {
-  border-color: var(--accent-emerald);
-  background: rgba(16, 185, 129, 0.1);
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.2);
+  border-color: #1D5CFF;
+  background: rgba(29, 92, 255, 0.12);
+  box-shadow: 0 0 10px rgba(29, 92, 255, 0.22);
 }
 
 .mode-title {
@@ -580,7 +580,7 @@ body.widget-mode {
 .widget-title {
   font-size: 14px;
   font-weight: 700;
-  color: var(--accent-emerald);
+  color: #F4F7FA;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -696,7 +696,7 @@ body.widget-mode {
 .checkbox-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .chk-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--fg-primary); cursor: pointer; }
 .inchat-app-card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-top: 8px; }
-.inchat-card-title { font-weight: 700; color: var(--accent-emerald); }
+.inchat-card-title { font-weight: 700; color: #F4F7FA; }
 .inchat-card-sub { font-size: 12px; color: var(--fg-muted); margin-top: 2px; }
 .inchat-cli-hint { font-family: monospace; font-size: 11px; color: #38bdf8; margin-top: 6px; }
 .btn-lock-link {
@@ -713,10 +713,10 @@ body.widget-mode {
 }
 
 
-/* Phase 16: Obsidian & Lime 6-Slide Onboarding Card + 24/7 Live Audit Organizer */
+/* Phase 16: CompliAhead v1.0 6-Slide Onboarding Card + 24/7 Live Audit Organizer */
 :root {
-  --ca-bg-canvas: #060e0a;
-  --ca-card-bg: #0b1712;
+  --ca-bg-canvas: #070708;
+  --ca-card-bg: #0a0a0c;
   --ca-card-border: #254A67;
   --ca-row-bg: #153044;
   --ca-row-border: #254A67;
@@ -728,7 +728,7 @@ body.widget-mode {
   --ca-fg-row: #E2E8F0;
   --ca-fg-muted: #9FB3C8;
   --ca-accent: #1D5CFF;
-  --ca-ring: #10B981;
+  --ca-ring: #1D5CFF;
   --ca-accent-glow: rgba(29, 92, 255, 0.28);
   --ca-accent-line: rgba(29, 92, 255, 0.45);
   --ca-accent-tint: rgba(29, 92, 255, 0.08);
@@ -798,8 +798,8 @@ body.ca-obsidian-shell header.app-header {
 
 .view-switcher {
   display: inline-flex;
-  background: #0a1510;
-  border: 1px solid #1e3528;
+  background: #0f2433;
+  border: 1px solid #1d3549;
   border-radius: 9999px;
   padding: 3px;
   gap: 4px;
@@ -830,7 +830,7 @@ body.ca-obsidian-shell header.app-header {
   box-shadow: 0 0 14px var(--ca-accent-glow);
 }
 
-/* Centered 560x620 Obsidian & Lime Onboarding Card */
+/* Centered 560x620 CompliAhead v1.0 Onboarding Card */
 .onboarding-stage {
   flex: 1;
   display: flex;
@@ -914,7 +914,7 @@ body.ca-obsidian-shell header.app-header {
   font-size: 13px;
   font-weight: 500;
   color: var(--ca-fg);
-  border: 1px solid #5c7366;
+  border: 1px solid #4b6b84;
   border-radius: 999px;
   padding: 5px 14px;
 }
@@ -1114,9 +1114,9 @@ body.ca-obsidian-shell header.app-header {
   height: 44px;
   padding: 0 10px;
   border-radius: 12px;
-  border: 1px solid #2c4537;
+  border: 1px solid #263f54;
   background: transparent;
-  color: #c9d6cd;
+  color: #cbd5e1;
   font-family: inherit;
   font-size: 14.5px;
   font-weight: 500;
@@ -1125,7 +1125,7 @@ body.ca-obsidian-shell header.app-header {
 }
 
 .choice-pill:hover {
-  border-color: #466956;
+  border-color: #33546e;
   color: var(--ca-fg);
 }
 
@@ -1142,7 +1142,7 @@ body.ca-obsidian-shell header.app-header {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 1.5px solid #7e9187;
+  border: 1.5px solid #6e889c;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1320,7 +1320,7 @@ body.ca-obsidian-shell header.app-header {
   padding: 10px 12px;
   border: 1px solid var(--ca-row-border);
   border-radius: 12px;
-  background: #09140f;
+  background: #0a1520;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1331,7 +1331,7 @@ body.ca-obsidian-shell header.app-header {
   height: 32px;
   padding: 0 11px;
   border-radius: 8px;
-  border: 1px solid #2c4537;
+  border: 1px solid #263f54;
   background: transparent;
   color: var(--ca-fg-row);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1353,7 +1353,7 @@ body.ca-obsidian-shell header.app-header {
   height: 32px;
   padding: 0 11px;
   border-radius: 8px;
-  border: 1px dashed #4a6b58;
+  border: 1px dashed #385b76;
   background: transparent;
   color: var(--ca-fg-muted);
   font-size: 12px;
@@ -1478,7 +1478,7 @@ body.ca-obsidian-shell header.app-header {
   gap: 6px;
   padding: 0 14px;
   border-radius: 10px;
-  border: 1px solid #5c7366;
+  border: 1px solid #4b6b84;
   background: transparent;
   color: var(--ca-fg);
   font-family: inherit;
@@ -1527,14 +1527,14 @@ body.ca-obsidian-shell header.app-header {
 }
 
 .ca-chk-card:hover {
-  border-color: #365947;
+  border-color: #2c4a62;
 }
 
 .ca-chk-box {
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  border: 1.5px solid #7e9187;
+  border: 1.5px solid #6e889c;
   background: transparent;
   display: flex;
   align-items: center;
@@ -1628,7 +1628,7 @@ body.ca-obsidian-shell header.app-header {
   height: 26px;
   flex-shrink: 0;
   border-radius: 999px;
-  background: #2c4537;
+  background: #263f54;
   padding: 3px;
   display: flex;
   justify-content: flex-start;
@@ -1644,7 +1644,7 @@ body.ca-obsidian-shell header.app-header {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #f4f8f2;
+  background: #f4f7fa;
 }
 
 .ca-switch-copy {
@@ -1786,7 +1786,7 @@ body.ca-obsidian-shell header.app-header {
 .ca-mini-pill {
   padding: 5px 10px;
   border-radius: 8px;
-  border: 1px solid #2c4537;
+  border: 1px solid #263f54;
   background: transparent;
   color: var(--ca-fg-row);
   font-size: 12px;
@@ -1941,19 +1941,15 @@ body.ca-obsidian-shell header.app-header {
 }
 
 .ca-dot-live {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--ca-ring);
-  box-shadow: 0 0 8px var(--ca-ring);
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .ca-dot-paused {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--ca-warn);
-  box-shadow: 0 0 8px rgba(242, 196, 107, 0.5);
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .ca-binder-caption {
@@ -1974,7 +1970,7 @@ body.ca-obsidian-shell header.app-header {
   justify-content: center;
   gap: 8px;
   border-radius: 10px;
-  border: 1px solid #3a5446;
+  border: 1px solid #254056;
   background: transparent;
   color: var(--ca-fg-row);
   font-family: inherit;
@@ -2077,7 +2073,7 @@ body.ca-obsidian-shell header.app-header {
   cursor: not-allowed;
 }
 
-/* 24/7 Live Audit Organizer View (Matched Obsidian & Lime Theme) */
+/* 24/7 Live Audit Organizer View (Matched CompliAhead v1.0 Theme) */
 .organizer-wrap {
   max-width: 1240px;
   width: 100%;
@@ -2178,7 +2174,7 @@ body.ca-obsidian-shell header.app-header {
 .btn-ghost {
   background: transparent;
   color: var(--ca-fg-row);
-  border: 1px solid #2c4537;
+  border: 1px solid #263f54;
   padding: 9px 16px;
   border-radius: 10px;
   font-size: 13px;
@@ -2251,4 +2247,14 @@ body.standalone-page .card {
 #org-detail-body {
   background: #0F2433;
   border-color: rgba(236, 255, 255, 0.1);
+}
+.ca-conformity-note {
+  margin: 18px 0 6px;
+  padding: 8px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  color: #94A3B8;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: center;
 }

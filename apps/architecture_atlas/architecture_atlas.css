@@ -219,14 +219,7 @@ body[data-scene="graphite"] .wallpaper {
   color: #ffffff;
 }
 
-.status-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ca-accent-sage);
-  box-shadow: 0 0 0 3px rgba(29,92,255, 0.16);
-}
+.status-dot { display: none; width: 0; height: 0; box-shadow: none; }
 
 .menubar-pill {
   display: inline-flex;

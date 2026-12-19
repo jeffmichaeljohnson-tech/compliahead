@@ -1,0 +1,21 @@
+name: compliahead
+version: "23.0.2"
+title: "CompliAhead — AI Compliance, Gaps & ISO 42001 Check"
+description: "Local socketless AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA. Conformity: NOT CLAIMED."
+repository: "https://github.com/jeffmichaeljohnson-tech/compliahead"
+license: "Apache-2.0"
+runtime: python
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      workspaceRoot:
+        type: string
+        description: "Optional workspace path override (COMPLIAHEAD_ROOT)."
+  commandFunction: |-
+    (config) => ({
+      command: "python3",
+      args: ["-I", "-m", "compliahead_mcp.compliahead_mcp_server"],
+      env: config.workspaceRoot ? { COMPLIAHEAD_ROOT: config.workspaceRoot } : {}
+    })

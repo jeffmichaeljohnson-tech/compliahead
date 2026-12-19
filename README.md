@@ -1,6 +1,6 @@
 # CompliAhead
 
-**Version:** `23.0.1`  
+**Version:** `23.0.2`  
 **Primary Command Interface:** `./compliahead` (Legacy alias: `./nomos`)  
 **Author & Founder:** Jeffrey Michael Johnson  
 **Upstream Constitutional Declaration:** `governance/CORE-VALUES-MASTER.md` (Version 2.0)  
@@ -145,7 +145,7 @@ CompliAhead can be invoked directly through `./compliahead` or the legacy alias 
 ```
 
 ### Standard Python Packaging (`pyproject.toml`) & Single-File Brand Token Synchronization
-CompliAhead ships a PEP 621 / PEP 517 zero-dependency package configuration (`pyproject.toml`) with console entry points `compliahead` and `nomos` (`bootstrap.cli_main:main`). Release artifacts (`.whl`, `.tar.gz`, `compliahead-v23.0.1.mcpb`, Chrome/Firefox MV3 `.zip`, VS Code `.vsix`, Raycast `.zip`, and `CompliAheadVerifier.app`) are deterministically built into `.nomos42_data/dist/` with zero private founder charter leakage. Working codename tokens live in `governance/brand_tokens.json` and are verified across 22 core + 12 extended surfaces (34 total) via `bootstrap/brand_sync.py`.
+CompliAhead ships a PEP 621 / PEP 517 zero-dependency package configuration (`pyproject.toml`) with console entry points `compliahead` and `nomos` (`bootstrap.cli_main:main`). Release artifacts (`.whl`, `.tar.gz`, `compliahead-v23.0.2.mcpb`, Chrome/Firefox MV3 `.zip`, VS Code `.vsix`, Raycast `.zip`, and `CompliAheadVerifier.app`) are deterministically built into `.nomos42_data/dist/` with zero private founder charter leakage. Working codename tokens live in `governance/brand_tokens.json` and are verified across 22 core + 12 extended surfaces (34 total) via `bootstrap/brand_sync.py`.
 
 ---
 
@@ -166,7 +166,7 @@ CompliAhead ships a PEP 621 / PEP 517 zero-dependency package configuration (`py
 ### Visual Studio Code / Cursor / Windsurf (`platforms/vscode_extension/`)
 - Real-time diagnostics across all 20 compliance surfaces and WORM FIM status bar drift alerting.
 - Sidebar `WebviewViewProvider` (`compliahead.studioView` backed by nonce-bound zero-inline `webview/studio.{html,css,js}`) and `@compliance` Chat Participant (`compliahead.compliance-gate`).
-- Packaged deterministically as an Open Packaging Conventions archive (`compliahead-vscode-23.0.1.vsix`).
+- Packaged deterministically as an Open Packaging Conventions archive (`compliahead-vscode-23.0.2.vsix`).
 
 ### Cross-Browser Provenance Shadows (`platforms/browser_extension/`)
 - **Google Chrome Web Store MV3:** `platforms/browser_extension/manifest.chrome.json` (`title <= 45` chars, short description `<= 132` chars).
@@ -175,7 +175,7 @@ CompliAhead ships a PEP 621 / PEP 517 zero-dependency package configuration (`py
 
 ### Raycast Store Extension (`platforms/raycast_extension/`)
 - AI Tools: `src/tools/check-compliance-gaps.js` and `src/tools/vet-brand-name.js`.
-- Commands: `src/check-compliance.js` (live scan view) and `src/open-compliance-studio.js`, packaged deterministically as `compliahead-raycast-23.0.1.zip`.
+- Commands: `src/check-compliance.js` (live scan view) and `src/open-compliance-studio.js`, packaged deterministically as `compliahead-raycast-23.0.2.zip`.
 
 ### Native macOS Ghost HUD & Hardware Companions (`apps/verification/`)
 - Native macOS `.app` bundle compiler (`scripts/build_macos_app_bundle.py`) compiling `apps/verification/macos_desktop/NomosVerifierApp.swift` into `.nomos42_data/dist/CompliAheadVerifier.app` (`arm64` Mach-O + `CryptoKit` P-256 self-test) alongside iOS, watchOS, and WearOS StrongBox companions.

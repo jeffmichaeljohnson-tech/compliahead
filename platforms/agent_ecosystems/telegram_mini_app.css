@@ -19,8 +19,8 @@ body {
   display: inline-block;
   padding: 4px 8px;
   border-radius: 6px;
-  background-color: #10b981;
-  color: #0F2433;
+  background-color: #1D5CFF;
+  color: #FFFFFF;
   font-weight: 700;
   font-size: 12px;
 }
@@ -67,4 +67,15 @@ button:disabled {
   background-color: #475569;
   color: #94a3b8;
   cursor: not-allowed;
+}
+
+.ca-conformity-note {
+  margin: 14px 0 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  color: #94A3B8;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: center;
 }

@@ -80,7 +80,7 @@ class TestBrandSyncAndPyproject(unittest.TestCase):
         for p in (GROK / "plugin.json", GROK / ".grok-plugin/plugin.json", CURSOR / ".cursor-plugin/plugin.json"):
             d = _json(p)
             self.assertEqual((d["name"], d["version"], d["displayName"], d["mcpServers"]),
-                             ("compliahead", "23.0.1", "CompliAhead — AI Compliance Check & Publish Gate", "./.mcp.json"))
+                             ("compliahead", "23.0.2", "CompliAhead — AI Compliance Check & Publish Gate", "./.mcp.json"))
         st = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
         self.assertTrue({"platforms.grok_plugin", "platforms.cursor_plugin"}.issubset(st["packages"]))
         self.assertTrue({".grok-plugin/*.json", ".mcp.json", "hooks/*.json", "scripts/*.py", "skills/**/*"}.issubset(st["package-data"]["platforms.grok_plugin"]))
@@ -256,12 +256,12 @@ class TestDistributionsStoresAndDeeplink(unittest.TestCase):
     def test_mcp_registry_server_json_and_2025_12_11_submission(self) -> None:
         d = _json(ROOT / "platforms/mcp_registry/server.json")
         self.assertTrue("compliahead" in d["name"].lower() and {"type": "streamable-http", "url": "https://compliahead.org/mcp"} in d["transports"])
-        self.assertEqual(d["repository"], {"url": "https://github.com/compliahead/compliahead", "source": "github"})
+        self.assertEqual(d["repository"], {"url": "https://github.com/jeffmichaeljohnson-tech/compliahead", "source": "github"})
         self.assertEqual((d["packages"][0]["registryType"], d["packages"][0]["identifier"]), ("pypi", "compliahead"))
         self.assertEqual(d["remotes"], [{"type": "streamable-http", "url": "https://compliahead.org/mcp"}])
         d = _json(ROOT / "platforms/mcp_registry/registry_submission.server.json")
         self.assertEqual(d["$schema"], "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json")
-        self.assertEqual((d["name"], d["repository"]), ("org.compliahead/compliahead", {"url": "https://github.com/compliahead/compliahead", "source": "github"}))
+        self.assertEqual((d["name"], d["repository"]), ("org.compliahead/compliahead", {"url": "https://github.com/jeffmichaeljohnson-tech/compliahead", "source": "github"}))
         self.assertTrue(1 <= len(d["description"]) <= 100 and 1 <= len(d["title"]) <= 100)
         for pkg in d["packages"]:
             self.assertTrue({"registryType", "identifier", "transport"}.issubset(pkg))

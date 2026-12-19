@@ -173,7 +173,8 @@ def _run_tool(gw: _GatewayLike, name: str, args: dict[str, Any], ui_uri: str, sc
         return {"pending_tickets": gw.ledger.list_pending_tickets()}
     if name in ("compliahead_export_evidence", "nomos_export_evidence"):
         _require_write_scope(scopes, "compliahead_export_evidence")
-        return EvidenceExporter(gw.workspace_root).export_artifact(str(args.get("format", "oscal")))
+        from mcp.nomos_mcp_server import normalize_assessment_metadata
+        return normalize_assessment_metadata(EvidenceExporter(gw.workspace_root).export_artifact(str(args.get("format", "oscal"))))
     if name in ("compliahead_spool_stepup", "nomos_spool_stepup"):
         _require_write_scope(scopes, "compliahead_spool_stepup")
         summary = str(args.get("action_summary", "Consequential MCP action"))[:256]
@@ -195,7 +196,7 @@ def dispatch_mcp_jsonrpc(gw: _GatewayLike, req: Any, *, granted_scopes: frozense
     params = req.get("params") if isinstance(req.get("params"), dict) else {}
     ui_uri = str(gw.tokens.get("mcp_ui_resource_uri", "ui://compliahead/compliance-studio"))
     if method == "initialize":
-        info = {"name": str(gw.tokens.get("codename", "CompliAhead")), "version": "23.0.1", "title": str(gw.tokens.get("store_title", "CompliAhead"))}
+        info = {"name": str(gw.tokens.get("codename", "CompliAhead")), "version": "23.0.2", "title": str(gw.tokens.get("store_title", "CompliAhead"))}
         return {"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {"tools": {}, "resources": {}}, "serverInfo": info}}
     if method == "ping":
         return {"jsonrpc": "2.0", "id": req_id, "result": {}}

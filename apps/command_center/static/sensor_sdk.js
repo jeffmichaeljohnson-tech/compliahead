@@ -52,7 +52,7 @@
 
   class CompliAheadSensorSDK {
     constructor() {
-      this.version = "23.0.1";
+      this.version = "23.0.2";
       this.activeStream = null;
       this.rpcReqId = 1;
     }
@@ -358,7 +358,7 @@
     if (window.CompliAheadSensorSDK) {
       window.CompliAheadSensorSDK.sendMcpJsonRpc("ui/initialize", {
         protocolVersion: "2025-03-26",
-        clientInfo: { name: "compliahead-skybridge-widget", version: "23.0.1" }
+        clientInfo: { name: "compliahead-skybridge-widget", version: "23.0.2" }
       });
     }
     async function updateWidget() {

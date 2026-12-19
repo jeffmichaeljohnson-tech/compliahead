@@ -5,6 +5,10 @@ on:
     branches: ["main", "master"]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -69,6 +73,9 @@ jobs:
 
       - name: Verify cross-surface brand alignment
         run: python -I ./compliahead brand-sync --check
+
+      - name: Verify offline domain and store preflight fixtures
+        run: python -I scripts/category_b_domain_and_store_preflight.py --offline-fixtures
 
       - name: Build deterministic release distributions (.whl, .tar.gz, .mcpb, .vsix, MV3 .zip)
         run: python -I ./compliahead dist

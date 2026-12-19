@@ -241,7 +241,7 @@ class TestCodexPluginHooks(unittest.TestCase):
                 text = (plugin / rel).read_text(encoding="utf-8")
                 self.assertIn("python3 -I", text)
                 self.assertIn('"timeout": 15', text)
-        self.assertIn("#059669", (plugin / "plugin.json").read_text(encoding="utf-8"))
+        self.assertIn("#1D5CFF", (plugin / "plugin.json").read_text(encoding="utf-8"))
 
 
 class TestPublishGateHookStdin(unittest.TestCase):

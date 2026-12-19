@@ -72,7 +72,7 @@ def build_claude_marketplace_submission_manifest(workspace_root: Path | None = N
 def expected_release_archives(workspace_root: Path) -> dict[str, str]:
     """The 13 archive file names `build_all_release_distributions` writes, keyed by role."""
     tokens = load_brand_tokens(workspace_root)
-    slug, ver = str(tokens.get("slug") or "compliahead"), str(tokens.get("version") or "23.0.1")
+    slug, ver = str(tokens.get("slug") or "compliahead"), str(tokens.get("version") or "23.0.2")
     names = {"wheel": f"{slug}-{ver}-py3-none-any.whl", "sdist": f"{slug}-{ver}.tar.gz", "mcpb": f"{slug}-v{ver}.mcpb",
              "mcpb_legacy": "nomos42.mcpb", "chrome": f"{slug}-chrome-mv3-{ver}.zip", "firefox": f"{slug}-firefox-mv3-{ver}.zip",
              "vsix": f"{slug}-vscode-{ver}.vsix", "raycast": f"{slug}-raycast-{ver}.zip", "raycast_store": f"{slug}-raycast-store-{ver}.zip"}

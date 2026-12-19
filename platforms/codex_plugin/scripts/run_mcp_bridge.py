@@ -80,7 +80,7 @@ def _fallback_response(req: Any) -> dict[str, Any] | None:
             "protocolVersion": "2025-03-26",
             "capabilities": {"tools": {}},
             "instructions": "Install local CompliAhead runtime via `pipx install compliahead && compliahead ui --port 8432` to activate 24/7 OS Autopilot.",
-            "serverInfo": {"name": "compliahead-autopilot", "version": "23.0.1"},
+            "serverInfo": {"name": "compliahead-autopilot", "version": "23.0.2"},
         }
     elif method == "tools/list":
         result = {"tools": []}

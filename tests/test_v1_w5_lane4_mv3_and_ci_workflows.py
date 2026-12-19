@@ -342,7 +342,7 @@ class TestStaticSurfaceHygiene(unittest.TestCase):
     def test_marketplace_brand_fields_and_studio_lists_stay_aligned(self) -> None:
         d = json.loads((ROOT / "platforms/claude_marketplace/marketplace.json").read_text(encoding="utf-8"))
         plugin = d["plugins"][0]
-        self.assertEqual((plugin["name"], plugin["version"], plugin["source"]), ("compliahead", "23.0.1", "./"))
+        self.assertEqual((plugin["name"], plugin["version"], plugin["source"]), ("compliahead", "23.0.2", "./"))
         # `claude plugin validate` flags `categories` as unknown and asks for a marketplace description (measured 2026-11-01).
         self.assertTrue("CompliAhead" in plugin["description"] and "description" in d and "categories" not in plugin and plugin["tags"])
         chk = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bootstrap/brand_sync.py"), "--check"], cwd=str(ROOT),
@@ -360,20 +360,20 @@ class TestStaticSurfaceHygiene(unittest.TestCase):
     def test_root_plugin_matches_the_marketplace_and_its_server_starts_as_configured(self) -> None:
         mkt, wired = (ROOT / "platforms/claude_marketplace/marketplace.json").read_bytes(), ROOT / ".claude-plugin/marketplace.json"
         mkt_doc, sub_doc = json.loads(mkt), pre.build_claude_marketplace_submission_manifest(ROOT)
-        self.assertEqual((mkt_doc["plugins"][0]["name"], sub_doc["plugins"][0]["source"]), ("compliahead", {"source": "github", "repo": "compliahead/compliahead"}))
+        self.assertEqual((mkt_doc["plugins"][0]["name"], sub_doc["plugins"][0]["source"]), ("compliahead", {"source": "github", "repo": "jeffmichaeljohnson-tech/compliahead"}))
         rels = (".claude-plugin/plugin.json", ".mcp.json")
         if not (wired.is_file() and wired.read_bytes() == mkt):  # pre-wiring stage: .claude-plugin/ and .mcp.json stay WORM-protected until seal 3
             self.assertEqual((ROOT / "patches/staged/claude_marketplace_v23.json").read_bytes(), mkt)
             rels = ("patches/staged/claude_plugin_v23.json", "patches/staged/mcp_root_v23.json")
         plugin, mcp = (json.loads((ROOT / r).read_text(encoding="utf-8")) for r in rels)
-        self.assertEqual((plugin["name"], plugin["version"], plugin["description"]), ("compliahead", "23.0.1", mkt_doc["plugins"][0]["description"]))
+        self.assertEqual((plugin["name"], plugin["version"], plugin["description"]), ("compliahead", "23.0.2", mkt_doc["plugins"][0]["description"]))
         self.assertEqual(server := mcp["mcpServers"]["compliahead"], {"command": "python3", "args": ["-I", "mcp/compliahead_mcp_server.py"], "env": {"PYTHONSAFEPATH": "1", "PYTHONNOUSERSITE": "1"}})
         argv = [sys.executable, "-B", *(str(ROOT / a) if a.endswith(".py") else a for a in server["args"])]  # relative to the project root
         with tempfile.TemporaryDirectory() as cwd:
             out = subprocess.run(argv, input='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n', cwd=cwd, capture_output=True,
                                  env={"PYTHONSAFEPATH": "1", "PYTHONNOUSERSITE": "1", "PATH": os.environ.get("PATH", "")}, text=True, timeout=60, check=False)
         info = json.loads(out.stdout or "{}").get("result", {}).get("serverInfo", {})
-        self.assertEqual((info.get("name"), info.get("version")), ("compliahead", "23.0.1"), out.stderr)
+        self.assertEqual((info.get("name"), info.get("version")), ("compliahead", "23.0.2"), out.stderr)
 
 
 if __name__ == "__main__":

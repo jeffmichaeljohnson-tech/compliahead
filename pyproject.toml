@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "compliahead"
-version = "23.0.1"
+version = "23.0.2"
 description = "Autonomous socketless AI compliance micro-kernel, gap checker, and multi-vector publishing gate."
 readme = "README.md"
 requires-python = ">=3.11"

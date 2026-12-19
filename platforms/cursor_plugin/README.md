@@ -6,7 +6,7 @@ Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks
 
 | Path | Purpose |
 | --- | --- |
-| `.cursor-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.0.1`, `mcpServers: ./.mcp.json`) |
+| `.cursor-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.0.2`, `mcpServers: ./.mcp.json`) |
 | `.mcp.json` | Local stdio server (`python3 -I scripts/run_mcp_bridge.py`) and remote Streamable HTTP server (`https://compliahead.org/mcp`) |
 | `scripts/run_mcp_bridge.py` | Portable stdio MCP bridge: starts the server from a checkout or the installed `compliahead` wheel (see below) |
 | `rules/compliahead-governance.mdc` | Always-on rule: ZERO REMARKS, `F57` epistemic separation, protected paths |
@@ -45,14 +45,14 @@ Build the bundle and install the `.zip` through Cursor's plugin installer:
 python3 -I ./compliahead dist
 ```
 
-Output: `.nomos42_data/dist/compliahead-cursor-plugin-23.0.1.zip`.
+Output: `.nomos42_data/dist/compliahead-cursor-plugin-23.0.2.zip`.
 
 ## Option 3: Open VSX `.vsix`
 
-Cursor installs VS Code extensions from Open VSX. The same build writes `.nomos42_data/dist/compliahead-vscode-23.0.1.vsix`. Install it from the Extensions view (`Install from VSIX...`) or from the command line:
+Cursor installs VS Code extensions from Open VSX. The same build writes `.nomos42_data/dist/compliahead-vscode-23.0.2.vsix`. Install it from the Extensions view (`Install from VSIX...`) or from the command line:
 
 ```bash
-cursor --install-extension .nomos42_data/dist/compliahead-vscode-23.0.1.vsix
+cursor --install-extension .nomos42_data/dist/compliahead-vscode-23.0.2.vsix
 ```
 
 ## Verification

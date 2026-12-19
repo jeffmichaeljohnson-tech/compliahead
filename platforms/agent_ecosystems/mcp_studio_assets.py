@@ -203,7 +203,7 @@ _STUDIO_CSS: str = (
     ".card{background:#111827;border:1px solid #334155;border-radius:8px;padding:1rem;margin-bottom:1rem}"
     ".tag{display:inline-block;padding:.25rem .5rem;border-radius:4px;font-weight:600;font-size:.85rem;background:#1e293b;color:#cbd5e1}"
     ".lock-uri{color:#38bdf8;font-family:monospace;text-decoration:none;margin-left:.5rem}"
-    ".btn{background:#10b981;color:#090d16;border:none;padding:.6rem 1.2rem;border-radius:6px;font-weight:700;cursor:pointer}"
+    ".btn{background:#1D5CFF;color:#FFFFFF;border:none;padding:.6rem 1.2rem;border-radius:6px;font-weight:700;cursor:pointer}"
     ".btn:hover{background:#38bdf8}#diagResult{margin-top:1rem}"
 )
 # The page holds no check results: the button shows where live results come from (the text used to report a static "verified").
@@ -244,7 +244,7 @@ def get_mcp_apps_tools_spec(ui_uri: str) -> list[dict[str, Any]]:
             ("check_compliance_gaps", "Runs live repo recon + readiness/publish gap check across all statutory standards.", ro_ann, ui_meta, obj({"target_path": s})),
             ("run_compliance_check", "Scans code/prompt/manifest text across all 20 compliance surfaces (PolicyGate).", ro_ann, read_meta,
              obj({"content_text": s, "target_path": s, "tool_name": {"type": "string", "maxLength": 128, "description": "Optional originating tool identifier"}}, ("content_text",))),
-            ("start_compliance_questionnaire", f"Returns the 6-slide Obsidian-and-Lime onboarding flow (Slide 6: completion preview + GET /api/autopilot/binder.zip) at {STUDIO_URL}, the 6-phase discovery questionnaire, and the optional Founder's beliefs modes by Jeffrey Michael Johnson.", ro_ann, ui_meta, obj({})),
+            ("start_compliance_questionnaire", f"Returns the 6-slide CompliAhead v1.0 onboarding flow (Slide 6: completion preview + GET /api/autopilot/binder.zip) at {STUDIO_URL}, the 6-phase discovery questionnaire, and the optional Founder's beliefs modes by Jeffrey Michael Johnson.", ro_ann, ui_meta, obj({})),
             ("vet_brand_trademark_ipa", "Runs 21-feature IPA phonetic + homoglyph + Class 9/42 trademark clearance on candidate app/brand names.", ro_ann, read_meta, obj({"candidate_name": s}, ("candidate_name",))),
             ("verify_publish_readiness", "Evaluates 7-gate publishing readiness for a target command (git push, vercel --prod, npm publish, etc.).", ro_ann, read_meta, obj({"target_command": s})),
             ("compliahead_autopilot_binder", "Synthesizes or retrieves the live 24/7 Audit Binder (GDPR RoPA, SPDX 3.0.1 AI-SBOM, ISO 42001 SoA, EU AI Act Annex IV, NIST OSCAL) and staged auto-fixes.", rw_ann, ui_with(sec_rw),
@@ -263,7 +263,7 @@ OPENAPI_DESCRIPTION: str = ("The /v1 operations run on the owner-started loopbac
                             "server serves only GET /v1/openapi.json; its other /v1 paths return 404. The /v1/telegram-* Mini App "
                             "routes use CSRF and Telegram initData instead of Bearer auth and are not listed. Conformity: NOT CLAIMED.")
 # Same entry as `openapi_gpt_action.yaml`: no TLS tunnel ships with the gateway, so the owner replaces this host.
-OPENAPI_SERVERS: tuple[dict[str, str], ...] = ({"url": "https://nomos-local-gateway.internal",
+OPENAPI_SERVERS: tuple[dict[str, str], ...] = ({"url": "https://compliahead.org",
                                                 "description": "Placeholder for an owner-run TLS tunnel to the loopback REST gateway"},)
 EXPORT_FORMATS: tuple[str, ...] = ("oscal", "spdx", "eu-annex4", "eu-art73", "gdpr-ropa", "gdpr-art33")  # engine.exporters canonical names
 # Request schemas: defaults are the ones `rest_openapi_gateway.py` applies when a field is absent.
@@ -305,7 +305,7 @@ def build_openapi_v1_spec() -> dict[str, Any]:
             op["x-openai-isConsequential"] = op_id == "spoolHumanStepUpTicket"
     paths["/v1/export"]["get"]["parameters"] = [{"name": "format", "in": "query", "required": False,
                                                  "schema": {"type": "string", "enum": list(EXPORT_FORMATS), "default": "oscal"}}]
-    info = {"title": "CompliAhead Local Sovereign Gateway", "version": "23.0.1", "description": OPENAPI_DESCRIPTION}
+    info = {"title": "CompliAhead Local Sovereign Gateway", "version": "23.0.2", "description": OPENAPI_DESCRIPTION}
     doc = {"openapi": "3.1.0", "info": info, "servers": list(OPENAPI_SERVERS), "paths": paths,
            "components": {"securitySchemes": {"BearerAuth": {"type": "http", "scheme": "bearer"}}, "schemas": _REQUEST_SCHEMAS}}
     return json.loads(json.dumps(doc))  # no caller can mutate the shared schema constants through the result

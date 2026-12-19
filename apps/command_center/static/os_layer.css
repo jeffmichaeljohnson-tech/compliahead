@@ -27,10 +27,10 @@ svg.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;s
 .ghost-button{color:#d0e0e6;background:none;border:0;border-radius:9px;padding:6px 8px}
 .ghost-button:hover{background:rgba(181,221,244,.11)}
 .muted{color:#b5c6cf}.tiny{font-size:10px}.eyebrow{font-size:9px;letter-spacing:.14em;text-transform:uppercase;font-weight:760;color:#b9d1d9}
-.status-dot{display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:#97a8b4;box-shadow:0 0 0 3px rgba(185,207,216,.08)}
-.status-dot[data-status="active"]{background:var(--ca-accent-action);box-shadow:0 0 0 3px rgba(29,92,255,.12)}
-.status-dot[data-status="stale"]{background:var(--ca-status-attention)}
-.status-dot[data-status="blocked"]{background:var(--ca-status-blocked)}
+.status-dot { display: none; width: 0; height: 0; box-shadow: none; }
+
+
+
 .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(212,239,255,.18);background:rgba(29,55,76,.20);border-radius:8px;padding:4px 7px;color:#cddce2;font-size:10px;white-space:nowrap}
 .pill.attention{color:#f2d59b;border-color:rgba(245,197,106,.25)}
 .pill.ready{color:#d9e8eb}
@@ -226,7 +226,7 @@ body[data-host="tauri-native"] .overlay{inset:8px;padding:14px 10px;border-radiu
 body[data-host="tauri-native"] .toast{box-shadow:none;bottom:14px}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:rgba(14,35,54,.91)}}
 @media (prefers-reduced-transparency:reduce){.glass,.menu-bar{background:#122735;backdrop-filter:none;-webkit-backdrop-filter:none}.glass-button{background:#1e4053}.well,.document-preview{background:#0F2433}}
-@media (prefers-contrast:more){.glass,.glass-button,.binder-compact,.well,.document-preview{border-color:#d8eaf0!important}.muted,.tiny,.evidence-copy small,.popover-heading p,.explain,.ceremony-intro{color:#ebf5f7!important}.status-dot{box-shadow:none!important}}
+@media (prefers-contrast:more){.glass,.glass-button,.binder-compact,.well,.document-preview{border-color:#d8eaf0!important}.muted,.tiny,.evidence-copy small,.popover-heading p,.explain,.ceremony-intro{color:#ebf5f7!important}.status-dot { display: none; width: 0; height: 0; box-shadow: none; }}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 @media (max-width:1200px){.island-grid{grid-template-columns:1fr}.island-gate-layout{grid-template-columns:1fr 1fr}.desktop-editor{width:min(630px,64vw)}}
 @media (max-width:920px){.floating-inspector{right:50%;transform:translateX(50%);top:88px;max-height:calc(100vh - 115px)}.ceremony-cluster{grid-template-columns:minmax(0,500px)}.watch-card{width:min(100%,500px);border-radius:20px;margin:0 auto}.watch-card::before,.watch-card::after{display:none}.ceremony-layer{place-items:start center}.ceremony-sheet{width:min(500px,100%)}}

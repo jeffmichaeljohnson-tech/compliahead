@@ -145,3 +145,14 @@ body.all-caps-clarity {
   max-height: 240px;
   overflow-y: auto;
 }
+
+.ca-conformity-note {
+  margin: 14px 0 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  color: #94A3B8;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: center;
+}

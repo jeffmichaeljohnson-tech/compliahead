@@ -17,7 +17,7 @@
     },
     {
       "name": "start_compliance_questionnaire",
-      "description": "Returns the 6-slide Obsidian-and-Lime onboarding flow (Slide 6: completion preview + GET /api/autopilot/binder.zip) at http://localhost:8432/, the 6-phase discovery questionnaire, and the optional Founder's beliefs modes by Jeffrey Michael Johnson.",
+      "description": "Returns the 6-slide CompliAhead v1.0 onboarding flow (Slide 6: completion preview + GET /api/autopilot/binder.zip) at http://localhost:8432/, the 6-phase discovery questionnaire, and the optional Founder's beliefs modes by Jeffrey Michael Johnson.",
       "readOnlyHint": true
     },
     {

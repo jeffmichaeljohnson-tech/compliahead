@@ -22,7 +22,7 @@ Commands and Raycast AI tools for deterministic ISO/IEC 42001, EU AI Act, GDPR, 
 python3 -I ./compliahead dist
 ```
 
-The build writes `.nomos42_data/dist/compliahead-raycast-store-23.0.1.zip`. In that bundle each command and tool has a TypeScript entry point (`src/<name>.tsx`, `src/tools/<name>.tsx`) that re-exports the default of the matching module, copied unchanged to `src/js/`.
+The build writes `.nomos42_data/dist/compliahead-raycast-store-23.0.2.zip`. In that bundle each command and tool has a TypeScript entry point (`src/<name>.tsx`, `src/tools/<name>.tsx`) that re-exports the default of the matching module, copied unchanged to `src/js/`.
 
 ## Development
 

@@ -1,5 +1,5 @@
 /**
- * CompliAhead 6-Slide Obsidian & Lime Onboarding + 24/7 Persistent OS Service Controller (`onboarding.js`)
+ * CompliAhead 6-Slide CompliAhead v1.0 Onboarding + 24/7 Persistent OS Service Controller (`onboarding.js`)
  * Immediate document-level event delegation, zero unsafe DOM sinks, zero inline CSS mutations.
  */
 

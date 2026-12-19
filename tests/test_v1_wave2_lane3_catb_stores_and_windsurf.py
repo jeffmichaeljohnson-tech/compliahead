@@ -74,7 +74,7 @@ class TestOwnedScopeHygiene(unittest.TestCase):
         man = _json(ROOT / "manifest.json")
         self.assertEqual((man["author"], man["license"], man["manifest_version"], man["name"], man["server"]["entry_point"]), ({"name": "Jeffrey Michael Johnson"}, "Apache-2.0", "0.2", "compliahead", "mcp/compliahead_mcp_server.py"))
         smithery = (ROOT / "platforms/mcp_registry/smithery.yaml").read_text(encoding="utf-8")
-        self.assertTrue(all(s in smithery for s in ('name: compliahead\n', 'version: "23.0.1"\n', 'repository: "https://github.com/compliahead/compliahead"\n', '- "mcp/compliahead_mcp_server.py"\n')))
+        self.assertTrue(all(s in smithery for s in ('name: compliahead\n', 'version: "23.0.2"\n', 'repository: "https://github.com/jeffmichaeljohnson-tech/compliahead"\n', '- "mcp/compliahead_mcp_server.py"\n')))
         icon = _json(ROOT / "platforms/vscode_extension/package.json")["contributes"]["viewsContainers"]["activitybar"][0]["icon"]
         svg_path = ROOT / "platforms/vscode_extension" / icon
         root = ET.parse(svg_path).getroot()
@@ -94,7 +94,7 @@ class TestWindsurfPluginAndBrandSync(unittest.TestCase):
     def test_manifests_mcp_config_rule_and_workflow_scan_clean(self) -> None:
         self.assertEqual((WS / "plugin.json").read_bytes(), (WS / ".windsurf-plugin/plugin.json").read_bytes())
         d = _json(WS / "plugin.json")
-        self.assertEqual((d["name"], d["version"], d["mcpServers"], d["rules"], d["workflows"]), ("compliahead", "23.0.1", "./.mcp.json", "./rules", "./workflows"))
+        self.assertEqual((d["name"], d["version"], d["mcpServers"], d["rules"], d["workflows"]), ("compliahead", "23.0.2", "./.mcp.json", "./rules", "./workflows"))
         servers = _json(WS / ".mcp.json")["mcpServers"]
         self.assertEqual((servers["compliahead"]["args"], servers["compliahead-remote"]["url"]), (["-I", "scripts/run_mcp_bridge.py"], "https://compliahead.org/mcp"))
         self.assertEqual(acs.scan_mcp_and_hook_config_commands((WS / ".mcp.json").read_text(encoding="utf-8"), "platforms/windsurf_plugin/.mcp.json"), [])
@@ -207,7 +207,7 @@ class TestStoreSubmissionPreflight(unittest.TestCase):
 
     def test_marketplace_submission_dns_record_and_cli(self) -> None:
         sub = pre.build_claude_marketplace_submission_manifest(ROOT)
-        self.assertEqual((sub["plugins"][0]["source"], "../" in json.dumps(sub)), ({"source": "github", "repo": "compliahead/compliahead"}, False))
+        self.assertEqual((sub["plugins"][0]["source"], "../" in json.dumps(sub)), ({"source": "github", "repo": "jeffmichaeljohnson-tech/compliahead"}, False))
         self.assertEqual(_json(ROOT / "platforms/claude_marketplace/marketplace.json")["plugins"][0]["source"], "./")
         for bad_url in ("https://github.com/../x", "https://gitlab.com/a/b", "http" + "://github.com/a/b", "https://github.com/a/b/../c"):
             with tempfile.TemporaryDirectory() as tmp, self.subTest(url=bad_url):
@@ -363,13 +363,13 @@ class TestEdgeConfigWellKnownStagerAndSigning(unittest.TestCase):
         self.assertEqual(plan[0][:8], ["signtool", "sign", "/fd", "SHA256", "/td", "SHA256", "/tr", "https://timestamp.example.org"])
         for tsa in ("http" + "://timestamp.example.org", "https://u:p@t.example.org", "ftp://t.example.org"):
             self.assertRaises(ValueError, notar.plan_windows_authenticode_signing, ["Studio.msi"], "ab" * 20, tsa)
-        cask = notar.render_homebrew_cask("compliahead-studio", "23.0.1", "ab" * 32, "https://github.com/compliahead/compliahead/releases/download/v23.0.1/s.dmg", "CompliAhead Studio.app", "https://compliahead.org", "AI compliance gap checker")
+        cask = notar.render_homebrew_cask("compliahead-studio", "23.0.2", "ab" * 32, "https://github.com/jeffmichaeljohnson-tech/compliahead/releases/download/v23.0.2/s.dmg", "CompliAhead Studio.app", "https://compliahead.org", "AI compliance gap checker")
         self.assertTrue(cask.startswith('cask "compliahead-studio" do\n') and 'app "CompliAhead Studio.app"' in cask and cask.endswith("end\n"))
-        files = notar.render_winget_manifest("CompliAhead.Studio", "23.0.1", "https://github.com/x/y.msi", "ab" * 32, "Jeffrey Michael Johnson", "CompliAhead Studio", "Apache-2.0", "AI compliance gap checker")
+        files = notar.render_winget_manifest("CompliAhead.Studio", "23.0.2", "https://github.com/x/y.msi", "ab" * 32, "Jeffrey Michael Johnson", "CompliAhead Studio", "Apache-2.0", "AI compliance gap checker")
         self.assertEqual(sorted(files), ["CompliAhead.Studio.installer.yaml", "CompliAhead.Studio.locale.en-US.yaml", "CompliAhead.Studio.yaml"])
         self.assertIn('    InstallerSha256: "' + "AB" * 32 + '"\n', files["CompliAhead.Studio.installer.yaml"])
         for bad in ("0" * 64, "ab" * 31, "zz" * 32):
-            self.assertRaises(ValueError, notar.render_winget_manifest, "CompliAhead.Studio", "23.0.1", "https://x.org/y.msi", bad, "p", "n", "l", "s")
+            self.assertRaises(ValueError, notar.render_winget_manifest, "CompliAhead.Studio", "23.0.2", "https://x.org/y.msi", bad, "p", "n", "l", "s")
             self.assertRaises(ValueError, notar.render_homebrew_cask, "c", "1.0.0", bad, "https://x.org/y.dmg", "C.app", "https://x.org", "d")
         for app, desc in (('C".app', "d"), ("C.app", "d #@x"), ("C.app", "d #$x"), ("C.app", "d #{x}")):
             self.assertRaises(ValueError, notar.render_homebrew_cask, "c", "1.0.0", "ab" * 32, "https://x.org/y.dmg", app, "https://x.org", desc)

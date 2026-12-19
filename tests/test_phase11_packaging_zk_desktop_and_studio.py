@@ -109,7 +109,7 @@ class TestPhase11PackagingZkDesktopAndStudio(unittest.TestCase):
                 names = set(zf.namelist())
                 self.assertNotIn("governance/CORE-VALUES-MASTER.md", names)
                 self.assertIn("governance/REQUIREMENTS_LOCK.json", names)
-                self.assertIn("compliahead-23.0.1.dist-info/entry_points.txt", names)
+                self.assertIn("compliahead-23.0.2.dist-info/entry_points.txt", names)
                 charter = json.loads(zf.read("governance/AIMS_AND_GDPR_CHARTER.json").decode("utf-8"))
                 self.assertEqual(charter["workspace_root"], ".")
 
@@ -119,7 +119,7 @@ class TestPhase11PackagingZkDesktopAndStudio(unittest.TestCase):
                 self.assertIn("governance/REQUIREMENTS_LOCK.json", m_names)
                 manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
                 self.assertEqual(manifest["name"], "compliahead")
-                self.assertEqual(manifest["version"], "23.0.1")
+                self.assertEqual(manifest["version"], "23.0.2")
                 self.assertEqual(manifest["server"]["mcp_config"]["command"], "python3")
 
             with tarfile.open(sdist_path, "r:gz") as tf:

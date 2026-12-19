@@ -2,7 +2,7 @@
 # Release ceremony: this file carries no digest. The installer digest lives in CompliAhead.Studio.installer.yaml and is
 # written by scripts/update_package_manager_checksums.py --win-installer <signed.msi> (--dry-run, then --apply).
 PackageIdentifier: CompliAhead.Studio
-PackageVersion: 23.0.1
+PackageVersion: 23.0.2
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.6.0

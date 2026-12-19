@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CompliAhead — AI Compliance, Gaps & ISO 42001 Check Action API
-  version: 23.0.1
+  version: 23.0.2
   description: >
     Deterministic ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, OMB M-25-22, and IMDA Agentic AI
     governance gateway for OpenAI Custom GPT Actions and Enterprise Agents. The /v1 operations run on the
@@ -9,7 +9,7 @@ info:
     operations as JSON. The remote MCP server serves only GET /v1/openapi.json; its other /v1 paths return 404.
     Conformity: NOT CLAIMED.
 servers:
-  - url: https://nomos-local-gateway.internal
+  - url: https://compliahead.org
     description: Placeholder for an owner-run TLS tunnel to the loopback REST gateway
 security:
   - BearerAuth: []

@@ -61,7 +61,7 @@ def _key_paths(node: Any, prefix: str = "") -> set[str]:
 
 
 def _build_number(version: str) -> str | None:
-    """`23.0.1` -> `230001`, the rule `scripts/build_macos_app_bundle.bundle_version_strings` applies; None if unparsable."""
+    """`23.0.2` -> `230002`, the rule `scripts/build_macos_app_bundle.bundle_version_strings` applies; None if unparsable."""
     match = _VERSION_RE.fullmatch(version)
     return str(int(match[1]) * 10000 + int(match[2]) * 100 + int(match[3])) if match else None
 
@@ -98,7 +98,7 @@ def _parse(kind: str, raw: bytes) -> Any:
 def _surface_specs(ws: Path, tokens: dict[str, Any]) -> list[tuple[str, str, Callable[[Any], bool], str]]:
     # The same keys and defaults `brand_sync` reads, so the core and extended checks always compare one version.
     brand, slug = str(tokens.get("codename") or "CompliAhead"), str(tokens.get("slug") or "compliahead")
-    version, studio = str(tokens.get("version") or "23.0.1"), f"{brand} Studio"
+    version, studio = str(tokens.get("version") or "23.0.2"), f"{brand} Studio"
     studio_id = str(tokens.get("bundle_identifier") or f"org.{slug}.studio")
     build = _build_number(version)  # None never equals a parsed value, so an unparsable version fails closed
 
@@ -116,7 +116,7 @@ def _surface_specs(ws: Path, tokens: dict[str, Any]) -> list[tuple[str, str, Cal
         # (GENERATE_INFOPLIST_FILE is NO, so the plists' literal versions are what ships; MARKETING_VERSION mirrors them.)
         values = {k: sorted(_all_values(rf"\b{k}\b", rf"[ \t]*{k}:[ \t]*([\"']?[\w./-]+[\"']?)[ \t]*", t) or [])
                   for k in ("PRODUCT_BUNDLE_IDENTIFIER", "INFOPLIST_FILE", "MARKETING_VERSION")}
-        return values == {"PRODUCT_BUNDLE_IDENTIFIER": [f"org.{slug}.mobile", f"org.{slug}.watch"],
+        return values == {"PRODUCT_BUNDLE_IDENTIFIER": [f"org.{slug}.mobile", f"org.{slug}.mobile.watchkitapp"],
                           "INFOPLIST_FILE": ["../watchos/Info.plist", "Info.plist"], "MARKETING_VERSION": [version] * 2}
 
     def gradle(t: str) -> bool:

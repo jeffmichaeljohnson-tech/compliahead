@@ -13,7 +13,7 @@ Unlike passive assessment prompts, this skill activates persistent OS background
    ```bash
    python3 -I -m bootstrap.cli_main autopilot status
    ```
-2. If `installed` is `false`, open the concise **6-Slide Obsidian-and-Lime Onboarding** at `http://localhost:8430/` so the user chooses each scope (`/api/autopilot/{state,onboard-install,service-toggle,apply-fixes,binder.zip}`):
+2. If `installed` is `false`, open the concise **6-Slide CompliAhead v1.0 Onboarding** at `http://localhost:8430/` so the user chooses each scope (`/api/autopilot/{state,onboard-install,service-toggle,apply-fixes,binder.zip}`):
    - **Slide 1:** Project & Regional Scope
    - **Slide 2:** Local File Watch Scope
    - **Slide 3:** Proactive Record Keeping & Optional Adopted Beliefs

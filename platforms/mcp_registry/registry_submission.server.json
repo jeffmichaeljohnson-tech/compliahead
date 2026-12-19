@@ -3,10 +3,10 @@
   "name": "org.compliahead/compliahead",
   "title": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
   "description": "Local AI compliance gap checks for ISO 42001, EU AI Act, GDPR, NIST AI RMF and C2PA.",
-  "version": "23.0.1",
+  "version": "23.0.2",
   "websiteUrl": "https://compliahead.org",
   "repository": {
-    "url": "https://github.com/compliahead/compliahead",
+    "url": "https://github.com/jeffmichaeljohnson-tech/compliahead",
     "source": "github"
   },
   "packages": [
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "compliahead",
-      "version": "23.0.1",
+      "version": "23.0.2",
       "runtimeHint": "python3",
       "runtimeArguments": [
         {

@@ -175,7 +175,7 @@ def _tool_result(payload: Any, *, is_error: bool) -> dict[str, Any]:
 
 def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict[str, Any] | None:
     """Pure function handling a single JSON-RPC 2.0 request (unit-testable in memory)."""
-    if not isinstance(req, dict):
+    if not isinstance(req, dict) or ("jsonrpc" in req and req.get("jsonrpc") != "2.0"):
         return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
     req_id = req.get("id")
     if req_id is not None and (isinstance(req_id, bool) or not isinstance(req_id, (str, int))):  # as the remote router's envelope check

@@ -163,10 +163,10 @@ body.all-caps-mode {
 .local-only-badge {
   margin: 6px 0 0;
   padding: 3px 7px;
-  border: 1px solid rgba(16, 185, 129, 0.4);
+  border: 1px solid rgba(29, 92, 255, 0.4);
   border-radius: 5px;
-  background-color: rgba(16, 185, 129, 0.08);
-  color: var(--emerald);
+  background-color: rgba(29, 92, 255, 0.1);
+  color: #9FB3C8;
   font-size: 10px;
   font-weight: 600;
 }
@@ -176,4 +176,15 @@ body.all-caps-mode {
   margin: 6px 0 0;
   color: var(--fg-dim);
   font-size: 10px;
+}
+
+.conformity-note {
+  margin: 8px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--fg-dim);
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-align: center;
 }
