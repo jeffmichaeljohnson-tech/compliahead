@@ -12,7 +12,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import select
+import stat
 import sys
+import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -121,6 +124,50 @@ def create_command_center_http_server(
     return BoundedThreadingHTTPServer((host, int(port)), _Handler, bind_and_activate=bind_and_activate), studio
 
 
+def _piped_stdin_fd() -> int | None:
+    """Return stdin fd only when stdin is a pipe (never a tty, `/dev/null`, regular file, or StringIO)."""
+    try:
+        if sys.stdin is None or sys.stdin.isatty():
+            return None
+        fd = sys.stdin.fileno()
+        return fd if stat.S_ISFIFO(os.fstat(fd).st_mode) else None
+    except (AttributeError, ValueError, OSError):
+        return None
+
+
+def _start_parent_pipe_watcher(srv: HTTPServer, stop_event: threading.Event) -> None:
+    """Shut down `srv` when a piped stdin reaches EOF or parent PID becomes 1 (orphan reparenting)."""
+    fd = _piped_stdin_fd()
+    if fd is None:
+        return
+
+    def _watch() -> None:
+        while not stop_event.is_set():
+            if hasattr(os, "getppid") and os.getppid() == 1:
+                break
+            if os.name == "nt":
+                try:
+                    if not os.read(fd, 64):
+                        break
+                except OSError:
+                    break
+            else:
+                try:
+                    readable, _, _ = select.select([fd], [], [], 0.5)
+                except (OSError, ValueError):
+                    break
+                if readable:
+                    try:
+                        if not os.read(fd, 64):
+                            break
+                    except OSError:
+                        break
+        if not stop_event.is_set():
+            srv.shutdown()
+
+    threading.Thread(target=_watch, name="compliahead-parent-eof-watch", daemon=True).start()
+
+
 def cli_launch_command_center(argv: list[str] | None = None) -> int:
     """CLI launcher for Command Center Studio (process-level umask is applied only here)."""
     from apps.command_center.inchat_cards import normalize_webauthn_rp_id
@@ -153,11 +200,14 @@ def cli_launch_command_center(argv: list[str] | None = None) -> int:
     sys.stdout.flush()
     if args.open_browser:
         webbrowser.open(target_url)
+    stop_event = threading.Event()
+    _start_parent_pipe_watcher(srv, stop_event)
     try:
-        srv.serve_forever()
+        srv.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt:
         return 0
     finally:
+        stop_event.set()
         srv.server_close()
     return 0
 

@@ -43,6 +43,21 @@ def _staged_mode(rel: str) -> int:
     return 0o755 if rel in EXECUTABLE_RELS or rel.startswith("scripts/hooks/") else 0o644
 
 
+def _ensure_dir_0755(path: Path) -> None:
+    """Create missing directories up to `path`, enforcing `0o755` even under a `0o077` umask."""
+    missing: list[Path] = []
+    cur = path
+    while not os.path.lexists(cur):
+        missing.append(cur)
+        parent = cur.parent
+        if parent == cur:
+            break
+        cur = parent
+    for d in reversed(missing):
+        d.mkdir(mode=0o755, exist_ok=True)
+        os.chmod(d, 0o755)
+
+
 def _write_regular_file(target: Path, payload: bytes, mode: int) -> None:
     """Create a new regular file (`O_EXCL | O_NOFOLLOW`), never following or replacing an existing path."""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
@@ -101,17 +116,18 @@ def stage_tauri_runtime(stage_dir: Path, workspace_root: Path | None = None, rel
     ws = Path(workspace_root or ROOT).resolve()
     stage = Path(stage_dir).absolute()
     verify_no_symlink_ancestors(stage / OVERLAY_NAME)
-    stage.mkdir(parents=True, exist_ok=True)
+    _ensure_dir_0755(stage)
     stage = stage.resolve()
     runtime_dir = stage / RUNTIME_DIR_NAME
     overlay_path = stage / OVERLAY_NAME
     if os.path.lexists(runtime_dir) or os.path.lexists(overlay_path):
         raise FileExistsError(f"STAGE_TARGET_EXISTS:{stage}")
     runtime_dir.mkdir(mode=0o755)
+    os.chmod(runtime_dir, 0o755)
     for src in collect_clean_runtime_files(ws, BUNDLE_INCLUDE_PATHS):
         rel = src.relative_to(ws).as_posix()
         target = runtime_dir / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_dir_0755(target.parent)
         _write_regular_file(target, sanitize_bundled_payload(rel, src.read_bytes()), _staged_mode(rel))
     report = verify_staged_runtime(runtime_dir)
     if not report["ok"]:

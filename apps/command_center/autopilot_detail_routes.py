@@ -28,7 +28,7 @@ from apps.autopilot.workspace_scope import ALLOWED_REGIONS
 from bootstrap.brand_loader import resolve_workspace_data_dir
 from bootstrap.covenant_core_values import verify_human_ai_covenant
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
-from bootstrap.fs_file_lock import exclusive_file_lock, workspace_rlock
+from bootstrap.fs_file_lock import FileLockTimeout, exclusive_file_lock, workspace_rlock
 from engine.integrity_ledger import derive_fim_hmac_key
 
 if TYPE_CHECKING:
@@ -218,7 +218,7 @@ def merge_and_save_onboarding_draft(workspace_root: Path, patch: dict[str, Any])
     verify_no_symlink_ancestors(lock_file, boundary=workspace_root)
     draft_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Per-workspace in-process lock + cross-OS lockfile (`fcntl.flock` on POSIX, `msvcrt.locking` on Windows).
-    with workspace_rlock(workspace_root, "onboarding_draft"), exclusive_file_lock(lock_file, timeout_sec=None):
+    with workspace_rlock(workspace_root, "onboarding_draft"), exclusive_file_lock(lock_file, timeout_sec=10.0):
         merged = {**load_onboarding_draft(workspace_root), **patch}
         write_regular_file_atomic(draft_file, json.dumps(merged, indent=2, sort_keys=True) + "\n", root_boundary=workspace_root)
         return merged
@@ -255,6 +255,8 @@ def dispatch_autopilot_detail_post(
             return studio._safe_json({"error": err}, 400)
         try:
             merged = merge_and_save_onboarding_draft(ws, draft)
+        except FileLockTimeout as exc:
+            return studio._safe_json({"error": f"ONBOARDING_STATE_LOCK_TIMEOUT:{exc}"}, 503)
         except PermissionError as exc:
             return studio._safe_json({"error": f"ONBOARDING_STATE_FORBIDDEN:{exc}"}, 403)
         except OSError as exc:

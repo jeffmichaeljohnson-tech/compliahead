@@ -338,6 +338,23 @@ class TestPhase26RedTeamCeremonyAndShell(unittest.TestCase):
                 self.assertIn(err_code, (403, 503))
                 self.assertIn("error", json.loads(err_body))
                 auto_dir.unlink()
+
+                # FileLockTimeout on onboarding-state POST returns clean 503 JSON
+                import apps.command_center.autopilot_detail_routes as adr
+                from bootstrap.fs_file_lock import FileLockTimeout
+
+                orig_lock = adr.exclusive_file_lock
+                def _timeout_lock(*_a, **_kw):
+                    raise FileLockTimeout("FILE_LOCK_TIMEOUT:10.0s")
+                adr.exclusive_file_lock = _timeout_lock
+                try:
+                    to_code, _, to_body = studio.dispatch_request(
+                        "POST", "/api/autopilot/onboarding-state", hdrs, json.dumps({"state": {"scene": "midnight"}}).encode("utf-8")
+                    )
+                finally:
+                    adr.exclusive_file_lock = orig_lock
+                self.assertEqual(to_code, 503)
+                self.assertIn("ONBOARDING_STATE_LOCK_TIMEOUT", json.loads(to_body)["error"])
         finally:
             if prev_env is None:
                 os.environ.pop("NOMOS42_KEY_FILE", None)
@@ -438,8 +455,10 @@ class TestPhase26RedTeamCeremonyAndShell(unittest.TestCase):
             self.assertIn(tok, proc_rs)
         self.assertRegex(proc_rs, r"fn graceful_stop_child[\s\S]{0,180}try_wait\(\)")
 
-        for tok in ("validate_candidate_root", "about:blank", "ACTIVE_DEEP_LINK_WORKERS", "AtomicUsize"):
+        for tok in ("validate_candidate_root", "about:blank", "ACTIVE_DEEP_LINK_WORKERS", "AtomicUsize", "impl Drop for LocalStudioDaemon", "get_current()"):
             self.assertIn(tok, main_rs)
+        self.assertIn("Stdio::piped()", proc_rs)
+        self.assertNotIn("timeout_sec=None", (ROOT / "apps/command_center/autopilot_detail_routes.py").read_text(encoding="utf-8"))
         for tok in (
             "compliahead://pair?session_id=abc_123&pub_sha256=deadbeef",
             "compliahead://studio?tab=a&b",

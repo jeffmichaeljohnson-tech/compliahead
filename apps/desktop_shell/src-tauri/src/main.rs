@@ -18,6 +18,7 @@ use tauri::Manager;
 use tauri_plugin_deep_link::DeepLinkExt;
 
 struct LocalStudioDaemon(Mutex<Option<Child>>);
+impl Drop for LocalStudioDaemon { fn drop(&mut self) { terminate_worker(&self.0); } }
 
 const STUDIO_ORIGIN: &str = "http://localhost:8430";
 const MAX_DEEP_LINK_WORKERS: usize = 2;
@@ -101,7 +102,7 @@ fn guardian_mode_for(shell_mode: Option<&str>) -> bool {
     !matches!(shell_mode, Some("regular" | "hybrid"))
 }
 
-fn fail_untrusted_startup(app: &tauri::AppHandle, reason: &'static str) -> Result<(), Box<dyn std::error::Error>> {
+fn fail_untrusted_startup(app: &tauri::AppHandle, reason: &'static str) -> ! {
     if let Ok(blank) = tauri::Url::parse("about:blank") {
         for label in ["compliahead-studio", "compliahead-os-popover"] {
             if let Some(win) = app.get_webview_window(label) {
@@ -110,8 +111,9 @@ fn fail_untrusted_startup(app: &tauri::AppHandle, reason: &'static str) -> Resul
             }
         }
     }
-    app.exit(1);
-    Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, reason).into())
+    terminate_worker(&app.state::<LocalStudioDaemon>().0);
+    eprintln!("CompliAhead startup refused: {reason}");
+    std::process::exit(1)
 }
 
 fn toggle_os_popover(app_handle: &tauri::AppHandle) {
@@ -145,18 +147,13 @@ fn show_full_studio(app_handle: &tauri::AppHandle) {
     activate_studio_window(app_handle);
 }
 
-fn build_router_command(app_root: &PathBuf, router_script: &PathBuf, raw_uri: &str) -> Command {
-    let mut cmd = Command::new(resolve_python_binary());
-    apply_sanitized_env(&mut cmd);
-    cmd.args(["-I", "-B"]).arg(router_script).arg(raw_uri).current_dir(app_root);
-    cmd
-}
-
 fn navigate_studio_webview(app_handle: tauri::AppHandle, app_root: PathBuf, router_script: PathBuf, raw_uri: String) {
     let Some(permit) = DeepLinkWorkerPermit::try_acquire() else { return };
     std::thread::spawn(move || {
         let _permit = permit;
-        let mut cmd = build_router_command(&app_root, &router_script, &raw_uri);
+        let mut cmd = Command::new(resolve_python_binary());
+        apply_sanitized_env(&mut cmd);
+        cmd.arg("-I").arg(&router_script).arg(&raw_uri).current_dir(&app_root);
         let Some(stdout) = run_bounded_router_command(&mut cmd, true, ROUTER_TIMEOUT) else { return };
         let Some(url) = validated_navigation_url(&stdout) else { return };
         let target = if url.path() == "/os-layer" { "compliahead-os-popover" } else { "compliahead-studio" };
@@ -186,7 +183,9 @@ fn dispatch_validated_deep_link(app_handle: tauri::AppHandle, app_root: PathBuf,
     let Some(permit) = DeepLinkWorkerPermit::try_acquire() else { return };
     std::thread::spawn(move || {
         let _permit = permit;
-        let mut cmd = build_router_command(&app_root, &router_script, &raw_uri);
+        let mut cmd = Command::new(resolve_python_binary());
+        apply_sanitized_env(&mut cmd);
+        cmd.arg("-I").arg(&router_script).arg(&raw_uri).current_dir(&app_root);
         if raw_uri.starts_with("compliahead://trademark") {
             cmd.arg("--execute");
         }
@@ -208,9 +207,7 @@ fn setup_menu_bar_guardian(app_handle: &tauri::AppHandle) -> tauri::Result<()> {
     if guardian {
         let _ = app_handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
     }
-    if !guardian {
-        activate_studio_window(app_handle);
-    }
+    let _ = guardian;
     let tray_menu = MenuBuilder::new(app_handle)
         .text("toggle-os-layer", "Toggle OS-Layer Popover")
         .text("open-studio", "Open Full Compliance Studio")
@@ -266,7 +263,7 @@ fn main() {
         })
         .setup(move |app_handle| {
             if let Some(err) = initial_err {
-                return fail_untrusted_startup(app_handle.handle(), err);
+                fail_untrusted_startup(app_handle.handle(), err);
             }
             let resolved_root = trusted_root.clone().or_else(|| {
                 app_handle.path().resource_dir().ok().and_then(|r| {
@@ -274,7 +271,7 @@ fn main() {
                 })
             });
             let Some(root) = resolved_root else {
-                return fail_untrusted_startup(app_handle.handle(), "UNTRUSTED_APP_ROOT");
+                fail_untrusted_startup(app_handle.handle(), "UNTRUSTED_APP_ROOT");
             };
             if trusted_root.is_none() {
                 match verify_or_spawn_studio_server(&root) {
@@ -283,29 +280,35 @@ fn main() {
                             *slot = opt_child;
                         }
                     }
-                    Err(err) => return fail_untrusted_startup(app_handle.handle(), err),
+                    Err(err) => fail_untrusted_startup(app_handle.handle(), err),
                 }
             }
-            if setup_menu_bar_guardian(app_handle.handle()).is_err() {
-                activate_studio_window(app_handle.handle());
-            }
+            let _ = setup_menu_bar_guardian(app_handle.handle());
+            let cold_root = root.clone();
             let link_handle = app_handle.handle().clone();
             app_handle.deep_link().on_open_url(move |event| {
                 for url in event.urls() {
                     dispatch_validated_deep_link(link_handle.clone(), root.clone(), url.as_str().to_string());
                 }
             });
+            if let Ok(Some(urls)) = app_handle.deep_link().get_current() {
+                for url in urls {
+                    dispatch_validated_deep_link(app_handle.handle().clone(), cold_root.clone(), url.as_str().to_string());
+                }
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("Failed to initialize CompliAhead Tauri v2 Desktop Shell");
+        .unwrap_or_else(|err| {
+            eprintln!("CompliAhead desktop shell initialization failed: {err}");
+            std::process::exit(1);
+        });
 
     app.run(|app_handle, event| match event {
+        tauri::RunEvent::Ready if !pure_guardian_mode_enabled() => activate_studio_window(app_handle),
         tauri::RunEvent::Exit => terminate_worker(&app_handle.state::<LocalStudioDaemon>().0),
         #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { has_visible_windows: false, .. } if !pure_guardian_mode_enabled() => {
-            activate_studio_window(app_handle);
-        }
+        tauri::RunEvent::Reopen { has_visible_windows: false, .. } if !pure_guardian_mode_enabled() => activate_studio_window(app_handle),
         _ => {}
     });
 }

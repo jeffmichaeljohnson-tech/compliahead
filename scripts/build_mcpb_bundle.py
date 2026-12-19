@@ -30,7 +30,13 @@ EXCLUDED_PRIVATE_RELPATHS: frozenset[str] = frozenset({
     "governance/CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md",
 })
 EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
-    {"__pycache__", ".pytest_cache", ".nomos42_data", ".compliahead_data", "target", "node_modules", ".git"}
+    {"__pycache__", ".pytest_cache", ".nomos42_data", ".compliahead_data", "target", "node_modules", ".git", "xcuserdata"}
+)
+EXCLUDED_DIR_SUFFIXES: tuple[str, ...] = (".xcodeproj",)
+EXCLUDED_REL_PREFIXES: tuple[str, ...] = (
+    "apps/desktop_shell/src-tauri/target",
+    "apps/desktop_shell/src-tauri/icons",
+    "apps/desktop_shell/src-tauri/gen",
 )
 SECRET_FILE_SUFFIXES: tuple[str, ...] = (".pem", ".key", ".p12", ".pfx", ".sqlite3")
 
@@ -85,6 +91,14 @@ def sanitize_bundled_payload(rel_posix: str, raw_bytes: bytes) -> bytes:
     return raw_bytes
 
 
+def _is_excluded_relpath(rel_posix: str) -> bool:
+    if rel_posix in EXCLUDED_PRIVATE_RELPATHS:
+        return True
+    if any(rel_posix == prefix or rel_posix.startswith(prefix + "/") for prefix in EXCLUDED_REL_PREFIXES):
+        return True
+    return any(part in EXCLUDED_DIR_NAMES or part.endswith(EXCLUDED_DIR_SUFFIXES) for part in rel_posix.split("/"))
+
+
 def collect_clean_runtime_files(workspace_root: Path, include_paths: tuple[str, ...] = BUNDLE_INCLUDE_PATHS) -> list[Path]:
     """Collect regular runtime files while rejecting symlinks and private founder documents."""
     root = Path(workspace_root).resolve()
@@ -93,22 +107,30 @@ def collect_clean_runtime_files(workspace_root: Path, include_paths: tuple[str, 
         target = root / rel
         if not os.path.lexists(target):
             continue
+        arc_top = target.relative_to(root).as_posix()
+        if _is_excluded_relpath(arc_top):
+            continue
         st_top = os.lstat(target)
         if stat.S_ISLNK(st_top.st_mode):
             raise PermissionError(f"Refusing to bundle symlink: {target}")
         if stat.S_ISREG(st_top.st_mode):
-            arc = target.relative_to(root).as_posix()
-            if arc not in EXCLUDED_PRIVATE_RELPATHS and not _is_secret_bearing_name(target.name):
-                collected[arc] = target
+            if not _is_secret_bearing_name(target.name):
+                collected[arc_top] = target
             continue
         for dirpath, dirnames, filenames in os.walk(target, followlinks=False):
-            dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDED_DIR_NAMES)
             cur_dir = Path(dirpath)
+            dirnames[:] = sorted(
+                d
+                for d in dirnames
+                if d not in EXCLUDED_DIR_NAMES
+                and not d.endswith(EXCLUDED_DIR_SUFFIXES)
+                and not _is_excluded_relpath((cur_dir / d).relative_to(root).as_posix())
+            )
             for dname in list(dirnames):
                 if stat.S_ISLNK(os.lstat(cur_dir / dname).st_mode):
                     raise PermissionError(f"Refusing to bundle symlink directory: {cur_dir / dname}")
             for fname in sorted(filenames):
-                if fname == ".DS_Store" or fname.endswith((".pyc", ".pyo")) or _is_secret_bearing_name(fname):
+                if fname == ".DS_Store" or fname.endswith((".pyc", ".pyo", ".xcuserstate")) or _is_secret_bearing_name(fname):
                     continue
                 fpath = cur_dir / fname
                 fst = os.lstat(fpath)
@@ -117,7 +139,7 @@ def collect_clean_runtime_files(workspace_root: Path, include_paths: tuple[str, 
                 if not stat.S_ISREG(fst.st_mode):
                     continue
                 arc = fpath.relative_to(root).as_posix()
-                if arc not in EXCLUDED_PRIVATE_RELPATHS:
+                if not _is_excluded_relpath(arc):
                     collected[arc] = fpath
     return [collected[k] for k in sorted(collected)]
 

@@ -25,7 +25,7 @@ pub(crate) fn apply_sanitized_env(cmd: &mut Command) {
             cmd.env(key, val);
         }
     }
-    cmd.env("PYTHONSAFEPATH", "1").env("PYTHONNOUSERSITE", "1").env("PYTHONDONTWRITEBYTECODE", "1");
+    cmd.env("PYTHONSAFEPATH", "1").env("PYTHONNOUSERSITE", "1");
 }
 
 pub(crate) fn is_regular_non_symlink(path: &Path) -> bool {
@@ -152,29 +152,31 @@ pub(crate) fn is_valid_bootstrap_meta_with_nonce(buf: &[u8], expected_nonce: Opt
     let Ok(parsed) = serde_json::from_str::<serde_json::Value>(body.trim()) else { return false };
     let base_ok = parsed.get("csrf_token").and_then(|v| v.as_str()).is_some()
         && parsed.get("rp_id").and_then(|v| v.as_str()).is_some();
-    base_ok && expected_nonce.is_none_or(|n| parsed.get("launch_nonce").and_then(|v| v.as_str()) == Some(n))
+    base_ok && expected_nonce.map_or(true, |n| parsed.get("launch_nonce").and_then(|v| v.as_str()) == Some(n))
 }
 
+#[cfg(test)]
 pub(crate) fn is_valid_bootstrap_meta_response(buf: &[u8]) -> bool {
     is_valid_bootstrap_meta_with_nonce(buf, None)
 }
 
 pub(crate) fn probe_bootstrap_meta_addr_with_nonce(addr: SocketAddr, port: u16, expected_nonce: Option<&str>) -> bool {
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(80)) else { return false };
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
-    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(120)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(120)));
     let req = format!("GET /api/bootstrap-meta HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n");
     if stream.write_all(req.as_bytes()).is_err() {
         return false;
     }
     let mut buf = Vec::with_capacity(4096);
-    stream.take(262_144).read_to_end(&mut buf).is_ok() && is_valid_bootstrap_meta_with_nonce(&buf, expected_nonce)
+    stream.take(16_384).read_to_end(&mut buf).is_ok() && is_valid_bootstrap_meta_with_nonce(&buf, expected_nonce)
 }
 
 pub(crate) fn probe_bootstrap_meta_addr(addr: SocketAddr, port: u16) -> bool {
     probe_bootstrap_meta_addr_with_nonce(addr, port, None)
 }
 
+#[cfg(test)]
 pub(crate) fn probe_bootstrap_meta(port: u16) -> bool {
     probe_bootstrap_meta_addr_with_nonce(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port), port, None)
 }
@@ -193,6 +195,7 @@ pub(crate) fn graceful_stop_child(child: &mut Child) {
     if matches!(child.try_wait(), Ok(Some(_))) {
         return;
     }
+    drop(child.stdin.take());
     #[cfg(unix)]
     {
         let pid = child.id().to_string();
@@ -224,10 +227,10 @@ pub(crate) fn spawn_local_studio_server(app_root: &Path) -> Option<Child> {
     let mut cmd = Command::new(resolve_python_binary());
     apply_sanitized_env(&mut cmd);
     let mut child = cmd
-        .args(["-I", "-B", "-u", &cli_script.to_string_lossy(), "studio", "--host", "127.0.0.1", "--port", "8430"])
+        .args(["-I", &cli_script.to_string_lossy(), "studio", "--host", "127.0.0.1", "--port", "8430"])
         .env("COMPLIAHEAD_ROOT", &ws_root)
         .current_dir(&ws_root)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -248,7 +251,7 @@ pub(crate) fn spawn_local_studio_server(app_root: &Path) -> Option<Child> {
             }
         });
     }
-    let Some(nonce) = rx.recv_timeout(Duration::from_millis(8000)).ok() else {
+    let Some(nonce) = rx.recv_timeout(Duration::from_millis(2000)).ok() else {
         graceful_stop_child(&mut child);
         return None;
     };

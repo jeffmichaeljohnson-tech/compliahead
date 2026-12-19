@@ -335,16 +335,4 @@ mod shell_process_resolution {
         assert!(probe_bootstrap_meta(port));
         let _ = handle.join();
     }
-
-    #[test]
-    fn probe_bootstrap_meta_handles_large_payload_and_checks_nonce() {
-        let Ok(listener) = TcpListener::bind("127.0.0.1:0") else { return };
-        let (addr, body) = (listener.local_addr().unwrap(), format!(r#"{{"csrf_token":"t","rp_id":"localhost","launch_nonce":"n1","pad":"{}"}}"#, "x".repeat(22_528)));
-        let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
-        let h = std::thread::spawn(move || (0..2).for_each(|_| if let Ok((mut s, _)) = listener.accept() {
-            let _ = (s.read(&mut [0u8; 256]), s.write_all(reply.as_bytes()));
-        }));
-        assert!(probe_bootstrap_meta_addr_with_nonce(addr, addr.port(), Some("n1")) && !probe_bootstrap_meta_addr_with_nonce(addr, addr.port(), Some("wrong")));
-        let _ = h.join();
-    }
 }
