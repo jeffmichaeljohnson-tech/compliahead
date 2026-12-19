@@ -54,9 +54,14 @@
   window.CompliAheadPairingGuard = Object.freeze({ isSafeCompanionPairingUrl });
 
   const queryParams = new URLSearchParams(window.location.search || '');
-  if (queryParams.get('host') === 'tauri' || Boolean(window.__TAURI_INTERNALS__)) {
+  const isTauriPopover = queryParams.get('host') === 'tauri';
+  const isTauriStudio = !isTauriPopover && Boolean(window.__TAURI_INTERNALS__);
+  if (isTauriPopover) {
     setAttr(document.documentElement, 'data-host', 'tauri-native');
     setAttr(document.body, 'data-host', 'tauri-native');
+  } else if (isTauriStudio) {
+    setAttr(document.documentElement, 'data-host', 'tauri-studio');
+    setAttr(document.body, 'data-host', 'tauri-studio');
   }
 
   const RELEASE_KINDS = Object.freeze([
@@ -177,7 +182,7 @@
   let snapshot = createReleaseSnapshot();
   const ui = {
     popoverOpen: true,
-    layout: 'compact',
+    layout: isTauriStudio ? 'islands' : 'compact',
     activeModal: null,
     modalReturn: null,
     inspectorOpen: false,
@@ -629,6 +634,9 @@
         snapshot.identity.policyRevision = 'readiness-' + readyRes.body.completion_percent + 'pct';
       }
       render();
+      if (ui.layout === 'islands') {
+        loadStagedFixPreview();
+      }
     } catch (_err) {
       const badge = $('#live-telemetry-badge');
       setAttr(badge, 'data-live', 'false');
@@ -1584,7 +1592,7 @@
     if (key === 'Escape') {
       if (ui.activeModal) { event.preventDefault(); closeModal(); return; }
       if (ui.inspectorOpen) { event.preventDefault(); closeInspector(); return; }
-      if (ui.layout === 'compact' && ui.popoverOpen) {
+      if (ui.layout === 'compact' && ui.popoverOpen && !isTauriPopover && !isTauriStudio) {
         event.preventDefault();
         ui.popoverOpen = false;
         render();
@@ -1755,7 +1763,7 @@
       }
       const saved = await persistOnboardingState(finishPatch);
       closeModal(false);
-      setLayout('compact');
+      setLayout(isTauriStudio ? 'islands' : 'compact');
       showToast(saved ? 'V5 quick setup saved to onboarding_state.json.' : 'Returned to quiet menu-bar guardian.');
     }
   });
