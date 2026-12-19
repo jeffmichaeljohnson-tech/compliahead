@@ -145,13 +145,18 @@ fn show_full_studio(app_handle: &tauri::AppHandle) {
     activate_studio_window(app_handle);
 }
 
+fn build_router_command(app_root: &PathBuf, router_script: &PathBuf, raw_uri: &str) -> Command {
+    let mut cmd = Command::new(resolve_python_binary());
+    apply_sanitized_env(&mut cmd);
+    cmd.args(["-I", "-B"]).arg(router_script).arg(raw_uri).current_dir(app_root);
+    cmd
+}
+
 fn navigate_studio_webview(app_handle: tauri::AppHandle, app_root: PathBuf, router_script: PathBuf, raw_uri: String) {
     let Some(permit) = DeepLinkWorkerPermit::try_acquire() else { return };
     std::thread::spawn(move || {
         let _permit = permit;
-        let mut cmd = Command::new(resolve_python_binary());
-        apply_sanitized_env(&mut cmd);
-        cmd.arg("-I").arg(&router_script).arg(&raw_uri).current_dir(&app_root);
+        let mut cmd = build_router_command(&app_root, &router_script, &raw_uri);
         let Some(stdout) = run_bounded_router_command(&mut cmd, true, ROUTER_TIMEOUT) else { return };
         let Some(url) = validated_navigation_url(&stdout) else { return };
         let target = if url.path() == "/os-layer" { "compliahead-os-popover" } else { "compliahead-studio" };
@@ -181,9 +186,7 @@ fn dispatch_validated_deep_link(app_handle: tauri::AppHandle, app_root: PathBuf,
     let Some(permit) = DeepLinkWorkerPermit::try_acquire() else { return };
     std::thread::spawn(move || {
         let _permit = permit;
-        let mut cmd = Command::new(resolve_python_binary());
-        apply_sanitized_env(&mut cmd);
-        cmd.arg("-I").arg(&router_script).arg(&raw_uri).current_dir(&app_root);
+        let mut cmd = build_router_command(&app_root, &router_script, &raw_uri);
         if raw_uri.starts_with("compliahead://trademark") {
             cmd.arg("--execute");
         }
