@@ -135,6 +135,21 @@ class TestTauriConfigParity(unittest.TestCase):
                 with self.subTest(window=win["label"]):
                     self.assertIs(win["visible"], False)
 
+    def test_studio_window_opaque_and_popover_transparent_with_separate_host_modes(self) -> None:
+        for conf in (self.outer, self.inner):
+            wins = {w["label"]: w for w in conf["app"]["windows"]}
+            self.assertIs(wins["compliahead-studio"]["transparent"], False)
+            self.assertIs(wins["compliahead-os-popover"]["transparent"], True)
+        os_js = _read(ROOT / "apps/command_center/static/os_layer.js")
+        os_css = _read(ROOT / "apps/command_center/static/os_layer.css")
+        self.assertIn("data-host', 'tauri-studio'", os_js)
+        self.assertIn("layout: isTauriStudio ? 'islands' : 'compact'", os_js)
+        self.assertIn("!isTauriPopover && !isTauriStudio", os_js)
+        self.assertIn('body[data-host="tauri-native"] .glass{background:#0f1924;', os_css)
+        self.assertIn('body[data-host="tauri-native"] .toast{box-shadow:none;', os_css)
+        self.assertIn('html[data-host="tauri-studio"],body[data-host="tauri-studio"]{background:#0a1019;', os_css)
+        self.assertNotIn("0 24px 62px", os_css.split('body[data-host="tauri-native"] .glass{')[1].split("}")[0])
+
     def test_capabilities_stay_least_privilege(self) -> None:
         cap = json.loads(_read(SRC_TAURI / "capabilities" / "default.json"))
         self.assertEqual(sorted(cap["permissions"]), ["core:default", "deep-link:default"])
