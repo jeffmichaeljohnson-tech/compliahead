@@ -76,7 +76,22 @@
     "category": "DeveloperTool",
     "shortDescription": "Sovereign AI Compliance, WORM Auditability and Publishing Gate Studio",
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "dmg": {
+        "background": "icons/dmg-background.png",
+        "windowSize": {
+          "width": 660,
+          "height": 440
+        },
+        "appPosition": {
+          "x": 190,
+          "y": 260
+        },
+        "applicationFolderPosition": {
+          "x": 470,
+          "y": 260
+        }
+      }
     },
     "linux": {
       "deb": {
