@@ -183,7 +183,7 @@ class TestSrcTauriInvariants(unittest.TestCase):
 
     def test_guardian_env_key_feeds_the_tested_pure_helper(self) -> None:
         self.assertIn('guardian_mode_for(std::env::var("COMPLIAHEAD_SHELL_MODE").ok().as_deref())', self.main_rs)
-        self.assertIn('!matches!(shell_mode, Some("regular" | "hybrid"))', self.main_rs)
+        self.assertIn('matches!(shell_mode, Some("guardian" | "accessory"))', self.main_rs)
 
     def test_guardian_launch_never_shows_or_hides_studio_at_startup(self) -> None:
         start = self.main_rs.index("fn setup_menu_bar_guardian")

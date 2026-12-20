@@ -254,7 +254,7 @@ def generate_os_protocol_manifests(
         "  <key>CFBundleIdentifier</key>\n"
         "  <string>org.compliahead.studio</string>\n"
         "  <key>CFBundleName</key>\n"
-        "  <string>CompliAhead Studio</string>\n"
+        "  <string>CompliAhead</string>\n"
         "  <key>CFBundleExecutable</key>\n"
         f"  <string>{xml_exec}</string>\n"
         "  <key>CFBundleURLTypes</key>\n"
@@ -275,7 +275,7 @@ def generate_os_protocol_manifests(
         "[Desktop Entry]\n"
         "Version=1.0\n"
         "Type=Application\n"
-        "Name=CompliAhead Studio\n"
+        "Name=CompliAhead\n"
         "Comment=Sovereign AI Compliance & WORM Verification Desktop Shell\n"
         f'Exec="{executable_path}" %u\n'
         "Terminal=false\n"

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CompliAhead Studio",
+  "productName": "CompliAhead",
   "version": "23.0.2",
   "identifier": "org.compliahead.studio",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "compliahead-studio",
-        "title": "CompliAhead Studio \u2014 Sovereign AI Governance & WORM Command Center",
+        "title": "CompliAhead \u2014 Sovereign AI Governance & WORM Command Center",
         "url": "http://localhost:8430",
         "width": 1360,
         "height": 880,

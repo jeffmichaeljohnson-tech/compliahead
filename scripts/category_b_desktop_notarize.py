@@ -213,7 +213,7 @@ def build_macos_dmg_plan(app_path: Path, dmg_out: Path, *, identity: str = "Deve
         raise ValueError("ADHOC_IDENTITY_CANNOT_BE_NOTARIZED")
     ident, profile = _safe_text(identity, "CODESIGN_IDENTITY"), _safe_text(notary_profile, "NOTARY_KEYCHAIN_PROFILE")
     return [
-        ["hdiutil", "create", "-volname", "CompliAhead Studio", "-srcfolder", app, "-ov", "-format", "UDZO", dmg],
+        ["hdiutil", "create", "-volname", "CompliAhead", "-srcfolder", app, "-ov", "-format", "UDZO", dmg],
         ["codesign", "--force", "--sign", ident, "--timestamp", dmg],
         ["xcrun", "notarytool", "submit", dmg, "--keychain-profile", profile, "--wait"],
         ["xcrun", "stapler", "staple", dmg], ["xcrun", "stapler", "validate", dmg],

@@ -219,17 +219,11 @@ fn navigation_url_rejects_malformed_router_output() {
 }
 
 #[test]
-fn guardian_mode_defaults_on_and_only_exact_opt_outs_disable_it() {
+fn guardian_mode_is_opt_in_and_only_exact_values_enable_it() {
     for (value, expected) in [
-        (None, true),
-        (Some("regular"), false),
-        (Some("hybrid"), false),
-        (Some("accessory"), true),
-        (Some(""), true),
-        (Some("REGULAR"), true),
-        (Some("Hybrid"), true),
-        (Some(" regular"), true),
-        (Some("regular "), true),
+        (None, false), (Some("regular"), false), (Some("hybrid"), false),
+        (Some("guardian"), true), (Some("accessory"), true), (Some(""), false),
+        (Some("GUARDIAN"), false), (Some("Accessory"), false), (Some(" guardian"), false), (Some("guardian "), false),
     ] {
         assert_eq!(guardian_mode_for(value), expected, "{value:?}");
     }
@@ -255,20 +249,19 @@ mod shell_process_resolution {
 
     #[test]
     fn packaged_root_candidates_cover_bundle_siblings_without_parent_components() {
-        let exe_dir = Path::new("/Applications/CompliAhead Studio.app/Contents/MacOS");
-        let (res, lib, sys_lib) = (
-            Path::new("/Applications/CompliAhead Studio.app/Contents/Resources"),
-            exe_dir.parent().unwrap().join("lib").join("CompliAhead Studio"),
-            PathBuf::from("/usr/lib/compliahead-studio"),
-        );
+        let exe_dir = Path::new("/Applications/CompliAhead.app/Contents/MacOS");
+        let c = exe_dir.parent().unwrap();
+        let (res, lib_ca, lib) = (c.join("Resources"), c.join("lib").join("CompliAhead"), c.join("lib").join("CompliAhead Studio"));
+        let (sys_ca, sys_lib) = (PathBuf::from("/usr/lib/compliahead"), PathBuf::from("/usr/lib/compliahead-studio"));
         let want = [
-            res.to_path_buf(), res.join("compliahead_runtime"), lib.clone(), lib.join("compliahead_runtime"),
-            exe_dir.join("compliahead_runtime"), exe_dir.join("resources"), exe_dir.join("resources").join("compliahead_runtime"),
-            sys_lib.clone(), sys_lib.join("compliahead_runtime"),
+            res.clone(), res.join("compliahead_runtime"), lib_ca.clone(), lib_ca.join("compliahead_runtime"),
+            lib.clone(), lib.join("compliahead_runtime"), exe_dir.join("compliahead_runtime"),
+            exe_dir.join("resources"), exe_dir.join("resources").join("compliahead_runtime"),
+            sys_ca.clone(), sys_ca.join("compliahead_runtime"), sys_lib.clone(), sys_lib.join("compliahead_runtime"),
         ];
         let got = packaged_root_candidates(exe_dir);
         assert_eq!(got, want);
-        assert!(got.iter().all(|c| !c.components().any(|x| x == Component::ParentDir)));
+        assert!(got.iter().all(|p| !p.components().any(|x| x == Component::ParentDir)));
     }
 
     #[test]

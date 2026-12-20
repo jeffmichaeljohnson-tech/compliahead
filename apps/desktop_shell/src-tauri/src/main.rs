@@ -99,7 +99,7 @@ fn pure_guardian_mode_enabled() -> bool {
 }
 
 fn guardian_mode_for(shell_mode: Option<&str>) -> bool {
-    !matches!(shell_mode, Some("regular" | "hybrid"))
+    matches!(shell_mode, Some("guardian" | "accessory"))
 }
 
 fn fail_untrusted_startup(app: &tauri::AppHandle, reason: &'static str) -> ! {
@@ -251,16 +251,14 @@ fn main() {
         .manage(LocalStudioDaemon(Mutex::new(initial_daemon)))
         .on_window_event(|window, event| {
             let lbl = window.label();
-            if (lbl == "compliahead-os-popover" || lbl == "compliahead-studio")
-                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
-            {
-                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if lbl == "compliahead-os-popover" || lbl == "compliahead-studio" {
                     api.prevent_close();
-                }
-                let _ = window.hide();
-                #[cfg(target_os = "macos")]
-                if lbl == "compliahead-studio" && pure_guardian_mode_enabled() {
-                    let _ = window.app_handle().set_activation_policy(tauri::ActivationPolicy::Accessory);
+                    let _ = window.hide();
+                    #[cfg(target_os = "macos")]
+                    if lbl == "compliahead-studio" && pure_guardian_mode_enabled() {
+                        let _ = window.app_handle().set_activation_policy(tauri::ActivationPolicy::Accessory);
+                    }
                 }
             }
         })
@@ -311,7 +309,7 @@ fn main() {
         tauri::RunEvent::Ready if !pure_guardian_mode_enabled() => activate_studio_window(app_handle),
         tauri::RunEvent::Exit => terminate_worker(&app_handle.state::<LocalStudioDaemon>().0),
         #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { has_visible_windows: false, .. } if !pure_guardian_mode_enabled() => activate_studio_window(app_handle),
+        tauri::RunEvent::Reopen { .. } if !pure_guardian_mode_enabled() => activate_studio_window(app_handle),
         _ => {}
     });
 }

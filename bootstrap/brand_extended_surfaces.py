@@ -104,7 +104,7 @@ def _surface_specs(ws: Path, tokens: dict[str, Any]) -> list[tuple[str, str, Cal
 
     def tauri_inner(d: Any) -> bool:
         outer = _read_single_link_file(ws, "apps/desktop_shell/tauri.conf.json")
-        return (outer is not None and d.get("productName") == studio and d.get("version") == version
+        return (outer is not None and d.get("productName") == brand and d.get("version") == version
                 and d.get("identifier") == studio_id and _key_paths(d) == _key_paths(json.loads(outer.decode("utf-8"))))
 
     def plist(display_name: str | None) -> Callable[[Any], bool]:

@@ -196,7 +196,7 @@ class TestNotarizeCliSubcommands(unittest.TestCase):
         code, rep = _notar(self.tmp, "plan-dmg", "--app", app, "--dmg-out", dmg, "--identity", ident, "--notary-profile", "ca-notary")
         self.assertEqual(code, 0)
         self.assertEqual(rep["plan"], [
-            ["hdiutil", "create", "-volname", "CompliAhead Studio", "-srcfolder", app, "-ov", "-format", "UDZO", dmg],
+            ["hdiutil", "create", "-volname", "CompliAhead", "-srcfolder", app, "-ov", "-format", "UDZO", dmg],
             ["codesign", "--force", "--sign", ident, "--timestamp", dmg],
             ["xcrun", "notarytool", "submit", dmg, "--keychain-profile", "ca-notary", "--wait"],
             ["xcrun", "stapler", "staple", dmg], ["xcrun", "stapler", "validate", dmg],

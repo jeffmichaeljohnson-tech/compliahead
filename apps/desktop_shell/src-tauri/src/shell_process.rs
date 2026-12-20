@@ -77,13 +77,15 @@ pub(crate) fn validate_candidate_root(path: PathBuf) -> Option<PathBuf> {
 }
 
 /// Bundle siblings, built with `join` only (no `..`): macOS `Contents/Resources`, Linux `../lib/<productName>` and
-/// `/usr/lib/compliahead-studio`, and Windows `<exe_dir>[/resources]`, each both direct and with `compliahead_runtime`.
+/// `/usr/lib/compliahead{,-studio}`, and Windows `<exe_dir>[/resources]`, each both direct and with `compliahead_runtime`.
 pub(crate) fn packaged_root_candidates(exe_dir: &Path) -> Vec<PathBuf> {
     let pair = |base: PathBuf| [base.clone(), base.join("compliahead_runtime")];
     let mut out: Vec<PathBuf> = exe_dir.parent().into_iter().flat_map(|c| pair(c.join("Resources"))).collect();
+    out.extend(exe_dir.parent().into_iter().flat_map(|c| pair(c.join("lib").join("CompliAhead"))));
     out.extend(exe_dir.parent().into_iter().flat_map(|c| pair(c.join("lib").join("CompliAhead Studio"))));
     out.push(exe_dir.join("compliahead_runtime"));
     out.extend(pair(exe_dir.join("resources")));
+    out.extend(pair(PathBuf::from("/usr/lib/compliahead")));
     out.extend(pair(PathBuf::from("/usr/lib/compliahead-studio")));
     out
 }
