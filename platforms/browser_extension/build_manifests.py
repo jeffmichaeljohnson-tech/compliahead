@@ -28,10 +28,7 @@ from scripts.build_companion_store_assets import _write_regular_file, render_rgb
 
 inferred_anger_or_yelling: bool = False
 
-SHORT_DESC = (
-    "Zero-knowledge local C2PA 2.1 & ISCC provenance shadow for web AI generation studios. "
-    "Zero raw pixels or prompts leave the device."
-)
+SHORT_DESC = "Keep local receipts for media events and downloads on nine AI studios. Review, export or clear them in your browser."
 ICON_SIZES: tuple[int, ...] = (16, 32, 48, 128)
 ICON_MAP: dict[str, str] = {str(sz): f"icons/icon{sz}.png" for sz in ICON_SIZES}
 STUDIO_HOSTS: tuple[str, ...] = (
@@ -86,8 +83,8 @@ def _resolve_titles(workspace_root: Path | None = None) -> tuple[str, str, str]:
     tokens = load_brand_tokens(workspace_root or ROOT)
     codename = str(tokens.get("codename") or "CompliAhead").strip()
     slug = str(tokens.get("slug") or "compliahead").strip().lower()
-    version = str(tokens.get("version") or "23.0.2").strip()
-    chrome_title = f"{codename}: AI Compliance Check"[:45]
+    version = str(tokens.get("version") or "23.16.2").strip()
+    chrome_title = f"{codename}: Media Receipts"[:45]
     return chrome_title, slug, version
 
 

@@ -10,7 +10,7 @@
     {
       "name": "compliahead",
       "description": "CompliAhead: AI compliance check, compliance gaps scanner, ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF, C2PA provenance, IPA trademark vetter, and 7-gate publish blocker. Conformity: NOT CLAIMED.",
-      "version": "23.0.2",
+      "version": "23.16.2",
       "license": "Apache-2.0",
       "category": "compliance",
       "tags": [

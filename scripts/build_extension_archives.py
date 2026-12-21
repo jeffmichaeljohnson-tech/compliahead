@@ -40,7 +40,7 @@ def write_repro_zip_entry(zf: zipfile.ZipFile, arcname: str, payload: bytes, *, 
 def _brand_slug_ver_display(workspace_root: Path) -> tuple[str, str, str]:
     tokens = load_brand_tokens(workspace_root)
     slug = str(tokens.get("slug") or "compliahead").strip().lower()
-    version = str(tokens.get("version") or "23.0.2").strip()
+    version = str(tokens.get("version") or "23.16.2").strip()
     display_name = str(tokens.get("display_name") or "CompliAhead — AI Compliance Check & Publish Gate").strip()
     return slug, version, display_name
 
@@ -92,8 +92,8 @@ def build_browser_mv3_archives(workspace_root: Path, dist_dir: Path) -> dict[str
     return out
 
 
-def build_ide_and_raycast_archives(workspace_root: Path, dist_dir: Path) -> dict[str, Any]:
-    """Build deterministic VS Code / Cursor / OpenVSX `.vsix` OPC archive and Raycast Store `.zip`."""
+def build_vsix(workspace_root: Path, dist_dir: Path, *, marketplace: bool = False) -> Path:
+    """Keep the Microsoft Marketplace identity distinct from the Open VSX extension."""
     slug, version, display_name = _brand_slug_ver_display(workspace_root)
     vs_root = workspace_root / "platforms" / "vscode_extension"
     vs_files = collect_clean_runtime_files(workspace_root, ("platforms/vscode_extension",))
@@ -110,6 +110,13 @@ def build_ide_and_raycast_archives(workspace_root: Path, dist_dir: Path) -> dict
     esc_pkg, esc_ver, esc_disp = html.escape(slug, quote=True), html.escape(version, quote=True), html.escape(display_name, quote=False)
     vs_rels = {fp.relative_to(vs_root).as_posix() for fp in vs_files}
     vs_pkg = json.loads((vs_root / "package.json").read_text(encoding="utf-8"))
+    identity = f"{slug}-governance-extension"
+    if vs_pkg.get("name") != identity or vs_pkg.get("version") != version or vs_pkg.get("publisher") != slug:
+        raise ValueError("VS Code package identity mismatch")
+    if marketplace:
+        identity = slug
+        vs_pkg["name"] = identity
+        esc_disp = html.escape(vs_pkg["displayName"], quote=False)
     icon_rel = str(vs_pkg.get("icon") or "")
     banner = vs_pkg.get("galleryBanner") if isinstance(vs_pkg.get("galleryBanner"), dict) else {}
     props_xml = "".join(
@@ -129,20 +136,31 @@ def build_ide_and_raycast_archives(workspace_root: Path, dist_dir: Path) -> dict
     vsix_manifest_xml = (
         f'<?xml version="1.0" encoding="utf-8"?>'
         f'<PackageManifest Version="2.0.0" xmlns="{VSIX_MANIFEST_NS}">'
-        f'<Metadata><Identity Language="en-US" Id="{esc_pkg}-governance-extension" Version="{esc_ver}" Publisher="{esc_pkg}"/>'
+        f'<Metadata><Identity Language="en-US" Id="{html.escape(identity, quote=True)}" Version="{esc_ver}" Publisher="{esc_pkg}"/>'
         f"<DisplayName>{esc_disp}</DisplayName>"
         f"<Description>Real-time ISO 42001, EU AI Act, GDPR, NIST AI RMF &amp; C2PA diagnostics and publish gate.</Description>"
         f'{meta_extra}</Metadata><Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>'
         f"<Assets>{assets_xml}</Assets></PackageManifest>"
     ).encode("utf-8")
-    vsix_path = dist_dir / f"{slug}-vscode-{version}.vsix"
+    channel = "vscode-marketplace" if marketplace else "vscode"
+    vsix_path = dist_dir / f"{slug}-{channel}-{version}.vsix"
     with atomic_archive_path(vsix_path) as tmp_vsix, zipfile.ZipFile(tmp_vsix, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         write_repro_zip_entry(zf, "[Content_Types].xml", content_types_xml)
         write_repro_zip_entry(zf, "extension.vsixmanifest", vsix_manifest_xml)
         for fp in vs_files:
-            write_repro_zip_entry(zf, f"extension/{fp.relative_to(vs_root).as_posix()}", fp.read_bytes())
+            rel = fp.relative_to(vs_root).as_posix()
+            data = fp.read_bytes()
+            if marketplace and rel == "package.json":
+                data = (json.dumps(vs_pkg, indent=2) + "\n").encode()
+            write_repro_zip_entry(zf, f"extension/{rel}", data)
         _write_root_legal_notices(zf, workspace_root, prefix="extension/", skip=vs_rels)
 
+    return vsix_path
+
+
+def build_ide_and_raycast_archives(workspace_root: Path, dist_dir: Path) -> dict[str, Any]:
+    slug, version, _ = _brand_slug_ver_display(workspace_root)
+    vsix_path = build_vsix(workspace_root, dist_dir)
     rc_root = workspace_root / "platforms" / "raycast_extension"
     rc_files = collect_clean_runtime_files(workspace_root, ("platforms/raycast_extension",))
     rc_zip_path = dist_dir / f"{slug}-raycast-{version}.zip"

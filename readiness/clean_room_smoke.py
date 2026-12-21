@@ -39,7 +39,7 @@ if str(ROOT) not in sys.path:
 from bootstrap.brand_loader import resolve_portable_python  # noqa: E402
 from engine import SAFE_ENV_PATH  # noqa: E402
 from readiness.clean_room_v1_probes import extract_wheel_preserving_modes, run_wave6_wheel_probes  # noqa: E402
-from scripts.build_release_distributions import build_all_release_distributions  # noqa: E402
+from scripts.creator_distribution import build_packages  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
 
@@ -67,10 +67,14 @@ def verify_wheel_record_digests(wheel_path: Path) -> dict[str, Any]:
     with zipfile.ZipFile(wheel_path, "r") as zf:
         names = set(zf.namelist())
         rec_candidates = [n for n in names if n.endswith(".dist-info/RECORD")]
+        if len(names) != len(zf.infolist()):
+            raise ValueError("Duplicate wheel member")
         if len(rec_candidates) != 1:
             raise ValueError(f"Expected exactly 1 .dist-info/RECORD in {wheel_path.name}, found {rec_candidates}")
         rec_name, verified_entries, seen_files = rec_candidates[0], 0, set()
-        for fname, digest_spec, size_spec in (row[:3] for row in csv.reader(io.StringIO(zf.read(rec_name).decode("utf-8"))) if row):
+        for fname, digest_spec, size_spec in csv.reader(io.StringIO(zf.read(rec_name).decode("utf-8"))):
+            if fname in seen_files or (fname == rec_name and (digest_spec or size_spec)):
+                raise ValueError(f"Duplicate or invalid RECORD entry: {fname}")
             seen_files.add(fname)
             if fname == rec_name:
                 continue
@@ -252,7 +256,7 @@ def run_clean_room_smoke_test(workspace_root: Path | None = None) -> dict[str, A
         dist_out, clean_pkgs, clean_home, ext_repo = base / "dist", base / "site_packages", base / "clean_home", base / "external_project"
         for d in (dist_out, clean_pkgs, clean_home, ext_repo / "src"):
             d.mkdir(parents=True, exist_ok=True)
-        dist_rep = build_all_release_distributions(ws, output_dir=dist_out)
+        dist_rep = build_packages(ws, dist_out)
         wheel_path = Path(dist_rep["wheel"]["wheel_path"])
         rec_rep = verify_wheel_record_digests(wheel_path)
         extract_wheel_safely(wheel_path, clean_pkgs)
@@ -275,6 +279,7 @@ def run_clean_room_smoke_test(workspace_root: Path | None = None) -> dict[str, A
         return {"clean_room_verified": install["wheel_install_verified"] and not wave6["errors"], "mcp_stdio_tools_count": install["mcp_stdio_tools_count"],
                 "mcp_tool_call_ok": install["mcp_tool_call_ok"], "v1_cli_smoke_ok": install["v1_cli_smoke_ok"],
                 "wheel_install": install, "wheel_record": rec_rep, "external_dogfood": probe_out, "wave6_probes": wave6,
+                "archive_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(dist_out.iterdir())},
                 "distributions": {"wheel_sha256": dist_rep["wheel"]["wheel_sha256"], "sdist_sha256": dist_rep["sdist"]["sdist_sha256"], "mcpb_sha256":
                                   dist_rep["mcpb"]["bundle_sha256"], "excluded_private_constitutional_master": dist_rep["excluded_private_constitutional_master"]}}
 

@@ -1,21 +1,22 @@
 # CompliAhead MV3 Extension: Store Reviewer Notes (Chrome Web Store and Mozilla AMO)
 
-Applies to `manifest.chrome.json`, `manifest.firefox.json` and `manifest.json` in this folder (version 23.0.2).
+Applies to `manifest.chrome.json`, `manifest.firefox.json` and `manifest.json` in this folder (version 23.16.2).
 The `tests/test_v1_wave2_lane3_catb_stores_and_windsurf.py` suite checks that every permission named below matches
 the manifests, so this file cannot silently drift from what is shipped.
 
 ## Single purpose
 
-Record local, on-device provenance receipts (SHA-256 hash, byte length, event type, studio domain, timestamp) for media
-generated or downloaded on nine AI generation studios, and show them in the toolbar popup. Receipts stay in `storage.local`
-(newest entries kept, older ones dropped at a fixed cap).
+Keep the latest 500 media receipts on this device. Supported media events can include playback and previews.
+Receipts contain a studio domain, time, event type and available size. Media buffers get a SHA-256 hash.
+Downloads get metadata only. A receipt cannot prove authorship, rights or authenticity.
+The popup reads the most recent 25, exports all saved receipts to JSON or clears the list. Exports remain separate.
 
 ## Permissions and why each is needed
 
 | Permission | Used by | Justification |
 | --- | --- | --- |
 | `storage` | `service_worker.js`, `popup.js` | Holds the receipt list in `storage.local`; the popup reads and clears it. |
-| `downloads` | `service_worker.js` (`downloads.onCreated`) | Records a receipt when a download starts from one of the nine studio domains. No file contents are read. |
+| `downloads` | `service_worker.js` (`downloads.onCreated`) | Checks new downloads across sites locally by URL or referrer. Keeps metadata only for supported studios. No file contents are read. |
 | `activeTab` | `popup.js` (`tabs.query`) | Labels the active tab's host in the popup when the user opens it. |
 
 - `host_permissions`: none declared.
@@ -58,12 +59,10 @@ generated or downloaded on nine AI generation studios, and show them in the tool
   - Extension pages enforce `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';` (the exact `content_security_policy.extension_pages` value in all three manifests).
   - `manifest.firefox.json` sets `browser_specific_settings.gecko.strict_min_version = "140.0"` and `data_collection_permissions.required = ["none"]`.
 
-## Origin, Sender and Payload Limits (v23.0.2 hardening)
+## Origin, Sender and Payload Limits (v23.16.2 hardening)
 
 These limits are enforced in the shipped JavaScript. Each one below is exercised by
-`tests/test_v1_w5_lane4_mv3_and_ci_workflows.py`, which runs the scripts under Node with stubbed browser APIs. Not yet
-checked in a real Chrome or Firefox: how the browser fills `sender`, download `referrer` and `blob:` URLs, and the
-ISOLATED/MAIN world split itself.
+`tests/test_v1_w5_lane4_mv3_and_ci_workflows.py`, which runs the scripts under Node with stubbed browser APIs. Use offline fixtures to exercise both script worlds, sender details and blob downloads in Chrome. Test Firefox separately.
 
 - **One message type.** The service worker accepts only `COMPLIAHEAD_PROVENANCE_EVENT`, the type the shipped content
   script sends; earlier type names are ignored.

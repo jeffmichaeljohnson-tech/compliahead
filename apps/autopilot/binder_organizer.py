@@ -1,35 +1,26 @@
-"""
-24/7 Autonomous Compliance Organizer & Multi-Core Audit Binder Builder (`apps/autopilot/binder_organizer.py`).
-
-Multi-core synthesis of ISO 42001, EU AI Act Annex IV, GDPR RoPA, SPDX 3.0.1 and NIST OSCAL deliverables,
-staged fixes, and the Auditor-Ready ZIP. Onboarding `selected_folders`, `regions`, `auto_stage_fixes`
-and `watch_scope` drive scan scope, region-specific deliverables, and fix staging.
-"""
-
+"""Scope-aware scan workers and evidence generation."""
 from __future__ import annotations
 
-import contextlib, functools, hashlib, json, os, stat, threading, time  # noqa: E401
+import contextlib, hashlib, json, os, stat, threading, time  # noqa: E401
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Iterator
 
+from apps.autopilot.background_status import observed, scope_id
+from apps.autopilot.live_monitor import tick as monitor_tick
 from apps.autopilot.binder_templates import (
-    build_deliverable_specs,
-    draft_autofixes,
-    package_auditor_zip,
-    remove_stale_deliverables,
-    required_export_kinds,
+    build_deliverable_specs, draft_autofixes, package_auditor_zip,
+    remove_stale_deliverables, required_export_kinds,
 )
 from apps.autopilot.workspace_scope import (
-    apply_folder_scope,
-    compute_scope_mtime_digest,
-    load_saved_autopilot_settings,
-    normalize_regions,
+    check_grant, compute_scope_mtime_digest, read_matching_summary, scan_limited_scope, worker_settings,
+    load_saved_autopilot_settings, normalize_selected_folders, normalize_regions,
 )
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.fs_file_lock import lock_fd
 from bootstrap.publish_gate import evaluate_project_publish_readiness
 from bootstrap.repo_recon import scan_target_project
+from bootstrap.policy_review import observe_cycle, policy_inventory, watch_signature
 from engine.exporters import EvidenceExporter
 from readiness.verifier import ReadinessOracle
 
@@ -41,15 +32,9 @@ _ACTIVE_WORKERS: dict[str, "AutopilotBackgroundWorker"] = {}
 _LOCK_STATE = threading.local()
 BINDER_LOCK_NAME = ".binder_synthesis.lock"
 
-
 @contextlib.contextmanager
 def binder_synthesis_lock(workspace_root: Path, base_dir: Path) -> Iterator[None]:
-    """Reentrant per-thread binder lock: `_SYNTHESIS_LOCK` in-process plus a cross-OS `lock_fd` across processes (`P0-5`).
-
-    Only the outermost entry per lock path on a thread opens and locks `<base_dir>/.binder_synthesis.lock`;
-    nested entries bump a thread-local depth. Re-opening on the same thread would self-deadlock because
-    `flock` is held per open file description.
-    """
+    """Only the outermost call per thread opens and locks the file descriptor."""
     with _SYNTHESIS_LOCK:
         depths: dict[str, int] = _LOCK_STATE.__dict__.setdefault("depths", {})
         key = str(base_dir / BINDER_LOCK_NAME)
@@ -85,27 +70,36 @@ class AutopilotOrganizer:
     """Autonomous compliance worker that builds the live Audit Binder and auto-remediation patches."""
 
     def __init__(
-        self,
-        workspace_root: Path,
-        cpu_mode: str = "all_cores",
-        *,
+        self, workspace_root: Path, cpu_mode: str = "all_cores", *,
         selected_folders: list[str] | None = None,
         regions: list[str] | None = None,
         auto_stage_fixes: bool = True,
-        watch_scope: str = "all_files",
+        watch_scope: str | None = None,
     ) -> None:
         self.workspace_root = workspace_root.resolve()
         self.cpu_mode = cpu_mode if cpu_mode in ("all_cores", "balanced") else "all_cores"
         total = max(1, int(os.cpu_count() or 4))
         self.worker_threads = total if self.cpu_mode == "all_cores" else max(1, total // 2)
-        self.selected_folders = [str(f) for f in (selected_folders or [])]
+        if watch_scope is None:
+            saved = load_saved_autopilot_settings(self.workspace_root)
+            watch_scope = "workspace_only" if selected_folders is not None else saved["watch_scope"]
+            if selected_folders is None:
+                selected_folders = saved["selected_folders"]
+        self.selected_folders = normalize_selected_folders(self.workspace_root, selected_folders) if watch_scope == "workspace_only" else []
         self.regions = normalize_regions(regions)
         self.auto_stage_fixes = bool(auto_stage_fixes)
-        self.watch_scope = watch_scope if watch_scope in ("all_files", "workspace_only") else "all_files"
+        if watch_scope not in ("all_files", "workspace_only"):
+            raise ValueError("INVALID_WATCH_SCOPE")
+        self.watch_scope = watch_scope
         self.base_dir = self.workspace_root / ".nomos42_data" / "autopilot"
-        self.binder_dir = self.base_dir / "audit_binder"
-        self.fixes_dir = self.base_dir / "staged_fixes"
-        self.applied_dir = self.base_dir / "applied_fixes"
+        self.scope = {"mode": self.watch_scope, "selected_folders": self.selected_folders}
+        signature = json.dumps([str(self.workspace_root), self.scope, self.regions, self.auto_stage_fixes], sort_keys=True)
+        self.cache_key = hashlib.sha256(signature.encode()).hexdigest()
+        output = self.base_dir if watch_scope == "all_files" else self.base_dir / "scoped" / self.cache_key
+        self.binder_dir = output / "audit_binder"
+        self.fixes_dir = output / "staged_fixes"
+        self.applied_dir = output / "applied_fixes"
+        self.summary_path = output / "organizer_summary.json"
 
     @classmethod
     def from_saved_state(cls, workspace_root: Path, cpu_mode: str | None = None) -> "AutopilotOrganizer":
@@ -118,8 +112,22 @@ class AutopilotOrganizer:
         return draft_autofixes(self.workspace_root, self.fixes_dir, self.applied_dir, recon,
                                regions=self.regions, auto_stage_fixes=self.auto_stage_fixes)
 
-    def _scoped_folders(self) -> list[str]:
-        return self.selected_folders if self.watch_scope == "workspace_only" else []
+    def _empty(self, status: str) -> dict[str, Any]:
+        return {"status": status, "scan_scope": self.scope, "binder_deliverables": [],
+                "staged_fixes": [], "total_count": 0, "completion_percent": None}
+
+    def _scan(self) -> tuple[dict, dict, dict, dict, dict]:
+        if self.watch_scope == "workspace_only":
+            return scan_limited_scope(self.workspace_root, self.scope)
+        exporter = EvidenceExporter(self.workspace_root)
+        has_lock = (self.workspace_root / "governance" / "REQUIREMENTS_LOCK.json").is_file()
+        with ThreadPoolExecutor(max_workers=min(7, self.worker_threads)) as pool:
+            scan = pool.submit(scan_target_project, self.workspace_root)
+            publish = pool.submit(evaluate_project_publish_readiness, self.workspace_root, "git push")
+            jobs = {k: pool.submit(exporter.export_artifact, k) for k in required_export_kinds(self.regions)}
+            ready = pool.submit(ReadinessOracle(self.workspace_root).verify_all, run_tests=False) if has_lock else None
+            return (scan.result(), publish.result(), {k: job.result() for k, job in jobs.items()},
+                    ready.result() if ready else {"mode": "target_project"}, exporter.get_worm_anchor_binding())
 
     def _binder_synthesis_lock(self) -> contextlib.AbstractContextManager[None]:
         return binder_synthesis_lock(self.workspace_root, self.base_dir)
@@ -129,32 +137,28 @@ class AutopilotOrganizer:
         with self._binder_synthesis_lock():
             t0 = time.perf_counter()
             verify_no_symlink_ancestors(self.workspace_root)
-            exporter = EvidenceExporter(self.workspace_root)
-            has_lock = (self.workspace_root / "governance" / "REQUIREMENTS_LOCK.json").is_file()
-            kinds = required_export_kinds(self.regions)
-
-            with ThreadPoolExecutor(max_workers=min(7, self.worker_threads)) as pool:
-                f_recon = pool.submit(scan_target_project, self.workspace_root)
-                f_pub = pool.submit(evaluate_project_publish_readiness, self.workspace_root, "git push")
-                f_exports = {kind: pool.submit(exporter.export_artifact, kind) for kind in kinds}
-                f_ready = pool.submit(functools.partial(ReadinessOracle(self.workspace_root).verify_all, run_tests=False)) if has_lock else None
-
-                recon = apply_folder_scope(self.workspace_root, f_recon.result(), self._scoped_folders())
-                pub = f_pub.result()
-                exports = {kind: fut.result() for kind, fut in f_exports.items()}
-                ready_summary = f_ready.result() if f_ready is not None else {"all_verified": True, "mode": "target_project"}
+            check_grant(self.workspace_root, self.scope)
+            if self.watch_scope == "workspace_only" and not self.selected_folders:
+                return self._empty("NO_FOLDERS")
+            recon, pub, exports, ready_summary, binding = self._scan()
+            check_grant(self.workspace_root, self.scope)
+            observe_cycle(self.workspace_root, self.scope, recon)
+            total = ready_summary.get("total_count", 0)
+            percent = ready_summary.get("completion_percent") if total else None
+            limited = self.watch_scope == "workspace_only"
 
             now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             soa_doc = {
                 "generated_at": now_iso,
                 "publish_gate_readiness": pub,
                 "iso_42001_controls_oracle": {
-                    "all_verified": bool(ready_summary.get("all_verified", False)),
+                    "all_verified": bool(total and ready_summary.get("all_verified")),
                     "verified_count": ready_summary.get("verified_count", 0),
                     "total_count": ready_summary.get("total_count", 0),
-                    "completion_percent": ready_summary.get("completion_percent", 100.0),
+                    "completion_percent": percent,
                 },
-                "worm_binding": exporter.get_worm_anchor_binding(),
+                "worm_binding": binding,
+                "scan_scope": self.scope,
             }
             deliverables, excluded = build_deliverable_specs(now_iso, recon, exports, soa_doc, self.regions)
             remove_stale_deliverables(self.binder_dir, excluded)
@@ -164,13 +168,18 @@ class AutopilotOrganizer:
                 raw_txt = json.dumps(payload, indent=2, sort_keys=True) + "\n"
                 write_regular_file_atomic(self.binder_dir / fname, raw_txt, root_boundary=self.workspace_root)
                 raw_b = raw_txt.encode("utf-8")
-                binder_items.append({"filename": fname, "title": label, "standard": std, "status": "AUTO_GENERATED",
+                binder_items.append({"filename": fname, "title": label, "standard": std,
+                                     "status": "PARTIAL" if limited else "AUTO_GENERATED",
                                      "bytes": len(raw_b), "sha256": hashlib.sha256(raw_b).hexdigest()})
 
-            fixes = self._draft_autofixes(recon)
+            fixes = [] if limited else self._draft_autofixes(recon)
+            inventory = policy_inventory(recon, self.cached_summary())
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             manifest = {
-                "status": "AUDIT_READY_24X7",
+                "status": "PARTIAL" if limited else "SCAN_COMPLETE",
+                "cache_key": self.cache_key,
+                "policy_inventory": inventory,
+                "total_count": total, "completion_percent": percent,
                 "last_organized_iso": now_iso,
                 "last_organized_epoch": int(time.time()),
                 "elapsed_ms": elapsed_ms,
@@ -181,14 +190,14 @@ class AutopilotOrganizer:
                     "frameworks": recon.get("detected_frameworks", []),
                 },
                 "regions": list(self.regions),
-                "scan_scope": recon.get("scan_scope", {}),
-                "auto_stage_fixes": self.auto_stage_fixes,
+                "scan_scope": self.scope,
+                "auto_stage_fixes": self.auto_stage_fixes and not limited,
                 "binder_deliverables": binder_items,
                 "excluded_deliverables": excluded,
                 "staged_fixes": fixes,
             }
             write_regular_file_atomic(
-                self.base_dir / "organizer_summary.json",
+                self.summary_path,
                 json.dumps(manifest, indent=2, sort_keys=True) + "\n",
                 root_boundary=self.workspace_root,
             )
@@ -197,6 +206,9 @@ class AutopilotOrganizer:
     def apply_staged_autofixes(self) -> dict[str, Any]:
         """Promote staged auto-remediation templates into applied_fixes and refresh binder."""
         with self._binder_synthesis_lock():
+            check_grant(self.workspace_root, self.scope)
+            if self.watch_scope == "workspace_only":
+                return {"applied_count": 0, "applied_files": [], "organizer": self.get_cached_or_build_summary()}
             if not self.fixes_dir.is_dir():
                 self.build_full_audit_binder()
             applied: list[str] = []
@@ -213,16 +225,16 @@ class AutopilotOrganizer:
             summary = self.build_full_audit_binder()
             return {"applied_count": len(applied), "applied_files": applied, "organizer": summary}
 
+    def cached_summary(self) -> dict[str, Any]:
+        """Read only a matching summary. Polling must never start a scan."""
+        check_grant(self.workspace_root, self.scope)
+        if self.watch_scope == "workspace_only" and not self.selected_folders:
+            return self._empty("NO_FOLDERS")
+        return read_matching_summary(self.workspace_root, self.summary_path, self.cache_key) or self._empty("WAITING_FOR_SCAN")
+
     def get_cached_or_build_summary(self) -> dict[str, Any]:
-        summary_path = self.base_dir / "organizer_summary.json"
-        if summary_path.is_file() and not summary_path.is_symlink():
-            try:
-                data = json.loads(summary_path.read_text(encoding="utf-8"))
-                if isinstance(data, dict) and data.get("binder_deliverables"):
-                    return data
-            except (OSError, ValueError):
-                pass
-        return self.build_full_audit_binder()
+        cached = self.cached_summary()
+        return self.build_full_audit_binder() if cached["status"] == "WAITING_FOR_SCAN" else cached
 
     def build_auditor_pack_zip_bytes(self, *, authority_signer: Any = None, tsa_token_der: Any = None) -> bytes:
         """Package live Audit Binder deliverables + staged fixes into a SHA-256 ZIP; signed when `authority_signer` is given."""
@@ -234,13 +246,8 @@ class AutopilotOrganizer:
 class AutopilotBackgroundWorker:
     """Persistent in-process background watcher refreshing the Audit Binder on file or settings changes."""
 
-    def __init__(
-        self,
-        workspace_root: Path,
-        cpu_mode: str = "all_cores",
-        poll_interval_sec: float = 3.0,
-        watch_scope: str | None = None,
-    ) -> None:
+    def __init__(self, workspace_root: Path, cpu_mode: str = "all_cores",
+                 poll_interval_sec: float = 3.0, watch_scope: str | None = None) -> None:
         self.workspace_root = workspace_root.resolve()
         self.cpu_mode = cpu_mode
         self.watch_scope = watch_scope if watch_scope in ("all_files", "workspace_only") else None
@@ -249,34 +256,45 @@ class AutopilotBackgroundWorker:
         self._thread: threading.Thread | None = None
         self.cycles_completed: int = 0
         self.last_heartbeat_epoch: int = 0
+        self.last_successful_scan_epoch: int | None = None
         self._last_signature: str = ""
+        self.external_scope = None
+        self.cycle_scope = ""
+        self._configured = load_saved_autopilot_settings(self.workspace_root)["configured"]
         self._last_error: str = ""
         self.last_cycle_cpu_mode: str = ""
         self.last_cycle_worker_threads: int = 0
 
     def _build_cycle_organizer(self) -> AutopilotOrganizer:
-        """Re-read cpu_mode and persisted onboarding profile on every scan cycle."""
-        st = load_saved_autopilot_settings(self.workspace_root)
+        st = worker_settings(self.workspace_root, self.watch_scope, self._configured)
+        if self.external_scope and self.external_scope != scope_id(self.workspace_root, st["watch_scope"], st["selected_folders"]):
+            raise PermissionError("BACKGROUND_SCOPE_CHANGED")
+        self._configured = st["configured"]
         return AutopilotOrganizer(self.workspace_root, cpu_mode=str(self.cpu_mode), selected_folders=st["selected_folders"],
                                   regions=st["regions"], auto_stage_fixes=st["auto_stage_fixes"],
-                                  watch_scope=self.watch_scope or st["watch_scope"])
+                                  watch_scope=st["watch_scope"])
 
     def _compute_quick_mtime_signature(self, organizer: AutopilotOrganizer | None = None) -> str:
         org = organizer or self._build_cycle_organizer()
-        digest = compute_scope_mtime_digest(self.workspace_root, org._scoped_folders(), org.watch_scope)
-        settings = [digest, org.cpu_mode, org.regions, org.selected_folders, org.auto_stage_fixes, org.watch_scope]
+        digest = compute_scope_mtime_digest(self.workspace_root, org.selected_folders, org.watch_scope)
+        settings = [digest, org.cpu_mode, org.regions, org.selected_folders, org.auto_stage_fixes, org.watch_scope,
+                    watch_signature(self.workspace_root, org.scope)]
         return hashlib.sha256(json.dumps(settings, sort_keys=True).encode("utf-8")).hexdigest()
 
     def run_cycle(self) -> None:
-        """Execute one scan cycle: rebuild the binder when files or settings changed."""
-        organizer = self._build_cycle_organizer()
-        self.last_cycle_cpu_mode = organizer.cpu_mode
-        self.last_cycle_worker_threads = organizer.worker_threads
         try:
-            sig = self._compute_quick_mtime_signature(organizer)
-            if self.cycles_completed == 0 or sig != self._last_signature:
-                organizer.build_full_audit_binder()
-                self._last_signature = sig
+            self._build_cycle_organizer()
+            monitor_tick(self.workspace_root)
+            with binder_synthesis_lock(self.workspace_root, self.workspace_root / ".nomos42_data" / "autopilot"):
+                organizer = self._build_cycle_organizer()
+                self.last_cycle_cpu_mode = organizer.cpu_mode
+                self.last_cycle_worker_threads = organizer.worker_threads
+                sig = self._compute_quick_mtime_signature(organizer)
+                if self._last_error or sig != self._last_signature:
+                    summary = organizer.build_full_audit_binder()
+                    self.last_successful_scan_epoch = summary.get("last_organized_epoch")
+                    self._last_signature = sig
+                self.cycle_scope = scope_id(self.workspace_root, organizer.watch_scope, organizer.selected_folders)
             self._last_error = ""
         except Exception as exc:  # noqa: BLE001 - recorded in status_dict for operator visibility
             self._last_error = type(exc).__name__
@@ -285,7 +303,8 @@ class AutopilotBackgroundWorker:
 
     def _loop(self) -> None:
         while not self._stop_event.is_set():
-            self.run_cycle()
+            if self.external_scope is not None or observed(self.workspace_root) not in ("running", "starting", "waiting"):
+                self.run_cycle()
             self._stop_event.wait(self.poll_interval_sec)
 
     def start_worker(self) -> None:
@@ -306,23 +325,31 @@ class AutopilotBackgroundWorker:
 
     def status_dict(self) -> dict[str, Any]:
         return {
-            "worker_running": self.is_running(),
+            "worker_running": self.is_running(), "cycle_scope": self.cycle_scope,
             "pid": os.getpid(),
             "cycles_completed": self.cycles_completed,
             "last_heartbeat_epoch": self.last_heartbeat_epoch,
+            "last_successful_scan_epoch": self.last_successful_scan_epoch,
             "cpu_mode": self.cpu_mode,
             "watch_scope": self.watch_scope or "",
-            "last_cycle_cpu_mode": self.last_cycle_cpu_mode,
-            "last_cycle_worker_threads": self.last_cycle_worker_threads,
+            "last_cycle_cpu_mode": self.last_cycle_cpu_mode, "last_cycle_worker_threads": self.last_cycle_worker_threads,
             "last_error": self._last_error,
         }
 
 
+def background_worker_status(workspace_root: Path) -> dict[str, Any]:
+    """Do not create, start or reconfigure a worker just to display status."""
+    with _WORKERS_LOCK:
+        worker = _ACTIVE_WORKERS.get(str(workspace_root.resolve()))
+        if worker is not None:
+            return worker.status_dict()
+    return {"worker_running": False, "cycles_completed": 0, "last_heartbeat_epoch": 0,
+            "last_successful_scan_epoch": None, "last_error": ""}
+
+
 def get_or_create_background_worker(
-    workspace_root: Path,
-    cpu_mode: str = "all_cores",
-    auto_start: bool = True,
-    watch_scope: str | None = None,
+    workspace_root: Path, cpu_mode: str = "all_cores", auto_start: bool = True,
+    watch_scope: str | None = None, *, external_scope: str | None = None,
 ) -> AutopilotBackgroundWorker:
     key = str(workspace_root.resolve())
     with _WORKERS_LOCK:
@@ -335,6 +362,7 @@ def get_or_create_background_worker(
             if watch_scope in ("all_files", "workspace_only"):
                 worker.watch_scope = watch_scope
         if auto_start and not worker.is_running():
+            worker.external_scope = external_scope
             worker.start_worker()
         return worker
 

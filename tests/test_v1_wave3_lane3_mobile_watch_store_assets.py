@@ -183,7 +183,7 @@ class TestApplePlistsAndManifests(unittest.TestCase):
         for rel in INFO_PLISTS:
             with self.subTest(rel=rel):
                 doc = _plist(rel)
-                self.assertEqual((doc["CFBundleShortVersionString"], doc["CFBundleVersion"]), ("23.0.2", "230002"))
+                self.assertEqual((doc["CFBundleShortVersionString"], doc["CFBundleVersion"]), ("23.16.2", "231602"))
                 self.assertIs(doc["ITSAppUsesNonExemptEncryption"], False)
                 self.assertNotIn("<!DOCTYPE", _text(rel))
         ios = _plist(INFO_PLISTS[0])
@@ -233,7 +233,7 @@ class TestApplePlistsAndManifests(unittest.TestCase):
             self.assertIn(b'"https://www.apple.com/DTDs/PropertyList-1.0.dtd"', raw)
             self.assertIsNone(PLAINTEXT_RE.search(raw.decode("utf-8")))
             doc = plistlib.loads(raw)
-            self.assertEqual((doc["CFBundleShortVersionString"], doc["CFBundleVersion"], doc["CFBundleIconFile"]), ("23.0.2", "230002", "AppIcon"))
+            self.assertEqual((doc["CFBundleShortVersionString"], doc["CFBundleVersion"], doc["CFBundleIconFile"]), ("23.16.2", "231602", "AppIcon"))
             self.assertIs(doc["ITSAppUsesNonExemptEncryption"], False)
             privacy = contents / "Resources/PrivacyInfo.xcprivacy"
             self.assertEqual(privacy.read_bytes(), (ROOT / PRIVACY[2]).read_bytes())
@@ -301,8 +301,8 @@ class TestWearOsResources(unittest.TestCase):
 
     def test_gradle_version_and_env_only_release_signing(self) -> None:
         gradle = _text(GRADLE)
-        self.assertIn("versionCode = 230002", gradle)
-        self.assertIn('versionName = "23.0.2"', gradle)
+        self.assertIn("versionCode = 231602", gradle)
+        self.assertIn('versionName = "23.16.2"', gradle)
         for key in ("COMPLIAHEAD_ANDROID_KEYSTORE_PATH", "COMPLIAHEAD_ANDROID_KEYSTORE_PASSWORD", "COMPLIAHEAD_ANDROID_KEY_ALIAS", "COMPLIAHEAD_ANDROID_KEY_PASSWORD"):
             self.assertIn(f'System.getenv("{key}")', gradle)
         self.assertIn('create("release")', gradle)

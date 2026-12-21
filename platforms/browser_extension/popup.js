@@ -13,6 +13,15 @@ const STUDIO_DOMAINS = [
 ];
 const PROTECTED_TAB_LABEL = "Protected / Restricted Tab";
 const IDLE_TAB_LABEL = "Standard Tab (Idle)";
+const COMPLIANCE_STORAGE_KEY = "compliahead_compliance_mode";
+const VALID_EXT_MODES = Object.freeze(["skip", "shield", "builder", "enterprise", "emergency"]);
+const EXT_MODE_LABELS = Object.freeze({
+  skip: "SKIP (NOTIFY-ONLY)",
+  shield: "SHIELD (TIER 1)",
+  builder: "BUILDER (TIER 2)",
+  enterprise: "ENTERPRISE (TIER 3)",
+  emergency: "EMERGENCY (TIER 4)",
+});
 const MAX_RENDERED_RECEIPTS = 25;
 
 function getExtApi() {
@@ -64,7 +73,13 @@ function formatReceiptSummary(rec) {
   const dom = String(r.studio_domain || "local").slice(0, 48);
   const sha = String(r.sha256_hex || "").slice(0, 64);
   const shortSha = sha.length >= 12 ? sha.slice(0, 12) + "..." : "metadata-only";
-  return `${evt} | ${dom} | ${shortSha}`;
+  const labels = new Map([
+    ["CANVAS_TO_BLOB", "Canvas"],
+    ["OFFSCREEN_CANVAS_CONVERT_TO_BLOB", "Offscreen canvas"],
+    ["MSE_SOURCEBUFFER_APPEND", "Media buffer"],
+    ["AI_STUDIO_DOWNLOAD_INTERCEPTED", "Download"],
+  ]);
+  return `${labels.get(evt) || evt} · ${dom} · ${shortSha}`;
 }
 
 function normalizeReceipts(raw) {
@@ -77,6 +92,27 @@ async function readStoredReceipts(extApi) {
   }
   const res = await extApi.storage.local.get({ nomos42_plane1_receipts: [] });
   return normalizeReceipts(res && res.nomos42_plane1_receipts);
+}
+
+async function readComplianceMode(extApi) {
+  if (!extApi || !extApi.storage || !extApi.storage.local) {
+    return "";
+  }
+  const res = await extApi.storage.local.get({ [COMPLIANCE_STORAGE_KEY]: "" });
+  const mode = String((res && res[COMPLIANCE_STORAGE_KEY]) || "").toLowerCase();
+  return VALID_EXT_MODES.includes(mode) ? mode : "";
+}
+
+function updateComplianceUi(doc, mode, receiptsCount) {
+  const badgeEl = doc.getElementById("extComplianceModeBadge");
+  const noticeEl = doc.getElementById("extComplianceNotice");
+  if (badgeEl) badgeEl.textContent = EXT_MODE_LABELS[mode] || (mode === null ? "UNAVAILABLE" : "UNSET");
+  if (noticeEl) {
+    noticeEl.hidden = false;
+    const reminder = receiptsCount > 0 && ["builder", "enterprise", "emergency"].includes(mode)
+      ? "Review sources before publishing. " : "";
+    noticeEl.textContent = reminder + "Check project rules in Studio.";
+  }
 }
 
 // Builds list items with createElement + textContent only; renders at most MAX_RENDERED_RECEIPTS, newest first.
@@ -94,7 +130,7 @@ function renderReceiptItems(doc, listEl, countEl, receipts) {
   if (items.length === 0) {
     const emptyLi = doc.createElement("li");
     emptyLi.className = "receipt-item";
-    emptyLi.textContent = "No AI media generation digests recorded in this session.";
+    emptyLi.textContent = "No receipts saved in this browser.";
     listEl.appendChild(emptyLi);
     return 0;
   }
@@ -144,26 +180,77 @@ async function initPopupUi(doc) {
     }
   }
 
+  const changeModeBtn = doc.getElementById("btnChangeExtMode");
+  const promptEl = doc.getElementById("extCompliancePrompt");
+  const storage = extApi && extApi.storage && extApi.storage.local;
+  let saving = false;
+  function showChooser(open) {
+    if (promptEl) promptEl.hidden = !open;
+    if (changeModeBtn) changeModeBtn.setAttribute("aria-expanded", String(open));
+  }
+  showChooser(false);
+
   const refresh = async () => {
-    const receipts = await readStoredReceipts(extApi);
+    let receipts, mode;
+    try {
+      if (!storage) throw new Error("Storage unavailable");
+      [mode, receipts] = await Promise.all([readComplianceMode(extApi), readStoredReceipts(extApi)]);
+    } catch {
+      updateComplianceUi(doc, null, 0);
+      announceStatus(statusEl, "Browser storage unavailable. Reopen the popup to retry.");
+      return null;
+    }
     const shown = renderReceiptItems(doc, listEl, countEl, receipts);
+    updateComplianceUi(doc, mode, receipts.length);
     announceStatus(statusEl, `Showing ${shown} of ${receipts.length} local receipts.`);
-    return receipts;
+    return { receipts, mode };
   };
+
+  if (changeModeBtn && promptEl) {
+    changeModeBtn.addEventListener("click", () => {
+      showChooser(promptEl.hidden);
+    });
+  }
+  if (promptEl && typeof promptEl.querySelectorAll === "function") {
+    Array.from(promptEl.querySelectorAll("[data-ext-mode]")).forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const picked = String(btn.getAttribute("data-ext-mode") || "").toLowerCase();
+        if (saving || !VALID_EXT_MODES.includes(picked)) return;
+        saving = true;
+        try {
+          await storage.set({ [COMPLIANCE_STORAGE_KEY]: picked });
+          const current = await refresh();
+          if (!current) return;
+          if (current.mode !== picked) throw new Error("Preference changed");
+          showChooser(false);
+          announceStatus(statusEl, "Browser preference saved. Project rules are unchanged.");
+        } catch {
+          announceStatus(statusEl, "Could not save browser preference. Try again.");
+        } finally {
+          saving = false;
+        }
+      });
+    });
+  }
 
   if (clearBtn) {
     clearBtn.addEventListener("click", async () => {
-      if (extApi && extApi.storage && extApi.storage.local) {
-        await extApi.storage.local.set({ nomos42_plane1_receipts: [] });
+      try {
+        await storage.set({ nomos42_plane1_receipts: [] });
+      } catch {
+        announceStatus(statusEl, "Could not clear local receipts.");
+        return;
       }
-      await refresh();
-      announceStatus(statusEl, "Local receipts cleared.");
+      const current = await refresh();
+      if (current && !current.receipts.length) announceStatus(statusEl, "Local receipts cleared.");
     });
   }
 
   if (exportBtn) {
     exportBtn.addEventListener("click", async () => {
-      const receipts = await refresh();
+      const current = await refresh();
+      if (!current) return;
+      const { receipts } = current;
       const payload = JSON.stringify(
         {
           schema: "compliahead.plane1.provenance.v23",

@@ -2,7 +2,7 @@ apiVersion: hermes.nousresearch.com/v1
 kind: GovernanceSkillManifest
 metadata:
   name: nomos42-ai-governance-architect
-  version: 23.0.2
+  version: 23.16.2
   license: Apache-2.0
 spec:
   description: >

@@ -1,0 +1,30 @@
+#launch-review { min-width: 0; overflow-wrap: anywhere; }
+#launch-review .launch-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; justify-content:space-between; }
+#launch-review h2 { margin:0; }
+#launch-review .launch-note { font-size:.9rem; line-height:1.5; margin:.55rem 0; }
+#launch-review .launch-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 14rem),1fr)); gap:1rem; margin-top:1.1rem; }
+#launch-review fieldset { border:1px solid var(--border,#8393a780); border-radius:.7rem; padding:.65rem .85rem; min-width:0; max-height:14rem; overflow:auto; }
+#launch-review legend { font-weight:600; padding:0 .3rem; }
+#launch-review label { display:block; margin:.65rem 0; cursor:pointer; }
+#launch-review input[type="checkbox"] { width:1rem; height:1rem; margin:0 .55rem 0 0; vertical-align:middle; }
+#launch-review textarea { box-sizing:border-box; width:100%; display:block; margin:.5rem 0 1rem; color:inherit; font:inherit; line-height:1.5; padding:.85rem; background:transparent; border-radius:.55rem; border:1px solid currentColor; resize:vertical; }
+#launch-review article { border-top:1px solid var(--border,#8393a780); margin-top:.7rem; padding:.9rem 0 .2rem; }
+#launch-review :is(.launch-ok,.launch-held) { font-size:.86rem; font-weight:650; border-radius:1rem; padding:.2rem .7rem; }
+#launch-review .launch-ok { background:rgba(20,170,138,.18); }
+#launch-review .launch-held { background:rgba(220,151,35,.2); }
+#launch-review :focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+#launch-review .launch-updates:empty { display:none; }
+#launch-review .launch-updates article { padding-bottom:1rem; }
+#launch-review .launch-updates textarea { margin-bottom:.25rem; }
+#launch-review textarea[readonly] { unicode-bidi:plaintext; }
+#launch-review .launch-downloads { margin-top:.75rem; }
+#launch-review .launch-wording { white-space: pre-wrap; unicode-bidi: plaintext; overflow-wrap: anywhere; }
+#launch-review .launch-summary, #launch-review .launch-alternative {
+  border:1px solid var(--border,#8393a780); border-radius:.85rem; padding:1rem; margin:.7rem 0;
+}
+#launch-review .launch-summary { background:rgba(35,153,146,.08); }
+#launch-review .launch-summary summary { font-weight:600; cursor:pointer; padding:.4rem 0; }
+#launch-review .launch-alternative { border-left:4px solid #2faca2; }
+#launch-review .launch-alternative button { margin:.35rem .65rem .35rem 0; }
+#launch-review .launch-package { border:1px solid var(--border,#8393a780); border-radius:.85rem; padding:1rem; margin:.7rem 0; }
+#launch-review .launch-package button { margin:.3rem .6rem .3rem 0; }

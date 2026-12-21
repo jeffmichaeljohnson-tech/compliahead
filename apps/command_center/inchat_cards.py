@@ -66,7 +66,7 @@ def build_inchat_simulation_response(
     tokens = load_brand_tokens(workspace_root)
     display = str(tokens.get("display_name", "CompliAhead"))
     slug = str(tokens.get("slug", "compliahead"))
-    version = str(tokens.get("version", "23.0.2"))
+    version = str(tokens.get("version", "23.16.2"))
     scheme = str(tokens.get("deep_link_scheme", "compliahead"))
     mcp_uri = str(tokens.get("mcp_ui_resource_uri", f"ui://{slug}/compliance-studio"))
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.2",
   "name": "compliahead",
-  "version": "23.0.2",
+  "version": "23.16.2",
   "description": "CompliAhead Socketless Zero-Trust AI Governance & WORM Compliance MCP Bundle",
   "author": {
     "name": "Jeffrey Michael Johnson"

@@ -330,7 +330,7 @@ class TestRegistryCliWiringAndHygiene(unittest.TestCase):
     def test_both_registry_manifests_bind_to_compliahead_org(self) -> None:
         srv, sub = (json.loads((ROOT / rel).read_text(encoding="utf-8")) for rel in doc.REGISTRY_FILES)
         for d in (srv, sub):
-            self.assertEqual((d["name"], d["version"], d["remotes"][0]["url"]), ("org.compliahead/compliahead", "23.0.2", "https://compliahead.org/mcp"))
+            self.assertEqual((d["name"], d["version"], d["remotes"][0]["url"]), ("org.compliahead/compliahead", "23.16.2", "https://compliahead.org/mcp"))
             self.assertEqual((d["repository"], d["packages"][0]["identifier"]), ({"url": "https://github.com/jeffmichaeljohnson-tech/compliahead", "source": "github"}, "compliahead"))
         self.assertEqual(srv["transports"], [{"type": "stdio", "command": "python3", "args": ["-I", "mcp/compliahead_mcp_server.py"]},
                                              {"type": "streamable-http", "url": "https://compliahead.org/mcp"}])

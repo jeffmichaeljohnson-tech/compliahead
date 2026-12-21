@@ -83,6 +83,8 @@ class PublishReadinessContract:
     readiness_score_pct: float
     blocking_reasons: tuple[str, ...]
     remediations: tuple[str, ...]
+    notifications: tuple[dict[str, Any], ...] = ()
+    educational_guidance: tuple[dict[str, str], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -93,15 +95,40 @@ class PublishReadinessContract:
             "readiness_score_pct": self.readiness_score_pct,
             "blocking_reasons": list(self.blocking_reasons),
             "remediations": list(self.remediations),
+            "notifications": list(self.notifications),
+            "educational_guidance": list(self.educational_guidance),
         }
+
+
+def _editor_publish(tokens: list[str]) -> bool:
+    """Identify an editor publisher's subcommand, excluding packaging, help and search."""
+    tool = tokens[0].casefold().rsplit("\\", 1)[-1].split("@", 1)[0]
+    if tool.removesuffix(".cmd").removesuffix(".exe").removesuffix(".ps1") not in {"ovsx", "vsce"}:
+        return False
+    if any(arg in {"--help", "-h"} for arg in tokens[1:]):
+        return False
+    args = iter(tokens[1:])
+    for arg in args:
+        if arg in {"--registryUrl", "--registry-url", "--pat", "-p", "--baseContentUrl", "--baseImagesUrl"}:
+            next(args, None)
+        elif not arg.startswith("-"):
+            return arg.casefold() == "publish"
+    return False
 
 
 def detect_publishing_command(command_line: str) -> tuple[bool, str]:
     """Detect whether a shell command invokes any external publishing or deployment CLI."""
-    for tokens in _split_shell_segments(command_line):
+    segments = _split_shell_segments(command_line)
+    # A mixed command must not hide an upload behind an earlier, unrelated deployment.
+    uploads = {entry[0] for entry in PUBLISHING_COMMAND_PATTERNS["social_video_platforms"]}
+    if any(tokens and tokens[0].casefold() in uploads for tokens in segments):
+        return True, "social_video_platforms"
+    for tokens in segments:
         head = tokens[0].lower()
         rest_lower = [t.lower() for t in tokens[1:]]
         non_flags = [t for t in rest_lower if not t.startswith("-")]
+        if _editor_publish(tokens):
+            return True, "editor_marketplaces"
         if head == "git":
             if _is_git_publish(rest_lower):
                 return True, "git_push"
@@ -132,20 +159,20 @@ def detect_publishing_command(command_line: str) -> tuple[bool, str]:
 
 def compute_project_tree_sha256(project_root: Path) -> str:
     """Compute deterministic SHA-256 tree digest across regular workspace files using 64 KiB streaming hashing."""
+    def incomplete(error: OSError) -> None:
+        raise error
+
     root = Path(project_root).resolve()
     hasher = hashlib.sha256()
     entries: list[tuple[str, str]] = []
-    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False, onerror=incomplete):
         curr = Path(dirpath)
         dirnames[:] = [d for d in sorted(dirnames) if d not in IGNORED_SCAN_DIRS]
         for fname in sorted(filenames):
             if fname == ".DS_Store" or fname.endswith(".pyc"):
                 continue
             fp = curr / fname
-            try:
-                st = os.lstat(fp)
-            except OSError:
-                continue
+            st = os.lstat(fp)
             if stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode):
                 rel = fp.relative_to(root).as_posix()
                 with fp.open("rb") as fh:

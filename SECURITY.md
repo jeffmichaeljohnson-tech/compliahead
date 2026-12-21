@@ -1,7 +1,7 @@
 # Security Policy
 
 ## Reporting a Vulnerability
-Do not disclose unpatched security vulnerabilities in public issues. Send coordinated reports with reproduction steps and affected file/version details to `security@compliahead.org` (or via private repository security advisory).
+Keep reports private. Use a private repository security advisory when available. Delivery testing for `security@compliahead.org` is pending. Include the affected version, operating system and steps to reproduce with example data. Omit credentials, private project files and identifying details. Confirm receipt before sending additional material.
 
 ## Threat Model Boundaries (`Conformity: NOT CLAIMED`)
 - Local hooks (`scripts/hooks/`) and the core WORM SQLite ledger mitigate accidental or unauthorized same-session AI agent edits, failing closed on malformed input or broken policy imports.

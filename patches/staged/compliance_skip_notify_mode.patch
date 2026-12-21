@@ -1,0 +1,52 @@
+--- a/engine/policy_gate.py
++++ b/engine/policy_gate.py
+@@ -34,8 +34,9 @@
+ from engine.integrity_ledger import PersistentWormLedgerFIM
+ from engine.ledger_verify import require_authority_signer, sign_with_authority
+
+-PROFILE_RANKS: dict[str, int] = {"shield": 0, "builder": 1, "enterprise": 2}
++PROFILE_RANKS: dict[str, int] = {"skip": 0, "shield": 1, "builder": 2, "enterprise": 3}
+ CONFORMITY_BANNERS: dict[str, str] = {
++    "skip": "Conformity: NOT CLAIMED (Skip Notify-Only — Shield Floor Active; Compliance Alerts Logged)",
+     "shield": "Conformity: NOT CLAIMED (Shield Security Mode — 100% Security/FIM/OWASP Floor Active)",
+     "builder": "Conformity: BUILDER_READINESS (SBOM, Lineage & Provenance Active; External Audit Pending)",
+     "enterprise": "Conformity: ENTERPRISE_AIMS_STAGE2_READY (38-Control ISO 42001 SoA & Cross-Vendor Audit Active)",
+@@ -100,6 +101,16 @@
+     def get_active_profile(self) -> str:
+         charter = self.load_and_verify_charter()
+         prof = str(charter.get("active_governance_profile", "shield")).lower()
++        if prof in ("", "shield", "skip"):
++            d1, d2 = self.workspace_root / ".nomos42_data", self.workspace_root / ".nomos42_data" / "autopilot"
++            draft = d2 / "onboarding_state.json"
++            if not any(p.is_symlink() for p in (d1, d2, draft)) and draft.is_file():
++                try:
++                    data = json.loads(draft.read_text(encoding="utf-8"))
++                    if isinstance(data, dict) and data.get("compliance_mode_selected") and str(data.get("compliance_mode", "")).lower() == "skip":
++                        return "skip"
++                except (OSError, ValueError):
++                    pass
+         return prof if prof in PROFILE_RANKS else "shield"
+
+     @contextlib.contextmanager
+--- a/scripts/hooks/pre_tool_gate.py
++++ b/scripts/hooks/pre_tool_gate.py
+@@ -103,12 +103,17 @@
+         if decision.allowed:
+             continue
+         if decision.requires_stepup:
++            has_sec = any(f.severity in ("CRITICAL", "HIGH") for f in decision.findings)
++            if profile == "skip" and not has_sec:
++                ledger.append_audit_event(actor, "NOTIFY_ONLY_COMPLIANCE_VIOLATION", {"tool": tool, "path": rel_path, "reason": decision.stepup_reason})
++                sys.stderr.write(f"COMPLIAHEAD_NOTIFY_ONLY: {decision.stepup_reason} (workflow not blocked; Shield floor remains active)\n")
++                continue
+             diff_sha = hashlib.sha256(f"{tool}|{rel_path}|{raw_content}".encode("utf-8")).hexdigest()
+             approved_tkt = str(payload.get("stepup_ticket_id", ""))
+             if (approved_tkt and ledger.is_ticket_approved(approved_tkt, diff_sha)) or ledger.is_diff_approved(diff_sha, decision.semantic_target):
+                 continue
+             tkt = ledger.spool_stepup_ticket(decision.stepup_reason, diff_sha, decision.semantic_target)
+-            return _deny(is_agy, f"NOMOS_STEPUP_REQUIRED [{tkt}]: {decision.stepup_reason} — Approve via './nomos approve {tkt}' or './nomos ui'")
++            return _deny(is_agy, f"NOMOS_STEPUP_REQUIRED [{tkt}]: {decision.stepup_reason} | Why: Shield security/step-up floor stays active in all modes. Approve via './nomos approve {tkt}' or './nomos ui'")
+         msgs = "; ".join(f"{f.code}: {f.message}" for f in decision.findings if f.severity == "CRITICAL")
+-        return _deny(is_agy, f"NOMOS_CRITICAL_POLICY_BLOCK: {msgs}")
++        return _deny(is_agy, f"NOMOS_CRITICAL_POLICY_BLOCK: {msgs} | Why: Shield security floor protects against irreversible leaks or tampering.")
+     return None

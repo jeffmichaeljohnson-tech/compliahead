@@ -26,14 +26,14 @@ from scripts.build_extension_archives import (  # noqa: E402
     build_windsurf_plugin_archive,
 )
 from scripts.build_mcpb_bundle import (  # noqa: E402
-    EXCLUDED_PRIVATE_RELPATHS, atomic_archive_path, build_reproducible_mcpb,
+    EXCLUDED_BASENAMES, atomic_archive_path, build_reproducible_mcpb,
     collect_clean_runtime_files, sanitize_bundled_payload,
 )
 
 inferred_anger_or_yelling: bool = False
 
 PACKAGE_NAME = "compliahead"
-PACKAGE_VERSION = "23.0.2"
+PACKAGE_VERSION = "23.16.2"
 REPRO_EPOCH = 1767225600  # 2026-01-01T00:00:00Z
 
 WHEEL_INCLUDE_PATHS: tuple[str, ...] = (
@@ -45,7 +45,7 @@ WHEEL_INCLUDE_PATHS: tuple[str, ...] = (
 WHEEL_EXECUTABLE_RE = re.compile(r"\A(?:compliahead_mcp/[^/]+\.py|platforms/[^/]+_plugin/scripts/[^/]+\.py|bootstrap/cli_main\.py)\Z")
 SDIST_INCLUDE_PATHS: tuple[str, ...] = (
     "pyproject.toml", "manifest.json", "gemini-extension.json", "LICENSE", "THIRD_PARTY_NOTICES.md",
-    "README.md", "AGENTS.md", "compliahead", "nomos", *WHEEL_INCLUDE_PATHS,
+    "README.md", "compliahead", "nomos", *WHEEL_INCLUDE_PATHS,
 )
 
 
@@ -78,7 +78,7 @@ def _metadata_text(readme_body: str, pkg_name: str = PACKAGE_NAME, pkg_version: 
         "Metadata-Version: 2.1\n"
         f"Name: {pkg_name}\n"
         f"Version: {pkg_version}\n"
-        "Summary: Autonomous socketless AI compliance micro-kernel, gap checker, and multi-vector publishing gate.\n"
+        "Summary: Local project readiness, media attribution and release checks for creators and small teams.\n"
         "Author: Jeffrey Michael Johnson\n"
         "License: Apache-2.0\n"
         "Requires-Python: >=3.11\n"
@@ -174,7 +174,6 @@ def build_pep517_sdist(workspace_root: Path, dist_dir: Path) -> dict[str, Any]:
 
 
 def verify_release_archives_cleanliness(zip_paths: list[Path], tar_paths: list[Path]) -> dict[str, Any]:
-    forbidden_basenames = {Path(p).name.casefold() for p in EXCLUDED_PRIVATE_RELPATHS}
     for zp in zip_paths:
         with zipfile.ZipFile(zp, "r") as zf:
             for zi in zf.infolist():
@@ -182,8 +181,8 @@ def verify_release_archives_cleanliness(zip_paths: list[Path], tar_paths: list[P
                     raise PermissionError(f"Symlink detected inside archive {zp.name}: {zi.filename}")
                 if _is_unsafe_archive_path(zi.filename):
                     raise PermissionError(f"Unsafe entry path inside archive {zp.name}: {zi.filename}")
-                if Path(zi.filename.replace("\\", "/")).name.casefold() in forbidden_basenames:
-                    raise PermissionError(f"Private charter leaked inside {zp.name}: {zi.filename}")
+                if Path(zi.filename.replace("\\", "/")).name.casefold() in EXCLUDED_BASENAMES:
+                    raise PermissionError(f"Excluded file inside {zp.name}: {zi.filename}")
     for tp in tar_paths:
         with tarfile.open(tp, "r:gz") as tf:
             for ti in tf.getmembers():
@@ -191,8 +190,8 @@ def verify_release_archives_cleanliness(zip_paths: list[Path], tar_paths: list[P
                     raise PermissionError(f"Symlink/hardlink detected inside sdist {tp.name}: {ti.name}")
                 if _is_unsafe_archive_path(ti.name):
                     raise PermissionError(f"Unsafe entry path inside sdist {tp.name}: {ti.name}")
-                if Path(ti.name.replace("\\", "/")).name.casefold() in forbidden_basenames:
-                    raise PermissionError(f"Private charter leaked inside {tp.name}: {ti.name}")
+                if Path(ti.name.replace("\\", "/")).name.casefold() in EXCLUDED_BASENAMES:
+                    raise PermissionError(f"Excluded file inside {tp.name}: {ti.name}")
     return {"zero_symlinks_verified": True, "excluded_private_constitutional_master": True}
 
 
@@ -202,8 +201,7 @@ def build_all_release_distributions(workspace_root: Path | None = None, output_d
     if output_dir is not None and os.path.islink(output_dir):  # resolve() would follow it to wherever it points
         raise PermissionError(f"RELEASE_OUTPUT_DIR_IS_SYMLINK:{output_dir}")
     dist_dir = Path(output_dir).resolve() if output_dir is not None else (ws / ".nomos42_data" / "dist")
-    dist_dir.mkdir(parents=True, exist_ok=True)
-    os.chmod(dist_dir, 0o700)
+    dist_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     wheel_rep = build_pep427_wheel(ws, dist_dir)
     sdist_rep = build_pep517_sdist(ws, dist_dir)
@@ -238,7 +236,8 @@ def build_all_release_distributions(workspace_root: Path | None = None, output_d
 
 def cli_build_distributions(output_dir: str | Path | None = None) -> int:
     os.umask(0o077)
-    rep = build_all_release_distributions(ROOT, Path(output_dir) if output_dir else None)
+    from scripts.creator_distribution import build_packages
+    rep = build_packages(ROOT, Path(output_dir) if output_dir else ROOT / ".nomos42_data" / "dist")
     sys.stdout.write(json.dumps(rep, indent=2, sort_keys=True) + "\n")
     return 0
 
@@ -249,7 +248,18 @@ def main(argv: list[str] | None = None) -> int:
 
     p = argparse.ArgumentParser(prog="build_release_distributions.py", description="Build every CompliAhead release distribution.")
     p.add_argument("--output-dir", default="", help="write all archives here instead of .nomos42_data/dist (a symlink is refused)")
-    return cli_build_distributions(p.parse_args(argv).output_dir or None)
+    p.add_argument("--creator-kit", action="store_true", help="only build the versioned local creator kit")
+    p.add_argument("--mac-runtime", type=Path, help="pinned Apple silicon CPython standalone full archive")
+    options = p.parse_args(argv)
+    if options.mac_runtime and not options.creator_kit:
+        p.error("--mac-runtime requires --creator-kit")
+    if options.creator_kit:
+        os.umask(0o077)
+        from scripts.build_creator_release import build_creator_kit
+        print(json.dumps(build_creator_kit(options.output_dir or ROOT / "dist",
+                                           mac_runtime=options.mac_runtime), indent=2))
+        return 0
+    return cli_build_distributions(options.output_dir or None)
 
 
 if __name__ == "__main__":

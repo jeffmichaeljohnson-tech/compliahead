@@ -36,6 +36,37 @@ class OpenAIAgentsNomosGuardrail:
         self.workspace_root = Path(workspace_root or WORKSPACE_ROOT).resolve()
         self.gate = gate or PolicyGate(self.workspace_root)
 
+    def policy_review_status(self) -> dict[str, Any]:
+        """Read cached counts and next steps without workspace, account or document details."""
+        from bootstrap.policy_review import agent_summary
+        return agent_summary(self.workspace_root)
+
+    def retry_policy_check(self, code: str) -> dict[str, Any]:
+        """Retry an outstanding check with existing authorization. Never enroll, publish or acknowledge."""
+        from apps.autopilot.live_monitor import check
+        from bootstrap import monitor_settings, policy_review
+        root = self.workspace_root
+        state = monitor_settings.load(root)
+        if type(code) is not str or code not in {row["code"] for row in self.policy_review_status()["actions"]}:
+            raise PermissionError("Refresh the review first")
+        if code == "REFRESH_FTC" and state["federal"]["enabled"]:
+            check(root, state, "federal", manual=True)
+        elif code == "REFRESH_SITE" and state["site"] and state["site"]["verified"]:
+            check(root, state, "site", manual=True)
+        elif code == "RECHECK_LOCAL":
+            current = policy_review.snapshot(root)
+            if not current["enabled"] or current["status"] not in ("INCOMPLETE", "NOT_CHECKED"):
+                raise PermissionError("Review the saved scope first")
+            policy_review.update(root, dict(action="scan", revision=current["revision"]))
+        else:
+            raise PermissionError("Creator review required")
+        return self.policy_review_status()
+
+    def check_command(self, command: str) -> dict[str, Any]:
+        """Pre-execution adapter. Chat prompts and model output are not shell actions."""
+        from bootstrap.release_decision import command_review
+        return command_review(self.workspace_root, command)
+
     def check_input(
         self,
         input_text: str,

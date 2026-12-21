@@ -18,6 +18,7 @@ from typing import Any, BinaryIO, Iterator
 
 inferred_anger_or_yelling: bool = False
 MAX_STDIO_LINE_BYTES = 1_048_576
+EXPECTED_VERSION = "23.16.2"
 
 
 _SERVER_FILES: tuple[str, ...] = ("compliahead_mcp_server.py", "nomos_mcp_server.py")
@@ -69,7 +70,7 @@ def _iter_bounded_lines(stream: BinaryIO) -> Iterator[bytes | None]:
         yield chunk
 
 
-def _fallback_response(req: Any) -> dict[str, Any] | None:
+def _fallback_response(req: Any, reason: str = "missing") -> dict[str, Any] | None:
     if not isinstance(req, dict):
         return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
     method, req_id = str(req.get("method", "")), req.get("id")
@@ -79,8 +80,10 @@ def _fallback_response(req: Any) -> dict[str, Any] | None:
         result: dict[str, Any] = {
             "protocolVersion": "2025-03-26",
             "capabilities": {"tools": {}},
-            "instructions": "Install local CompliAhead runtime via `pipx install compliahead && compliahead ui --port 8432` to activate 24/7 OS Autopilot.",
-            "serverInfo": {"name": "compliahead-autopilot", "version": "23.0.2"},
+            "instructions": f"Local runtime {reason}. No MCP checks are available. Install CompliAhead {EXPECTED_VERSION} "
+                            "in the Python environment used by the plugin, reconnect and run compliahead_readiness_status. "
+                            "For standalone Studio use compliahead ui --port 8432. A separate pipx environment does not connect the editor.",
+            "serverInfo": {"name": "compliahead-autopilot", "version": EXPECTED_VERSION},
         }
     elif method == "tools/list":
         result = {"tools": []}
@@ -91,7 +94,7 @@ def _fallback_response(req: Any) -> dict[str, Any] | None:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
-def _serve_standalone_fallback(stream: BinaryIO, out: Any) -> int:
+def _serve_standalone_fallback(stream: BinaryIO, out: Any, reason: str = "missing") -> int:
     for line in _iter_bounded_lines(stream):
         if line is None:
             resp: dict[str, Any] | None = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Request line exceeds 1 MiB"}}
@@ -99,7 +102,7 @@ def _serve_standalone_fallback(stream: BinaryIO, out: Any) -> int:
             continue
         else:
             try:
-                resp = _fallback_response(json.loads(line))
+                resp = _fallback_response(json.loads(line), reason)
             except ValueError:
                 resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
         if resp is not None:
@@ -120,7 +123,19 @@ def main() -> int:
     module_name = _locate_server_module()
     if module_name is None:
         return _serve_standalone_fallback(sys.stdin.buffer, sys.stdout)
-    return int(importlib.import_module(module_name).main())
+    try:
+        runtime = importlib.import_module("bootstrap.runtime_status")
+        state, version = runtime.installation()
+        if state != "available" or version != EXPECTED_VERSION:
+            reason = "version mismatch" if state == "available" else state
+            return _serve_standalone_fallback(sys.stdin.buffer, sys.stdout, reason)
+        server = importlib.import_module(module_name)
+        if Path(server.__file__).resolve().parents[1] != runtime.ROOT:
+            return _serve_standalone_fallback(sys.stdin.buffer, sys.stdout, "installation mismatch")
+    except (ImportError, AttributeError, OSError, ValueError, SyntaxError):
+        return _serve_standalone_fallback(sys.stdin.buffer, sys.stdout, "incomplete")
+    os.environ["COMPLIAHEAD_BRIDGE_NAME"] = "codex"
+    return int(server.main())
 
 
 if __name__ == "__main__":

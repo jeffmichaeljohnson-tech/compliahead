@@ -228,6 +228,9 @@ def dispatch_autopilot_detail_post(
     studio: "CommandCenterStudio", route: str, payload: dict[str, Any]
 ) -> tuple[int, dict[str, str], bytes] | None:
     ws = studio.workspace_root
+    if route == "/api/autopilot/background":
+        from apps.autopilot.background_status import response
+        return response(studio, payload)
     if route == "/api/autopilot/apply-fix":
         code, body = apply_single_fix(
             AutopilotOrganizer.from_saved_state(ws), str(payload.get("id", ""))[:128], str(payload.get("expected_sha256", ""))

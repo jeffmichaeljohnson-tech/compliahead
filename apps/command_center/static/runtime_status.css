@@ -1,0 +1,49 @@
+#studio-start {
+  margin: 8vh auto;
+  width: min(560px, 90vw);
+  line-height: 1.55;
+}
+#studio-start pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#runtime-status > summary {
+  cursor: pointer;
+  white-space: nowrap;
+  color: #9ae9d6;
+  padding: 5px 9px;
+}
+#runtime-status[data-attention="true"] > summary { color: #ffda9c; border-color: #bb9255; }
+#runtime-status .runtime-detail {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 12px;
+  width: min(418px, calc(100vw - 24px));
+  max-height: 70vh;
+  overflow: auto;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  padding: 18px;
+  border: 1px solid #44637d;
+  border-radius: 14px;
+  background: #102539;
+  color: #edf6ff;
+  box-shadow: 0 14px 32px #06122288;
+  font-size: 14px;
+  line-height: 1.5;
+}
+#runtime-status p { margin: 10px 0; color: #c6dbee; }
+#runtime-status code { color: #9ae9d6; }
+#runtime-status h3 { margin: 16px 0 8px; font-size: 15px; }
+#runtime-bridges div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+#runtime-bridges span { color: #c6dbee; }
+#runtime-status details { border-top: 1px solid #44637d; padding: 9px 0; }
+#runtime-status details summary { cursor: pointer; font-weight: 600; color: #9ae9d6; }
+#runtime-status :is(select, textarea, pre) {
+  color: inherit; background: #0b1b2b; padding: 8px; border-radius: 6px; border: 1px solid #53728c;
+  max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#runtime-status textarea { width: 100%; }
+#runtime-status #runtime-prepare { margin: 6px 0; }
+#runtime-status :focus-visible { outline: 2px solid #9ae9d6; outline-offset: 3px; }
+@media (max-width: 1100px) {
+  body.ca-obsidian-shell header.app-header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .app-header .view-switcher { max-width: 100%; overflow-x: auto; }
+}

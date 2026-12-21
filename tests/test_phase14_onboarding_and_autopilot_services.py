@@ -118,6 +118,7 @@ class TestPhase14OnboardingAndAutopilotServices(unittest.TestCase):
                     "regions": ["us", "eu", "global"],
                     "watch_scope": "all_files",
                     "cloud_scopes": ["github_readonly_pr", "cloud_infra_readonly", "openai_zk_sync"],
+                    "always_on": True,
                     "cpu_mode": "all_cores",
                     "core_values_mode": "founder_default",
                     "dry_os_register": True,
@@ -446,6 +447,7 @@ for (let i = 1; i <= 6; i++) {
 for (let i = 1; i <= 5; i++) {
   vOnb.appendChild(el("button", { cls: "ca-seg-btn", "data-slide-jump": String(i) }));
 }
+const jumpScope = vOnb.querySelectorAll("[data-slide-jump]")[1];
 const backBtn = vOnb.appendChild(el("button", { id: "btn-card-back", cls: "is-hidden" }));
 const stepCnt = vOnb.appendChild(el("span", { id: "ca-step-counter", text: "1 / 5" }));
 const prevPill = vOnb.appendChild(el("span", { id: "ca-preview-pill", cls: "is-hidden" }));
@@ -461,17 +463,31 @@ const chipSrc = drawer.appendChild(el("button", { cls: "ca-folder-chip selected"
 const chipGov = drawer.appendChild(el("button", { cls: "ca-folder-chip selected", "data-folder-chip": "governance/" }));
 const chipMod = drawer.appendChild(el("button", { cls: "ca-folder-chip selected", "data-folder-chip": "models/" }));
 
-const ghBtn = vOnb.appendChild(el("button", { cls: "ca-conn-btn selected", "data-cloud-scope": "github_readonly_pr" }));
-ghBtn.appendChild(el("span", { cls: "toggle-pill-state", text: "Connected" }));
-const oaiBtn = vOnb.appendChild(el("button", { cls: "ca-conn-btn selected", "data-cloud-scope": "openai_zk_sync" }));
-oaiBtn.appendChild(el("span", { cls: "toggle-pill-state", text: "Connected" }));
+const ghBtn = vOnb.appendChild(el("button", { cls: "ca-conn-btn", "data-cloud-scope": "github_readonly_pr" }));
+ghBtn.appendChild(el("span", { cls: "toggle-pill-state", text: "Include" }));
+const oaiBtn = vOnb.appendChild(el("button", { cls: "ca-conn-btn", "data-cloud-scope": "openai_zk_sync" }));
+oaiBtn.appendChild(el("span", { cls: "toggle-pill-state", text: "Include" }));
 
-const alwaysOnBtn = vOnb.appendChild(el("button", { id: "btn-toggle-always-on", cls: "selected" }));
+const alwaysOnBtn = vOnb.appendChild(el("button", { id: "btn-toggle-always-on" }));
 const compTxt = vOnb.appendChild(el("span", { id: "ca-companion-text" }));
 const openBinderS6 = vOnb.appendChild(el("button", { id: "btn-slide6-open-binder", disabled: true }));
+const scanStatus = vOnb.appendChild(el("span", { id: "ca-backoffice-sub" }));
+const binder = vOnb.appendChild(el("ul", { id: "ca-binder-ul" }));
+const sbomRow = binder.appendChild(el("li", { "data-binder-doc": "sbom" }));
+const sbomState = sbomRow.appendChild(el("span", { cls: "ca-binder-state" }));
+const isoRow = binder.appendChild(el("li", { "data-binder-doc": "iso" }));
 
 const listeners = {};
 let posted = null;
+let finishInitialStatus;
+const initialStatus = new Promise((resolve) => { finishInitialStatus = resolve; });
+const reports = [
+  { filename: "02_AI_SBOM_SPDX3.json" },
+  { filename: "03_ISO_42001_SOA_AND_READINESS.json" },
+];
+function response(data) {
+  return { status: 200, json: async () => data };
+}
 const ctx = {
   window: { location: { search: "" }, scrollTo() {} },
   document: {
@@ -482,8 +498,18 @@ const ctx = {
   },
   URLSearchParams,
   fetch: async (url, opts) => {
-    if (opts && opts.method === "POST") posted = JSON.parse(opts.body);
-    return { status: 200, json: async () => ({ csrf_token: "t", host: {}, service: { installed: false }, worker: {}, organizer: {} }) };
+    if (url === "/api/bootstrap-meta") return response({ csrf_token: "t" });
+    if (url === "/api/autopilot/status") return initialStatus;
+    if (url !== "/api/autopilot/onboard-install" || opts.method !== "POST") {
+      throw new Error("Unexpected fetch: " + url);
+    }
+    posted = JSON.parse(opts.body);
+    const hasFolders = posted.selected_folders.length > 0;
+    return response({
+      service: { installed: false, watch_scope: posted.watch_scope, selected_folders: posted.selected_folders },
+      worker: { worker_running: false },
+      organizer: { status: hasFolders ? "PARTIAL" : "NO_FOLDERS", binder_deliverables: hasFolders ? reports : [] },
+    });
   },
 };
 vm.runInNewContext(code, ctx);
@@ -500,23 +526,51 @@ async function click(target) {
   const folder2Text = scopeLbl.textContent;
   await click(primBtn); // 2 -> 3
   const s3Sec = secBtn.textContent;
+  const defaultCloud = [ghBtn, oaiBtn].map((btn) => btn.getAttribute("aria-pressed"));
+  await click(ghBtn);
+  const selectedCloud = ghBtn.getAttribute("aria-pressed");
   await click(secBtn); // Skip optional on Slide 3 -> Slide 4
   const s4Sec = secBtn.textContent;
+  const defaultAlwaysOn = alwaysOnBtn.getAttribute("aria-checked");
   await click(secBtn); // Set up later on Slide 4 -> Slide 5 (always_on=false)
   const s5Label = primLbl.textContent;
   await click(primBtn); // Start first scan -> Slide 6 + onboard-install POST
   const s6PreviewVisible = !prevPill.classList.contains("is-hidden") && stepCnt.classList.contains("is-hidden");
   const s6Companion = compTxt.textContent;
   const s6BinderUnlocked = !openBinderS6.disabled;
+  const s6ScanStatus = scanStatus.textContent;
+  const s6ReportState = sbomState.textContent;
+  const s6ReportsVisible = [sbomRow, isoRow].every((row) => !row.classList.contains("is-hidden"));
+  finishInitialStatus(response({
+    service: { installed: true },
+    worker: { worker_running: true },
+    organizer: { status: "WAITING_FOR_SCAN", binder_deliverables: [] },
+  }));
+  await new Promise(setImmediate);
+  const keptScanResult = !openBinderS6.disabled && scanStatus.textContent === s6ScanStatus &&
+    compTxt.textContent === s6Companion;
   await click(primBtn); // Open CompliAhead -> #view-organizer
+  const openedOrg = !vOrg.classList.contains("is-hidden") && vOnb.classList.contains("is-hidden");
+  const firstPosted = posted;
+
+  await click(jumpScope);
+  await click(chipSrc);
+  await click(chipGov);
+  const emptyScopeLabel = scopeLbl.textContent;
+  await click(primBtn);
+  await click(oaiBtn);
+  await click(primBtn);
+  await click(secBtn);
+  await click(primBtn);
+  const emptyScopeStatus = scanStatus.textContent;
+  const emptyScopeReportsHidden = openBinderS6.disabled &&
+    [sbomRow, isoRow].every((row) => row.classList.contains("is-hidden"));
+
   console.log(JSON.stringify({
-    s2Label, folder3Text, folder2Text, s3Sec, s4Sec, s5Label,
-    s6PreviewVisible, s6Companion, s6BinderUnlocked,
-    postedAlwaysOn: posted && posted.always_on,
-    postedWatchScope: posted && posted.watch_scope,
-    postedFolders: posted && posted.selected_folders,
-    postedCloud: posted && posted.cloud_scopes,
-    openedOrg: !vOrg.classList.contains("is-hidden") && vOnb.classList.contains("is-hidden"),
+    s2Label, folder3Text, folder2Text, s3Sec, s4Sec, s5Label, defaultCloud, selectedCloud, defaultAlwaysOn,
+    s6PreviewVisible, s6Companion, s6BinderUnlocked, s6ScanStatus, s6ReportState, s6ReportsVisible,
+    firstPosted, keptScanResult, openedOrg, emptyScopeLabel, emptyScopeStatus, emptyScopeReportsHidden,
+    emptyPosted: posted,
   }));
 })();
 """
@@ -530,20 +584,33 @@ async function click(target) {
                 check=True,
             )
         out = json.loads(res.stdout.strip())
-        self.assertEqual(out["s2Label"], "Start my guard")
+        self.assertEqual(out["s2Label"], "Customize setup")
         self.assertEqual(out["folder3Text"], "3 folders selected")
         self.assertEqual(out["folder2Text"], "2 folders selected")
         self.assertEqual(out["s3Sec"], "Skip optional")
         self.assertEqual(out["s4Sec"], "Set up later")
         self.assertEqual(out["s5Label"], "Start first scan")
+        self.assertEqual(out["defaultCloud"], ["false", "false"])
+        self.assertEqual(out["selectedCloud"], "true")
+        self.assertEqual(out["defaultAlwaysOn"], "false")
         self.assertTrue(out["s6PreviewVisible"])
-        self.assertIn("Manual mode", out["s6Companion"])
+        self.assertEqual(out["s6Companion"], "Background worker idle")
         self.assertTrue(out["s6BinderUnlocked"])
-        self.assertFalse(out["postedAlwaysOn"])
-        self.assertEqual(out["postedWatchScope"], "workspace_only")
-        self.assertEqual(out["postedFolders"], ["src/", "governance/"])
-        self.assertEqual(out["postedCloud"], ["openai_zk_sync"])
+        self.assertEqual(out["s6ScanStatus"], "Partial evidence · Selected project folders")
+        self.assertEqual(out["s6ReportState"], "Partial")
+        self.assertTrue(out["s6ReportsVisible"])
+        self.assertFalse(out["firstPosted"]["always_on"])
+        self.assertEqual(out["firstPosted"]["watch_scope"], "workspace_only")
+        self.assertEqual(out["firstPosted"]["selected_folders"], ["src/", "governance/"])
+        self.assertEqual(out["firstPosted"]["cloud_scopes"], [])
+        self.assertTrue(out["keptScanResult"])
         self.assertTrue(out["openedOrg"])
+        self.assertEqual(out["emptyScopeLabel"], "No project files selected")
+        self.assertEqual(out["emptyScopeStatus"], "No project files selected")
+        self.assertTrue(out["emptyScopeReportsHidden"])
+        self.assertEqual(out["emptyPosted"]["watch_scope"], "workspace_only")
+        self.assertEqual(out["emptyPosted"]["selected_folders"], [])
+        self.assertEqual(out["emptyPosted"]["cloud_scopes"], ["openai_zk_sync"])
 
 
 if __name__ == "__main__":

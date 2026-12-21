@@ -115,7 +115,7 @@ MCP_TOOLS_SPEC: list[dict[str, Any]] = [
     },
     {
         "name": "compliahead_readiness_status",
-        "description": "CompliAhead: Summarize the requirements lock, enrolled ES256 authority key and MCP registry name without opening the WORM ledger. Read-only.",
+        "description": "Read cached review counts, monitoring status and next steps alongside the requirements lock, enrolled ES256 authority key and MCP registry name. Read-only. Check the intended release separately.",
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False, "idempotentHint": True},
         "inputSchema": EMPTY_INPUT_SCHEMA,
     },
@@ -166,11 +166,15 @@ def _run_read_only_tool(t_name: str, args: dict[str, Any], root: Path) -> dict[s
         return verify_binder_request(root, args)
     if t_name == "compliahead_brand_sync_check":
         return brand_alignment_summary(ROOT)
-    return readiness_summary(root)
+    from bootstrap.policy_review import agent_summary
+    return dict(readiness_summary(root), policy_review=agent_summary(root))
 
 
 def _tool_result(payload: Any, *, is_error: bool) -> dict[str, Any]:
-    return {"content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}], "isError": is_error}
+    result = {"content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}], "isError": is_error}
+    if not is_error and isinstance(payload, dict) and "policy_review" in payload:
+        result["structuredContent"] = {"policy_review": payload["policy_review"]}
+    return result
 
 
 def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict[str, Any] | None:
@@ -233,6 +237,8 @@ def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict
                     "conformity": dec.conformity_banner,
                     "findings": [f.__dict__ for f in dec.findings],
                 }
+                from bootstrap.release_decision import screen_tool_command
+                payload = screen_tool_command(root, str(args.get("tool_name", "")), str(args.get("content_text", "")), payload)
             elif t_name in ("compliahead_export_evidence", "nomos_export_evidence"):
                 exporter = EvidenceExporter(root)
                 payload = normalize_assessment_metadata(exporter.export_artifact(str(args.get("format", "oscal"))))
@@ -245,7 +251,7 @@ def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict
                 tkt_id = ledger.spool_stepup_ticket(summary, diff_sha, target)
                 payload = {"status": "SPOOLED", "ticket_id": tkt_id, "semantic_target": target}
             elif t_name in ("compliahead_autopilot_binder", "nomos_autopilot_binder"):
-                org = AutopilotOrganizer(root)
+                org = AutopilotOrganizer.from_saved_state(root)
                 if bool(args.get("apply_fixes", False)):
                     payload = org.apply_staged_autofixes()
                 elif bool(args.get("refresh", False)):
@@ -298,6 +304,15 @@ def main() -> int:
     except FileNotFoundError:
         sys.stderr.write(WORKSPACE_UNRESOLVED + "\n")
         return 2
+    from bootstrap.editor_status import EditorSession
+    session = EditorSession(active_ws, os.environ.get("COMPLIAHEAD_BRIDGE_NAME"))
+    try:
+        return _serve(active_ws, session)
+    finally:
+        session.close()
+
+
+def _serve(active_ws: Path, session: Any) -> int:
     for line in iter_bounded_stdio_lines(sys.stdin.buffer):
         if line is None:
             resp: dict[str, Any] | None = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Request line exceeds 1 MiB"}}
@@ -306,6 +321,7 @@ def main() -> int:
             continue
         if not line.strip():
             continue
+        req = None
         try:
             req = json.loads(line)
         except (ValueError, RecursionError):  # a deeply nested line used to end the server with RecursionError
@@ -315,6 +331,7 @@ def main() -> int:
         if resp is not None:
             sys.stdout.write(json.dumps(resp) + "\n")
             sys.stdout.flush()
+            session.observe(req, resp)
     return 0
 
 

@@ -6,15 +6,17 @@
 (function () {
   "use strict";
 
-  const startInterval = typeof setInterval === "function" ? setInterval : null;
-  const stopInterval = typeof clearInterval === "function" ? clearInterval : null;
-
   let sessionCsrf = "";
   let currentSlide = 1;
-  let prepTimer = null;
-  let prepStep = 0;
   let draftRestored = false;
   let draftSaveTimer = null;
+  let draftSaveQueue = Promise.resolve();
+  let statusRequest = 0;
+  let installPending = false;
+  let appliedSelections = "";
+  let previewOrganizer = {};
+  let workerRunning = false;
+  let workerFailed = false;
 
   const SCALE_LABELS = { solo: "Solo / Indie", startup: "Startup Team", enterprise: "Enterprise" };
   const SURFACE_LABELS = {
@@ -32,23 +34,30 @@
     "ca-w-0", "ca-w-10", "ca-w-20", "ca-w-30", "ca-w-40",
     "ca-w-50", "ca-w-60", "ca-w-70", "ca-w-80", "ca-w-90", "ca-w-100"
   ];
-  const EXTRA_FOLDERS = ["apps/", "scripts/", "standards/", "tests/"];
+  let scanning = false;
+  const REPORT_PREFIXES = { gdpr: "01_", sbom: "02_", iso: "03_", euai: "04_", oscal: "05_" };
+  const SCAN_STATUS_LABELS = {
+    PARTIAL: "Partial evidence · Selected project folders",
+    SCAN_COMPLETE: "Scan complete",
+    SCAN_ERROR: "Last scan failed",
+    WAITING_FOR_SCAN: "Waiting for the first scan",
+    NO_FOLDERS: "No project files selected"
+  };
 
   const state = {
     scale: "startup",
     surface: "code_agents",
     regions: ["us", "eu", "global"],
     watch_scope: "all_files",
-    selected_folders: ["src/", "governance/", "models/"],
-    cloud_scopes: ["github_readonly_pr", "cloud_infra_readonly", "openai_zk_sync"],
-    always_on: true,
-    cpu_mode: "all_cores",
+    selected_folders: [],
+    cloud_scopes: [],
+    always_on: false,
+    cpu_mode: "balanced",
     auto_stage_fixes: true,
     beliefs_enabled: true,
     core_values_mode: "founder_default",
     last_enabled_cv_mode: "founder_default",
-    service_installed: false,
-    install_dispatched: false
+    service_installed: false
   };
 
   function byId(id) {
@@ -96,18 +105,6 @@
       state.regions = regs;
     }
 
-    const cloudNodes = document.querySelectorAll("[data-cloud-scope]");
-    if (cloudNodes.length > 0) {
-      const scopes = [];
-      cloudNodes.forEach(function (c) {
-        if (c.classList.contains("selected")) {
-          const sc = c.getAttribute("data-cloud-scope");
-          if (sc) scopes.push(sc);
-        }
-      });
-      state.cloud_scopes = scopes;
-    }
-
     const folderNodes = document.querySelectorAll("[data-folder-chip]");
     if (folderNodes.length > 0) {
       const folders = [];
@@ -117,14 +114,7 @@
           if (dir) folders.push(dir);
         }
       });
-      if (folders.length > 0) {
-        state.selected_folders = folders;
-      }
-    }
-
-    const alwaysOnBtn = byId("btn-toggle-always-on");
-    if (alwaysOnBtn) {
-      state.always_on = alwaysOnBtn.classList.contains("selected");
+      state.selected_folders = folders;
     }
 
     const autoStageBtn = byId("btn-toggle-autostage");
@@ -155,13 +145,18 @@
   function syncScopeUi() {
     const drawer = byId("ca-custom-folders-panel");
     const isCustom = state.watch_scope === "workspace_only";
+    const start = byId("btn-first-scan");
+    if (start) {
+      start.disabled = scanning || !state.regions.length || (isCustom && !state.selected_folders.length);
+      start.textContent = scanning ? "Scanning…" : isCustom ? "Scan selected folders locally" : "Scan all project files locally";
+    }
     if (drawer) {
       drawer.classList.toggle("is-hidden", !isCustom);
     }
     if (isCustom) {
       const count = state.selected_folders.length;
-      setText("ca-scope-label", count + (count === 1 ? " folder selected" : " folders selected"));
-      setText("ca-scope-action-text", "Use all files");
+      setText("ca-scope-label", count === 0 ? "No project files selected" : count + (count === 1 ? " folder selected" : " folders selected"));
+      setText("ca-scope-action-text", "Use all project files");
     } else {
       setText("ca-scope-label", "All project files");
       setText("ca-scope-action-text", "Choose folders");
@@ -176,11 +171,11 @@
       btn.classList.toggle("selected", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
       if (isConnBtn && CONN_LABELS[sc]) {
-        btn.setAttribute("aria-label", (active ? "Disconnect " : "Connect ") + CONN_LABELS[sc]);
+        btn.setAttribute("aria-label", (active ? "Exclude " : "Include ") + CONN_LABELS[sc]);
       }
       const pill = btn.querySelector(".toggle-pill-state");
       if (pill) {
-        pill.textContent = isConnBtn ? (active ? "Connected" : "Connect") : (active ? "ON" : "OFF");
+        pill.textContent = isConnBtn ? (active ? "Selected" : "Include") : (active ? "ON" : "OFF");
       }
     });
   }
@@ -191,8 +186,18 @@
       btn.classList.toggle("selected", state.always_on);
       btn.setAttribute("aria-checked", state.always_on ? "true" : "false");
     }
+    const installBtn = byId("btn-install-os-services");
+    if (installBtn) installBtn.disabled = !state.always_on || installPending;
     syncSlide6CompanionBar();
     syncCardChrome();
+  }
+
+  function syncCpuButtonsDom() {
+    document.querySelectorAll("[data-cpu-mode]").forEach(function (card) {
+      const on = card.getAttribute("data-cpu-mode") === state.cpu_mode;
+      card.classList.toggle("selected", on);
+      card.setAttribute("aria-checked", on ? "true" : "false");
+    });
   }
 
   function syncBeliefsDom() {
@@ -259,10 +264,10 @@
 
     const primaryLabels = {
       1: "Continue",
-      2: "Start my guard",
+      2: "Customize setup",
       3: "Continue",
       4: state.always_on ? "Enable always-on" : "Continue",
-      5: "Start first scan",
+      5: installPending ? "Preparing binder…" : "Start first scan",
       6: "Open CompliAhead"
     };
     setText("ca-primary-label", primaryLabels[currentSlide] || "Continue");
@@ -271,15 +276,8 @@
     if (primBtn) {
       const noMarketsEl = byId("ca-no-markets");
       const blockSlide1 = Boolean(noMarketsEl) && currentSlide === 1 && state.regions.length === 0;
-      primBtn.disabled = blockSlide1;
+      primBtn.disabled = blockSlide1 || (currentSlide >= 5 && installPending);
     }
-  }
-
-  function stopPrepTimer() {
-    if (prepTimer !== null && stopInterval) {
-      stopInterval(prepTimer);
-    }
-    prepTimer = null;
   }
 
   function setMeterProgress(barId, fillId, labelId, pct, activeText, doneText) {
@@ -332,79 +330,59 @@
   function syncSlide6CompanionBar() {
     const dot = byId("ca-companion-dot");
     if (dot) {
-      dot.className = state.always_on ? "ca-dot-live" : "ca-dot-paused";
+      dot.className = workerRunning && !workerFailed ? "ca-dot-live" : "ca-dot-paused";
     }
-    setText("ca-companion-text", state.always_on ? "Companion active · 24/7" : "Manual mode · Sign-in paused");
+    setText("ca-companion-text", companionStatus());
     const enableBtn = byId("btn-slide6-enable-alwayson");
     if (enableBtn) {
-      enableBtn.classList.toggle("is-hidden", state.always_on);
+      enableBtn.classList.toggle("is-hidden", state.service_installed);
+      enableBtn.disabled = installPending;
     }
   }
 
-  function applySlide6ProgressStep(step) {
+  function companionStatus() {
+    if (workerFailed) return "Last background scan failed";
+    if (workerRunning) return "Background worker running";
+    return "Background worker idle";
+  }
+
+  function showBinderPreview() {
     const visibleRows = filterBinderRowsByMarket();
     syncSlide6CompanionBar();
 
-    const meterSchedule = [
-      [50, 30, 20],
-      [80, 60, 40],
-      [100, 80, 60],
-      [100, 100, 90],
-      [100, 100, 100]
-    ];
-    const clamped = Math.max(0, Math.min(4, step));
-    const m = meterSchedule[clamped];
-    setMeterProgress("ca-meter-bar-1", "ca-meter-fill-1", "ca-meter-lbl-1", m[0], "Scanning files…", "Files scanned");
-    setMeterProgress("ca-meter-bar-2", "ca-meter-fill-2", "ca-meter-lbl-2", m[1], "Collecting evidence…", "Evidence collected");
-    setMeterProgress("ca-meter-bar-3", "ca-meter-fill-3", "ca-meter-lbl-3", m[2], "Preparing reports…", "Reports prepared");
+    const scanStatus = previewOrganizer.status;
+    const partial = scanStatus === "PARTIAL";
+    const scanComplete = partial || scanStatus === "SCAN_COMPLETE";
+    const reports = scanComplete && Array.isArray(previewOrganizer.binder_deliverables) ? previewOrganizer.binder_deliverables : [];
+    const hasBinder = reports.length > 0;
+    setMeterProgress("ca-meter-bar-1", "ca-meter-fill-1", "ca-meter-lbl-1", scanComplete ? 100 : 0,
+      "No completed file scan", partial ? "Selected folders scanned" : "File scan complete");
+    setMeterProgress("ca-meter-bar-2", "ca-meter-fill-2", "ca-meter-lbl-2", hasBinder ? 100 : 0,
+      "No evidence available", partial ? "Partial evidence collected" : "Evidence collected");
+    setMeterProgress("ca-meter-bar-3", "ca-meter-fill-3", "ca-meter-lbl-3", hasBinder ? 100 : 0,
+      "No reports available", partial ? "Partial reports prepared" : "Reports prepared");
 
-    const done = clamped >= 4;
-    visibleRows.forEach(function (li, idx) {
-      if (done || idx < clamped) {
-        setBinderRowStatus(li, "Ready");
-      } else if (idx <= clamped + 1) {
-        setBinderRowStatus(li, "Building");
-      } else {
-        setBinderRowStatus(li, "Queued");
-      }
+    visibleRows.forEach(function (li) {
+      const prefix = REPORT_PREFIXES[li.getAttribute("data-binder-doc")];
+      const hasReport = reports.some(function (item) { return prefix && String(item.filename || "").startsWith(prefix); });
+      li.classList.toggle("is-hidden", !hasReport);
+      if (hasReport) setBinderRowStatus(li, partial ? "Partial" : "Ready");
     });
-
-    setText("ca-backoffice-sub", done ? "Your first compliance binder is ready." : "Your compliance prep is underway.");
-    setText("ca-binder-caption", done ? (visibleRows.length + " of " + visibleRows.length + " ready") : "Available when prep finishes.");
+    setText("ca-backoffice-sub", SCAN_STATUS_LABELS[scanStatus] || "Scan results unavailable");
+    setText("ca-binder-caption", hasBinder ? reports.length + (reports.length === 1 ? " report available" : " reports available") : "No reports available");
 
     const openBtn = byId("btn-slide6-open-binder");
     if (openBtn) {
-      openBtn.disabled = !done;
+      openBtn.disabled = !hasBinder;
     }
     const zipLink = byId("btn-slide6-download-zip");
     if (zipLink) {
-      zipLink.classList.toggle("is-locked", !done);
-      zipLink.setAttribute("aria-disabled", done ? "false" : "true");
-    }
-  }
-
-  function startSlide6Prep() {
-    stopPrepTimer();
-    prepStep = 0;
-    applySlide6ProgressStep(0);
-    if (startInterval) {
-      prepTimer = startInterval(function () {
-        prepStep += 1;
-        applySlide6ProgressStep(prepStep);
-        if (prepStep >= 4) {
-          stopPrepTimer();
-        }
-      }, 650);
-    } else {
-      prepStep = 4;
-      applySlide6ProgressStep(4);
+      zipLink.classList.toggle("is-locked", !hasBinder);
+      zipLink.setAttribute("aria-disabled", hasBinder ? "false" : "true");
     }
   }
 
   function switchTopView(viewName) {
-    if (viewName !== "onboarding") {
-      stopPrepTimer();
-    }
     const vOnb = byId("view-onboarding");
     const vOrg = byId("view-organizer");
     const vAdv = byId("view-advanced-studio");
@@ -419,24 +397,20 @@
     if (bOnb) bOnb.classList.toggle("active", viewName === "onboarding");
     if (bOrg) bOrg.classList.toggle("active", viewName === "organizer");
     if (bAdv) bAdv.classList.toggle("active", viewName === "advanced");
+    window.CompliAheadOverview?.sync();
   }
 
   function goToSlide(num) {
-    const maxS = maxSlideCount();
+    const maxS = appliedSelections ? maxSlideCount() : Math.min(5, maxSlideCount());
     const target = Math.max(1, Math.min(maxS, Number(num) || 1));
-    if (target !== 6) {
-      stopPrepTimer();
-    }
     currentSlide = target;
+    if (target === 6) showBinderPreview();
     switchTopView("onboarding");
     document.querySelectorAll(".onboard-slide").forEach(function (sl) {
       const idx = Number(sl.getAttribute("data-slide") || 0);
       sl.classList.toggle("active", idx === target);
     });
     syncCardChrome();
-    if (target === 6) {
-      startSlide6Prep();
-    }
     if (typeof window.scrollTo === "function") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -474,62 +448,99 @@
   }
 
   function renderOrganizerPayload(data) {
-    if (!data) return;
+    data = data || {};
     const host = data.host || {};
     const svc = data.service || {};
     const worker = data.worker || {};
     const org = data.organizer || {};
+    const status = org.status;
+    const partial = status === "PARTIAL";
+    const scanComplete = partial || status === "SCAN_COMPLETE";
 
     const totalCores = host.cpu_cores_total || svc.total_cpu_cores || 4;
     const halfCores = host.cpu_cores_balanced || Math.max(1, Math.floor(totalCores / 2));
     setText("lbl-all-cores-title", "All idle cores (" + totalCores + ")");
-    setText("lbl-balanced-cores-title", "Eco (" + halfCores + " cores)");
+    setText("lbl-balanced-cores-title", "Balanced (" + halfCores + " cores)");
 
     state.service_installed = Boolean(svc.installed);
+    workerRunning = worker.worker_running === true;
+    workerFailed = Boolean(worker.last_error);
+    const workerHealthy = workerRunning && !workerFailed;
+    const workerStatus = !data.service ? "Service status unavailable" :
+      svc.installed && !svc.os_registration_confirmed && !workerFailed ?
+        companionStatus() + " · Studio session only" : companionStatus();
+    previewOrganizer = org;
+    if (currentSlide === 6) showBinderPreview();
+    else syncSlide6CompanionBar();
     const osBadge = byId("os-service-install-badge");
     if (osBadge) {
-      osBadge.className = svc.installed ? "badge badge-success" : "badge badge-warn";
-      osBadge.textContent = svc.installed
-        ? "Active (" + (svc.allocated_cpu_cores || totalCores) + " Cores, PID " + (worker.pid || "-") + ")"
-        : "Manual Mode";
+      osBadge.className = workerHealthy ? "badge badge-success" : "badge badge-warn";
+      osBadge.textContent = workerStatus;
     }
 
     const fdaBadge = byId("files-grant-badge");
-    if (fdaBadge && host.macos_full_disk_granted) {
-      fdaBadge.className = "badge badge-success";
-      fdaBadge.textContent = "Full Disk Verified";
+    if (fdaBadge) {
+      fdaBadge.className = "badge badge-warn";
+      fdaBadge.textContent = "Project scope only";
     }
 
     const daemonPill = byId("org-pill-daemon");
     if (daemonPill) {
-      daemonPill.className = svc.installed ? "badge badge-success" : "badge badge-warn";
-      daemonPill.textContent = svc.installed ? "LaunchAgent: Active" : "Service: Paused";
+      daemonPill.className = workerHealthy ? "badge badge-success" : "badge badge-warn";
+      daemonPill.textContent = workerStatus;
     }
-    setText("org-pill-files", svc.watch_scope === "workspace_only" ? "Scope: Custom Folders" : "Scope: All Files");
-    setText("org-pill-cloud", (svc.cloud_scopes || []).length + " Cloud + OpenAI Bridges");
-    setText("org-pill-cpu", "CPU: " + (svc.allocated_cpu_cores || totalCores) + " Cores");
+    const folders = svc.selected_folders || (svc.onboarding_profile || {}).selected_folders;
+    const scopeLabel = svc.watch_scope === "workspace_only"
+      ? (Array.isArray(folders) && folders.length ? "Selected project folders" : "No project files selected")
+      : (svc.watch_scope === "all_files" ? "All project files" : "Scope unavailable");
+    setText("org-pill-files", "Scope: " + scopeLabel);
+    const scope = org.scan_scope;
+    const canScan = scope && scope.mode === svc.watch_scope && (scope.mode === "all_files" ||
+      (scope.mode === "workspace_only" && Array.isArray(scope.selected_folders) && scope.selected_folders.length));
+    const scanButton = byId("btn-organizer-scan-now");
+    if (scanButton) {
+      scanButton.disabled = !canScan;
+      scanButton.textContent = !canScan ? "Select files in Setup" :
+        (scope.mode === "all_files" ? "Scan all project files" : "Scan selected folders");
+    }
+    const applyButton = byId("btn-apply-all-fixes");
+    if (applyButton) applyButton.disabled = !(canScan && status === "SCAN_COMPLETE" &&
+      Array.isArray(org.staged_fixes) && org.staged_fixes.some(fix => !fix.applied));
+    const scopeCount = Array.isArray(svc.cloud_scopes) ? svc.cloud_scopes.length : 0;
+    const cloudPill = byId("org-pill-cloud");
+    if (cloudPill) {
+      cloudPill.className = "badge badge-warn";
+      cloudPill.textContent = scopeCount ? scopeCount + " cloud scopes selected" : "No cloud scopes selected";
+    }
+    setText("org-pill-cpu", svc.allocated_cpu_cores ? "CPU: " + svc.allocated_cpu_cores + " cores" : "CPU: Balanced");
 
     const togglePowerBtn = byId("btn-toggle-daemon-power");
     if (togglePowerBtn) {
-      togglePowerBtn.textContent = svc.installed ? "Pause 24/7 Service" : "Resume 24/7 Service";
+      togglePowerBtn.textContent = state.service_installed ? "Stop background monitoring" : "Enable background monitoring";
+      togglePowerBtn.disabled = !data.service || (!state.service_installed && !canScan);
     }
 
     const binderList = byId("org-binder-list");
     if (binderList) {
-      const items = Array.isArray(org.binder_deliverables) ? org.binder_deliverables : [];
-      const expected = items.length + (Array.isArray(org.excluded_deliverables) ? org.excluded_deliverables.length : 0);
-      setText("org-binder-count", items.length + "/" + expected + " Ready");
+      const items = scanComplete && Array.isArray(org.binder_deliverables) ? org.binder_deliverables : [];
+      const count = byId("org-binder-count");
+      if (count) {
+        count.className = status === "SCAN_COMPLETE" ? "badge badge-success" : "badge badge-warn";
+        count.textContent = SCAN_STATUS_LABELS[status] || "Scan status unavailable";
+      }
+      const zip = byId("btn-download-binder-zip");
+      if (zip) zip.setAttribute("aria-disabled", items.length ? "false" : "true");
       clearNode(binderList);
       items.forEach(function (item) {
         binderList.appendChild(
-          makeBinderRow(item.title, item.standard + " • sha256:" + String(item.sha256 || "").slice(0, 10), "Auto-Filed", true, "data-deliverable-id", item.filename, "Inspect")
+          makeBinderRow(item.title, item.standard + " • sha256:" + String(item.sha256 || "").slice(0, 10), partial ? "Partial" : "Prepared", !partial, "data-deliverable-id", item.filename, "Inspect")
         );
       });
     }
 
     const fixesList = byId("org-fixes-list");
     if (fixesList) {
-      const fixes = Array.isArray(org.staged_fixes) ? org.staged_fixes : [];
+      const fixes = status === "SCAN_COMPLETE" && Array.isArray(org.staged_fixes) ? org.staged_fixes : [];
       clearNode(fixesList);
       fixes.forEach(function (fx) {
         fixesList.appendChild(
@@ -542,19 +553,22 @@
     if (svcMeta) {
       clearNode(svcMeta);
       svcMeta.appendChild(
-        makeBinderRow("Login Daemon", String(svc.service_label || "org.compliahead.autopilot"), svc.installed ? "Installed" : "Manual", Boolean(svc.installed))
+        makeBinderRow("Sign-in registration", String(svc.service_label || ""),
+          svc.os_registration_confirmed === true ? "Last registration confirmed" : "Registration unconfirmed", false)
       );
-      svcMeta.appendChild(
-        makeBinderRow("Pre-Push & Agent Hooks", "Git + OpenAI Codex + Claude Code", "Armed", true)
-      );
-      svcMeta.appendChild(
-        makeBinderRow("Last Multi-Core Build", (org.elapsed_ms || 0) + "ms across " + (org.cpu_threads_used || totalCores) + " threads", "Live", true)
-      );
+      if (scanComplete && typeof org.elapsed_ms === "number") {
+        svcMeta.appendChild(makeBinderRow("Last scan", org.elapsed_ms + " ms", partial ? "Partial" : "Complete", !partial));
+      }
     }
-    setText("org-worker-heartbeat", worker.worker_running ? "Worker PID " + worker.pid : "Idle");
+    const heartbeat = byId("org-worker-heartbeat");
+    if (heartbeat) {
+      heartbeat.className = workerHealthy ? "badge badge-success" : "badge badge-warn";
+      heartbeat.textContent = workerHealthy && worker.pid ? "Worker PID " + worker.pid : workerStatus;
+    }
   }
 
   async function ensureCsrfAndStatus() {
+    const request = ++statusRequest;
     try {
       const metaRes = await fetch("/api/bootstrap-meta");
       const meta = await metaRes.json();
@@ -565,14 +579,23 @@
     try {
       const stRes = await fetch("/api/autopilot/status");
       const stData = await stRes.json();
+      if (request !== statusRequest) return;
+      if (stRes.status !== 200) {
+        renderOrganizerPayload(null);
+        return;
+      }
       renderOrganizerPayload(stData);
+      if (byId("first-scan")) byId("first-scan").hidden = stData.can_start_scan !== true;
+      window.CompliAheadOverview?.refresh();
+      if (!draftRestored && stData.can_start_scan === false && window.location.pathname === "/studio"
+          && !window.location.search && !window.location.hash) switchTopView("organizer");
       if (!draftRestored) {
         draftRestored = true;
         restoreDraft(stData.onboarding_state);
       }
       reflectOnboardingState();
     } catch (_) {
-      // ignore status error
+      if (request === statusRequest) renderOrganizerPayload(null);
     }
   }
 
@@ -612,7 +635,7 @@
     setText(
       "adv-onboarding-summary",
       team + " · " + surface + " · Markets: " + markets +
-      " · Scope: " + (state.watch_scope === "workspace_only" ? state.selected_folders.join(", ") : "All project files") +
+      " · Scope: " + (state.watch_scope === "workspace_only" ? state.selected_folders.join(", ") || "No project files selected" : "All project files") +
       " · CPU: " + state.cpu_mode + " · Always-on: " + (state.always_on ? "Yes" : "No") +
       " · Stage fixes: " + (state.auto_stage_fixes ? "Yes" : "No") + " · Beliefs: " + state.core_values_mode
     );
@@ -624,7 +647,8 @@
   function restoreDraft(draft) {
     if (!draft || typeof draft !== "object") return;
     DRAFT_KEYS.forEach(function (key) {
-      if (draft[key] !== undefined) state[key] = draft[key];
+      // Starting at sign-in requires an explicit selection in this setup session.
+      if (key !== "always_on" && draft[key] !== undefined) state[key] = draft[key];
     });
     document.querySelectorAll("[data-choice-group]").forEach(function (grp) {
       const key = grp.getAttribute("data-choice-group");
@@ -644,11 +668,8 @@
       chip.classList.toggle("selected", on);
       chip.setAttribute("aria-pressed", on ? "true" : "false");
     });
-    document.querySelectorAll("[data-cpu-mode]").forEach(function (card) {
-      const on = card.getAttribute("data-cpu-mode") === state.cpu_mode;
-      card.classList.toggle("selected", on);
-      card.setAttribute("aria-checked", on ? "true" : "false");
-    });
+    state.selected_folders.forEach(showWatchedFolderChip);
+    syncCpuButtonsDom();
     const autoStage = byId("btn-toggle-autostage");
     if (autoStage) {
       autoStage.classList.toggle("ca-switch-on", state.auto_stage_fixes);
@@ -668,17 +689,22 @@
 
   async function saveDraftNow() {
     const out = {};
-    DRAFT_KEYS.forEach(function (key) { out[key] = state[key]; });
+    DRAFT_KEYS.forEach(function (key) { out[key] = Array.isArray(state[key]) ? state[key].slice() : state[key]; });
     out.slide = currentSlide;
     reflectOnboardingState();
-    try {
-      await postAutopilot("/api/autopilot/onboarding-state", { state: out });
-    } catch (_) {
-      setText("org-worker-heartbeat", "Selections not saved");
-    }
+    draftSaveQueue = draftSaveQueue.then(async function () {
+      try {
+        const response = await postAutopilot("/api/autopilot/onboarding-state", { state: out });
+        if (response.status !== 200) setText("org-worker-heartbeat", "Selections not saved");
+      } catch (_) {
+        setText("org-worker-heartbeat", "Selections not saved");
+      }
+    });
+    await draftSaveQueue;
   }
 
   function scheduleDraftSave() {
+    draftRestored = true;
     if (typeof setTimeout !== "function") return;
     if (draftSaveTimer !== null) clearTimeout(draftSaveTimer);
     draftSaveTimer = setTimeout(function () {
@@ -713,32 +739,50 @@
   }
 
   async function runServiceInstall(openOrganizerAfter) {
-    state.install_dispatched = true;
+    if (installPending) return false;
+    const payload = buildInstallPayload();
+    const selections = JSON.stringify(payload);
+    if (selections === appliedSelections) {
+      if (openOrganizerAfter) switchTopView("organizer");
+      return true;
+    }
+    installPending = true;
+    statusRequest += 1;
+    syncAlwaysOnDom();
     const osBadge = byId("os-service-install-badge");
     if (osBadge) {
       osBadge.className = "badge badge-warn";
-      osBadge.textContent = state.always_on ? "Installing 24/7 Service..." : "Building Initial Binder...";
+      osBadge.textContent = state.always_on ? "Checking sign-in setup…" : "Building Initial Binder...";
     }
     const finishBtn = byId("btn-finish-onboarding");
     if (finishBtn && openOrganizerAfter) {
       finishBtn.textContent = "Building Audit Binder...";
     }
     try {
-      const out = await postAutopilot("/api/autopilot/onboard-install", buildInstallPayload());
+      const out = await postAutopilot("/api/autopilot/onboard-install", payload);
+      statusRequest += 1;
+      if (selections !== JSON.stringify(buildInstallPayload())) return false;
       if (out.status === 200) {
+        appliedSelections = selections;
         renderOrganizerPayload(out.data);
         if (openOrganizerAfter) {
           switchTopView("organizer");
         }
+        return true;
       } else if (osBadge) {
         osBadge.className = "badge badge-warn";
         osBadge.textContent = out.data.error || "Install Error";
       }
+    } catch (_) {
+      if (osBadge) osBadge.textContent = "Setup could not be saved. Try again.";
     } finally {
+      installPending = false;
+      syncAlwaysOnDom();
       if (finishBtn && openOrganizerAfter) {
         finishBtn.textContent = "Finish & Open 24/7 Organizer ✓";
       }
     }
+    return false;
   }
 
   function addWatchedFolderChip(folderLabel) {
@@ -746,6 +790,12 @@
     if (state.selected_folders.indexOf(clean) < 0) {
       state.selected_folders.push(clean);
     }
+    showWatchedFolderChip(clean);
+    state.watch_scope = "workspace_only";
+    syncScopeUi();
+  }
+
+  function showWatchedFolderChip(clean) {
     const drawer = byId("ca-custom-folders-panel");
     const picker = byId("btn-grant-files-picker");
     if (drawer && typeof document.createElement === "function") {
@@ -771,8 +821,6 @@
         }
       }
     }
-    state.watch_scope = "workspace_only";
-    syncScopeUi();
   }
 
   function closestFromEvent(ev, selector) {
@@ -785,7 +833,40 @@
 
   // Bind delegated click & keyboard listeners immediately (independent of DOMContentLoaded timing)
   document.addEventListener("click", async function (ev) {
+    const first = closestFromEvent(ev, "#btn-first-scan");
+    if (first) {
+      ev.preventDefault();
+      if (first.disabled || scanning || byId("first-scan").hidden) return;
+      const scope = {mode: state.watch_scope, selected_folders: state.watch_scope === "workspace_only"
+        ? state.selected_folders.slice() : [], regions: state.regions.slice()};
+      scanning = true;
+      syncScopeUi();
+      setText("first-scan-status", "Building your local evidence binder…");
+      try {
+        const result = await postAutopilot("/api/autopilot/scan-now", {cpu_mode: "balanced", first_scope: scope});
+        await ensureCsrfAndStatus();
+        if (result.status === 200 && result.data?.ok) {
+          setText("first-scan-status", "");
+          if (currentSlide === 2 && !byId("view-onboarding").classList.contains("is-hidden")) {
+            switchTopView("organizer");
+            byId("creator-overview")?.focus();
+          }
+        } else {
+          setText("first-scan-status", result.data?.error === "INSUFFICIENT_DISK_SPACE" ?
+            "Scan paused. Free at least 25 GiB total, then retry in Organizer." :
+            result.status === 409 ? "Setup changed. Open Organizer to check saved folders."
+            : "Scan unavailable. Check regions and choose existing folders inside this project.");
+        }
+      } catch (_) {
+        setText("first-scan-status", "Scan unconfirmed. Refresh Organizer to check progress.");
+      } finally {
+        scanning = false;
+        syncScopeUi();
+      }
+      return;
+    }
     if (closestFromEvent(ev, "#view-onboarding")) {
+      if (scanning) { ev.preventDefault(); return; }
       scheduleDraftSave();
     }
     const jumpBtn = closestFromEvent(ev, "[data-slide-jump]");
@@ -811,15 +892,10 @@
       if (currentSlide < 5) {
         goToSlide(currentSlide + 1);
       } else if (currentSlide === 5) {
-        goToSlide(6);
-        await runServiceInstall(false);
+        const ready = await runServiceInstall(false);
+        if (ready && currentSlide === 5) goToSlide(6);
       } else {
-        if (!state.install_dispatched) {
-          await runServiceInstall(true);
-        } else {
-          switchTopView("organizer");
-          await ensureCsrfAndStatus();
-        }
+        switchTopView("organizer");
       }
       return;
     }
@@ -828,9 +904,7 @@
     if (secCardBtn) {
       ev.preventDefault();
       if (currentSlide === 3) {
-        state.cloud_scopes = state.cloud_scopes.filter(function (sc) {
-          return sc === "openai_zk_sync";
-        });
+        state.cloud_scopes = [];
         syncCloudButtonsDom();
         goToSlide(4);
       } else if (currentSlide === 4) {
@@ -912,7 +986,7 @@
       ev.preventDefault();
       const dir = folderChip.getAttribute("data-folder-chip") || "";
       const idx = state.selected_folders.indexOf(dir);
-      if (idx >= 0 && state.selected_folders.length > 1) {
+      if (idx >= 0) {
         state.selected_folders.splice(idx, 1);
         folderChip.classList.remove("selected");
         folderChip.setAttribute("aria-pressed", "false");
@@ -972,13 +1046,8 @@
     const cpuCard = closestFromEvent(ev, "[data-cpu-mode]");
     if (cpuCard) {
       ev.preventDefault();
-      state.cpu_mode = cpuCard.getAttribute("data-cpu-mode") || "all_cores";
-      document.querySelectorAll("[data-cpu-mode]").forEach(function (c) {
-        c.classList.remove("selected");
-        c.setAttribute("aria-checked", "false");
-      });
-      cpuCard.classList.add("selected");
-      cpuCard.setAttribute("aria-checked", "true");
+      state.cpu_mode = cpuCard.getAttribute("data-cpu-mode") || "balanced";
+      syncCpuButtonsDom();
       return;
     }
 
@@ -1046,8 +1115,7 @@
       ev.preventDefault();
       state.always_on = true;
       syncAlwaysOnDom();
-      await postAutopilot("/api/autopilot/service-toggle", { enable: true });
-      await ensureCsrfAndStatus();
+      await runServiceInstall(false);
       return;
     }
 
@@ -1055,12 +1123,13 @@
     if (openBinderS6Btn) {
       ev.preventDefault();
       if (openBinderS6Btn.disabled) return;
-      if (!state.install_dispatched) {
-        await runServiceInstall(true);
-      } else {
-        switchTopView("organizer");
-        await ensureCsrfAndStatus();
-      }
+      switchTopView("organizer");
+      return;
+    }
+
+    const downloadBinderLink = closestFromEvent(ev, "#btn-slide6-download-zip, #btn-download-binder-zip");
+    if (downloadBinderLink && downloadBinderLink.getAttribute("aria-disabled") === "true") {
+      ev.preventDefault();
       return;
     }
 
@@ -1093,39 +1162,24 @@
     const pickerBtn = closestFromEvent(ev, "#btn-grant-files-picker");
     if (pickerBtn) {
       ev.preventDefault();
-      const badge = byId("files-grant-badge");
-      if (typeof window.showDirectoryPicker === "function") {
-        try {
-          const handle = await window.showDirectoryPicker({ mode: "read" });
-          if (handle && handle.name) {
-            addWatchedFolderChip(handle.name);
-            if (badge) {
-              badge.className = "badge badge-success";
-              badge.textContent = "Watching: " + handle.name;
-            }
-            return;
-          }
-        } catch (_) {
-          // user cancelled native picker or browser blocked; fall back cleanly
-        }
+      const input = byId("ca-folder-path");
+      const path = input.value.trim();
+      if (!path || path.startsWith("/") || path.split("/").some(part => part === "." || part === "..")) {
+        setText("first-scan-status", "Enter a folder relative to this project, such as site/images.");
+        input.focus();
+        return;
       }
-      const nextExtra = EXTRA_FOLDERS.find(function (dir) {
-        return state.selected_folders.indexOf(dir) < 0;
-      });
-      if (nextExtra && byId("ca-custom-folders-panel")) {
-        addWatchedFolderChip(nextExtra);
-      }
-      if (badge) {
-        badge.className = "badge badge-success";
-        badge.textContent = "Local Watch Armed";
-      }
+      addWatchedFolderChip(path);
+      input.value = "";
+      setText("first-scan-status", "");
+      scheduleDraftSave();
       return;
     }
 
     const installBtn = closestFromEvent(ev, "#btn-install-os-services");
     if (installBtn) {
       ev.preventDefault();
-      await runServiceInstall(false);
+      if (state.always_on) await runServiceInstall(false);
       return;
     }
 
@@ -1139,12 +1193,20 @@
     const scanNowBtn = closestFromEvent(ev, "#btn-organizer-scan-now");
     if (scanNowBtn) {
       ev.preventDefault();
+      if (scanNowBtn.disabled || !previewOrganizer.scan_scope) return;
+      scanNowBtn.disabled = true;
       scanNowBtn.textContent = "Scanning...";
       try {
-        await postAutopilot("/api/autopilot/scan-now", { cpu_mode: state.cpu_mode });
+        const response = await postAutopilot("/api/autopilot/scan-now", {
+          cpu_mode: state.cpu_mode, expected_scope: previewOrganizer.scan_scope
+        });
         await ensureCsrfAndStatus();
-      } finally {
-        scanNowBtn.textContent = "Re-Scan All Cores";
+        if (response.status !== 200) setText("org-binder-count",
+          response.data?.error === "INSUFFICIENT_DISK_SPACE" ? "Scan paused · 25 GiB free space required" :
+          response.status === 409 ? "Selection changed · review before scanning" : "Scan unavailable");
+      } catch (_) {
+        renderOrganizerPayload(null);
+        setText("org-binder-count", "Scan unavailable");
       }
       return;
     }
@@ -1152,6 +1214,7 @@
     const applyFixesBtn = closestFromEvent(ev, "#btn-apply-all-fixes");
     if (applyFixesBtn) {
       ev.preventDefault();
+      if (applyFixesBtn.disabled) return;
       applyFixesBtn.textContent = "Applying...";
       try {
         const applied = await postAutopilot("/api/autopilot/apply-fixes", {});
@@ -1166,6 +1229,7 @@
     const togglePowerBtn = closestFromEvent(ev, "#btn-toggle-daemon-power");
     if (togglePowerBtn) {
       ev.preventDefault();
+      if (togglePowerBtn.disabled) return;
       const nextEnable = !state.service_installed;
       await postAutopilot("/api/autopilot/toggle-service", { enable: nextEnable });
       await ensureCsrfAndStatus();
@@ -1173,6 +1237,7 @@
   });
 
   document.addEventListener("keydown", function (ev) {
+    if (byId("setup-guide")?.open) return;
     const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : "";
     if (tag === "input" || tag === "textarea" || tag === "select") return;
     const vOnb = byId("view-onboarding");
@@ -1184,8 +1249,9 @@
 
   function initOnboardingView() {
     hydrateStateFromDom();
+    renderOrganizerPayload(null);
     const params = new URLSearchParams(window.location.search);
-    window.CompliAheadOnboarding = { refreshStatus: ensureCsrfAndStatus };
+    window.CompliAheadOnboarding = { refreshStatus: ensureCsrfAndStatus, showScope: () => goToSlide(2) };
     if (params.get("view") === "organizer") {
       switchTopView("organizer");
     } else if (params.get("view") === "advanced" || params.get("tab")) {
@@ -1195,7 +1261,9 @@
     }
     updateSlide1Summary();
     syncScopeUi();
-    syncCardChrome();
+    syncCloudButtonsDom();
+    syncAlwaysOnDom();
+    syncCpuButtonsDom();
     ensureCsrfAndStatus();
   }
 

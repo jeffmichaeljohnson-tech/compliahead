@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""
-Portable stdio MCP bridge for the CompliAhead xAI Grok Build plugin (`scripts/run_mcp_bridge.py`).
-
-The bridge always runs isolated: started without `-I`, it re-runs itself with `-I`, so it looks for the server on exactly the
-`sys.path` the `-I` server will get. The chosen server replaces this process (POSIX) or runs as a child sharing its stdio:
-1. A full repository checkout: this file at `<root>/platforms/grok_plugin/scripts/`, or `COMPLIAHEAD_ROOT` /
-   `COMPLIAHEAD_WORKSPACE_ROOT` naming a checkout whose `mcp/compliahead_mcp_server.py` is a single-link regular file.
-   A workspace variable that names a symlink, a symlinked `mcp/` folder and a symlinked or hardlinked server are refused.
-2. A `compliahead` wheel importable by this interpreter: `python3 -I -m compliahead_mcp.compliahead_mcp_server`.
-3. Neither: one JSON remediation line on stderr (standalone Studio port 8432) and exit code 2. Fail-closed.
-"""
-
+"""Isolated CompliAhead Grok stdio bridge. Prefer checkout, then installed wheel."""
 from __future__ import annotations
 
 import importlib.util, json, os, stat, subprocess, sys
@@ -28,14 +17,13 @@ STUDIO_PORT = 8432
 STUDIO_URL = f"http://localhost:{STUDIO_PORT}/"
 REMOTE_URL = "https://compliahead.org/mcp"
 EXIT_REFUSED = 2
+EXPECTED_VERSION = "23.16.2"
 
 
 class BridgeRefusal(Exception):
     """Fail-closed refusal carrying a stable machine-readable code."""
 
-
 def _checkout_server(root: Path) -> Path | None:
-    """`root/mcp/compliahead_mcp_server.py`, `None` if absent; refused if it is linked or not regular, or `root`/`mcp/` is a symlink."""
     server = root.joinpath(*SERVER_REL)
     if not os.path.lexists(server):
         return None
@@ -49,12 +37,7 @@ def _checkout_server(root: Path) -> Path | None:
         raise BridgeRefusal("WORKSPACE_SERVER_NOT_REGULAR_FILE")
     return server
 
-
 def _env_checkout_server() -> Path | None:
-    """First workspace variable naming a checkout. Any set variable that names a symlink is refused, whatever its position.
-
-    Paths are made absolute and `..` is removed first, so `<symlink>/mcp/..` is seen as `<symlink>`.
-    """
     named = [(key, Path(os.path.abspath(raw))) for key in ENV_KEYS if (raw := os.environ.get(key, "").strip())]
     for key, cand in named:
         if cand.is_symlink():
@@ -64,7 +47,6 @@ def _env_checkout_server() -> Path | None:
             return server
     return None
 
-
 def _layout_checkout_server() -> Path | None:
     """The server of the checkout that contains this file, when it sits at `<root>/platforms/<plugin>/scripts/`."""
     here = Path(__file__).resolve()
@@ -72,36 +54,61 @@ def _layout_checkout_server() -> Path | None:
         return None
     return _checkout_server(here.parents[3])
 
+def _check_install(folder: Path) -> None:
+    """Check package metadata and required files before starting the runtime."""
+    root = folder.parent
+    tokens = root / "governance/brand_tokens.json"
+    try:
+        if tokens.parent.is_symlink() or tokens.is_symlink() or not tokens.is_file() or tokens.stat().st_size > 131072:
+            raise BridgeRefusal("COMPLIAHEAD_RUNTIME_VERSION_UNKNOWN")
+        version = json.loads(tokens.read_bytes()).get("version")
+    except (OSError, ValueError, AttributeError, RecursionError):
+        raise BridgeRefusal("COMPLIAHEAD_RUNTIME_VERSION_UNKNOWN") from None
+    if version != EXPECTED_VERSION:
+        raise BridgeRefusal("COMPLIAHEAD_RUNTIME_VERSION_MISMATCH")
+    for name in (folder.name + "/nomos_mcp_server.py", "bootstrap/runtime_status.py", "bootstrap/final_export.py", "bootstrap/release_decision.py",
+                 "bootstrap/publish_gate.py", "apps/autopilot/media_index.py", "apps/autopilot/binder_organizer.py",
+                 "bootstrap/editor_status.py", "bootstrap/runtime_setup.py", "apps/autopilot/media_cache.py"):
+        path = root / name
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+            raise BridgeRefusal("COMPLIAHEAD_RUNTIME_INCOMPLETE")
 
 def _wheel_installed() -> bool:
-    """True when `compliahead_mcp` (the wheel's name for `mcp/`) holds the server; inspects without importing it."""
     try:
         spec = importlib.util.find_spec(WHEEL_PACKAGE)
     except (ImportError, ValueError):
         return False
-    return any((Path(loc) / SERVER_REL[1]).is_file() for loc in ((spec.submodule_search_locations or []) if spec else []))
-
+    for loc in (spec.submodule_search_locations or []) if spec else []:
+        folder = Path(loc)
+        if (folder / SERVER_REL[1]).is_file():
+            _check_install(folder)
+            return True
+    return False
 
 def resolve_server_command(argv: list[str]) -> list[str]:
     """Child argv for the first usable server (checkout, then wheel); raises `BridgeRefusal` when there is none."""
     env_server = _env_checkout_server()
     server = _layout_checkout_server() or env_server
     if server is not None:
+        root = server.parent.parent
+        # Independent single-file stdio adapters have no CompliAhead distribution metadata.
+        if (root / "bootstrap").exists() or (root / "governance").exists() or (server.parent / "nomos_mcp_server.py").exists():
+            _check_install(server.parent)
         return [sys.executable, "-I", str(server), *argv]
     if _wheel_installed():
         return [sys.executable, "-I", "-m", WHEEL_MODULE, *argv]
     raise BridgeRefusal("COMPLIAHEAD_RUNTIME_NOT_FOUND")
 
-
 def remediation(code: str) -> dict[str, object]:
-    """Deterministic remediation document written to stderr on refusal."""
     return {
         "bridge": f"platforms/{PLUGIN_DIR}/scripts/run_mcp_bridge.py",
         "error": code,
+        "required_version": EXPECTED_VERSION,
+        "checks_available": False,
         "interpreter": sys.executable,
         "options": [
-            "make the compliahead wheel importable by this interpreter, or set the MCP command to a python3 that has it "
-            "(pipx installs into its own virtual environment)",
+            f"Install the matching CompliAhead {EXPECTED_VERSION} runtime in the editor's Python environment. "
+            "Reconnect the editor and run compliahead_readiness_status. pipx uses a separate environment.",
             f"standalone Studio: compliahead ui --port {STUDIO_PORT} ({STUDIO_URL})",
             "set COMPLIAHEAD_WORKSPACE_ROOT to a CompliAhead checkout (regular files, no symlinks or hardlinks)",
             f"use the compliahead-remote server: {REMOTE_URL}",
@@ -110,13 +117,10 @@ def remediation(code: str) -> dict[str, object]:
         "studio_url": STUDIO_URL,
     }
 
-
 def _hand_over(cmd: list[str]) -> int:
-    """Replace this process with `cmd` on POSIX (signals and the exit code reach the server directly); else wait for it."""
     if os.name == "posix":
         os.execv(cmd[0], cmd)
     return subprocess.run(cmd, check=False).returncode
-
 
 def main() -> int:
     while sys.path and sys.path[0] in ("", "."):
@@ -125,6 +129,7 @@ def main() -> int:
     try:
         if not sys.flags.isolated:
             return _hand_over([sys.executable, "-I", str(Path(__file__).resolve()), *sys.argv[1:]])
+        os.environ["COMPLIAHEAD_BRIDGE_NAME"] = PLUGIN_DIR.removesuffix("_plugin")
         return _hand_over(resolve_server_command(sys.argv[1:]))
     except BridgeRefusal as exc:
         code = str(exc)
@@ -135,7 +140,6 @@ def main() -> int:
     sys.stderr.write(json.dumps(remediation(code), sort_keys=True) + "\n")
     sys.stderr.flush()
     return EXIT_REFUSED
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

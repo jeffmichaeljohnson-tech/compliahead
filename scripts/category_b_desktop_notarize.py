@@ -150,22 +150,21 @@ def render_homebrew_cask(token: str, version: str, sha256: str, url: str, app_na
     app = _safe_text(app_name, "CASK_APP_NAME")
     if not app.endswith(".app") or "/" in app:
         raise ValueError("CASK_APP_NAME_MUST_BE_DOT_APP")
-    zap_lines = [
-        "", "  zap trash: [",
+    zap_lines = ["", "  zap trash: [",
         *(f'    "{_safe_text(z if str(z).startswith("~/Library/") and ".." not in str(z).split("/") else "", "CASK_ZAP_PATH")}",' for z in zap_trash),
-        "  ]",
-    ] if zap_trash else []
+        "  ]"] if zap_trash else []
+    studio = token == "compliahead-studio" and app == "CompliAhead Studio.app"
     lines = [
         f'cask "{token}" do', f'  version "{version}"', f'  sha256 "{require_sha256(sha256, "CASK_SHA256")}"', "",
         f'  url "{_safe_text(require_https_url(url, "CASK_URL"), "CASK_URL")}"', f'  name "{app.removesuffix(".app")}"',
         f'  desc "{_safe_text(desc, "CASK_DESC")}"', f'  homepage "{_safe_text(require_https_url(homepage, "CASK_HOMEPAGE"), "CASK_HOMEPAGE")}"',
-        "", f'  depends_on macos: ">= :{min_macos}"', "", f'  app "{app}"', *zap_lines, "end",
+        "", f'  depends_on macos: ">= :{min_macos}"', *(['  depends_on formula: "python"'] if studio else []), "",
+        f'  app "CompliAhead.app", target: "{app}"' if studio else f'  app "{app}"', *zap_lines, "end",
     ]
     return "\n".join(lines) + "\n"
 
 
 def _yaml(doc: dict[str, Any], indent: str = "") -> str:
-    """Minimal YAML emitter for winget manifests: JSON-quoted scalars, nested maps and lists of maps."""
     out = []
     for key, val in doc.items():
         if isinstance(val, dict):
@@ -180,7 +179,6 @@ def _yaml(doc: dict[str, Any], indent: str = "") -> str:
 def render_winget_manifest(identifier: str, version: str, installer_url: str, sha256: str, publisher: str, name: str,
                            license_name: str, short_description: str, installer_type: str = "msi",
                            architecture: str = "x64", package_url: str = "") -> dict[str, str]:
-    """Render the winget-pkgs multi-file manifest set: `{file_name: yaml_text}`."""
     if not WINGET_ID_RE.fullmatch(identifier or "") or not VERSION_RE.fullmatch(version or ""):
         raise ValueError("WINGET_IDENTIFIER_OR_VERSION_INVALID")
     if installer_type not in ("msi", "nullsoft", "wix", "inno", "exe") or architecture not in ("x64", "arm64", "x86"):
@@ -190,7 +188,9 @@ def render_winget_manifest(identifier: str, version: str, installer_url: str, sh
     installer = {"Architecture": architecture, "InstallerUrl": require_https_url(installer_url, "WINGET_INSTALLER_URL"), "InstallerSha256": digest}
     docs = {
         f"{identifier}.yaml": {**base, "DefaultLocale": "en-US", "ManifestType": "version", **tail},
-        f"{identifier}.installer.yaml": {**base, "InstallerType": installer_type, "Installers": [installer], "ManifestType": "installer", **tail},
+        f"{identifier}.installer.yaml": {**base, "InstallerType": installer_type,
+            **({"Dependencies": {"PackageDependencies": [{"PackageIdentifier": "Python.Python.3.13"}]}} if identifier == "CompliAhead.Studio" else {}),
+            "Installers": [installer], "ManifestType": "installer", **tail},
         f"{identifier}.locale.en-US.yaml": {
             **base, "PackageLocale": "en-US", "Publisher": _safe_text(publisher, "WINGET_PUBLISHER"),
             "PackageName": _safe_text(name, "WINGET_NAME"),

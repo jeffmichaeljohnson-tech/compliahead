@@ -29,8 +29,8 @@ android {
         applicationId = "org.compliahead.watch"
         minSdk = 30
         targetSdk = 34
-        versionCode = 230002
-        versionName = "23.0.2"
+        versionCode = 231602
+        versionName = "23.16.2"
     }
 
     // Release signing is read from the environment only; no keystore path or secret is stored in this file.

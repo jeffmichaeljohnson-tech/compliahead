@@ -25,7 +25,7 @@ inferred_anger_or_yelling: bool = False
 BINDER_PATH_SUFFIXES: tuple[str, ...] = (".json", ".zip")
 BINDER_REQUEST_FIELDS: frozenset[str] = frozenset(BINDER_ZIP_INPUT_SCHEMA["properties"])
 LEGACY_BINDER_FIELDS: frozenset[str] = frozenset(BINDER_INPUT_SCHEMA["properties"])
-OSCAL_METADATA_VERSION: str = "23.0.2"
+OSCAL_METADATA_VERSION: str = "23.16.2"
 OSCAL_METADATA_TITLE: str = "CompliAhead OSCAL v1.1.2 Assessment Results"
 STALE_METADATA_VERSIONS: frozenset[str] = frozenset({"22.0.0"})
 # Root manifests present only in a source checkout; a wheel ships the Python packages without them.
@@ -162,7 +162,7 @@ def summarize_binder_report(report: dict[str, Any], root: Path, kid: str | None,
 
 
 def normalize_assessment_metadata(payload: Any) -> Any:
-    """A copy of an export with stale `assessment-results.metadata` (`22.0.0`, `Nomos-42` title) emitted as `23.0.2` /
+    """A copy of an export with stale `assessment-results.metadata` (`22.0.0`, `Nomos-42` title) emitted as `23.16.2` /
     `CompliAhead OSCAL v1.1.2 Assessment Results`. Other formats and other keys are returned unchanged."""
     meta = payload.get("assessment-results", {}).get("metadata") if isinstance(payload, dict) and isinstance(payload.get("assessment-results"), dict) else None
     if not isinstance(meta, dict):

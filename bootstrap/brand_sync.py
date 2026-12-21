@@ -55,7 +55,7 @@ def derive_brand_token_preview(candidate_display_name: str) -> dict[str, Any]:
         "codename": display,
         "display_name": display,
         "slug": slug,
-        "version": "23.0.2",
+        "version": "23.16.2",
         "cli_primary": slug,
         "cli_binary": slug,
         "cli_legacy_alias": "nomos",
@@ -88,7 +88,7 @@ def verify_brand_surface_alignment(workspace_root: Path | None = None) -> dict[s
     tokens = load_brand_tokens(ws)
     codename = str(tokens.get("codename") or "CompliAhead")
     slug = str(tokens.get("slug") or "compliahead")
-    version = str(tokens.get("version") or "23.0.2")
+    version = str(tokens.get("version") or "23.16.2")
 
     checked: list[str] = []
     mismatches: list[str] = []

@@ -8,7 +8,9 @@ Commands and Raycast AI tools for deterministic ISO/IEC 42001, EU AI Act, GDPR, 
 ## Requirements
 
 - macOS with Raycast.
-- A local CompliAhead checkout or install; every command runs the CLI locally with `python3 -I`. No data leaves the machine.
+- Install the matching CompliAhead CLI outside the project you want to check. Make sure Raycast can find `compliahead` on its PATH. The extension runs installed executables directly. It uses Python in isolated mode (`-I`) for the repository wrapper.
+
+Checks run locally. Raycast and your AI provider may process tool inputs or results. Review your host settings, the [privacy notice](https://compliahead.org/privacy) and [terms](https://compliahead.org/terms).
 
 ## Layout
 
@@ -22,7 +24,7 @@ Commands and Raycast AI tools for deterministic ISO/IEC 42001, EU AI Act, GDPR, 
 python3 -I ./compliahead dist
 ```
 
-The build writes `.nomos42_data/dist/compliahead-raycast-store-23.0.2.zip`. In that bundle each command and tool has a TypeScript entry point (`src/<name>.tsx`, `src/tools/<name>.tsx`) that re-exports the default of the matching module, copied unchanged to `src/js/`.
+The build writes `.nomos42_data/dist/compliahead-raycast-store-23.16.2.zip`. In that bundle each command and tool has a TypeScript entry point (`src/<name>.tsx`, `src/tools/<name>.tsx`) that re-exports the default of the matching module, copied unchanged to `src/js/`.
 
 ## Development
 

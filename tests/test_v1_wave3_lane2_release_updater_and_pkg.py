@@ -267,7 +267,7 @@ class TestNotarizeCliSubcommands(unittest.TestCase):
         code, rep = _notar(self.tmp, "render-homebrew", "--version", "23.0.2", "--sha256", digest, "--url", url)
         cask = rep["files"]["compliahead-studio.rb"]
         self.assertEqual(code, 0)
-        for needle in ('cask "compliahead-studio" do', 'version "23.0.2"', f'sha256 "{digest}"', 'depends_on macos: ">= :sonoma"', 'app "CompliAhead Studio.app"'):
+        for needle in ('cask "compliahead-studio" do', 'version "23.0.2"', f'sha256 "{digest}"', 'depends_on macos: ">= :sonoma"', 'app "CompliAhead.app", target: "CompliAhead Studio.app"'):
             self.assertIn(needle, cask)
         self.assertEqual(_notar(self.tmp, "render-homebrew", "--version", "23.0.2", "--sha256", "0" * 64, "--url", url)[0], 2)
         code, rep = _notar(self.tmp, "render-winget", "--version", "23.0.2", "--sha256", digest, "--url", url.replace("universal.dmg", "x64_en-US.msi"))
@@ -277,13 +277,13 @@ class TestNotarizeCliSubcommands(unittest.TestCase):
 
     def test_rendered_manifests_match_the_committed_templates(self) -> None:
         """Stage 3 renders the published files; they must carry every field of the committed templates (zap, PackageUrl, ...)."""
-        static_cask = CASK.read_text(encoding="utf-8").replace("#{version}", "23.0.2")
+        static_cask = CASK.read_text(encoding="utf-8").replace("#{version}", "23.16.2")
         url = re.search(r'\n  url "([^"]+)"', static_cask).group(1)
-        cask = _notar(self.tmp, "render-homebrew", "--version", "23.0.2", "--sha256", "ab" * 32, "--url", url)[1]["files"]["compliahead-studio.rb"]
+        cask = _notar(self.tmp, "render-homebrew", "--version", "23.16.2", "--sha256", "ab" * 32, "--url", url)[1]["files"]["compliahead-studio.rb"]
         body = [ln for ln in static_cask.splitlines() if not ln.startswith("#")]
         self.assertEqual(cask.splitlines(), [re.sub(r'sha256 "[0-9a-f]{64}"', f'sha256 "{"ab" * 32}"', ln) for ln in body])
         inst_url = re.search(r"InstallerUrl: (\S+)", (WINGET / "CompliAhead.Studio.installer.yaml").read_text(encoding="utf-8")).group(1)
-        files = _notar(self.tmp, "render-winget", "--version", "23.0.2", "--sha256", "ab" * 32, "--url", inst_url)[1]["files"]
+        files = _notar(self.tmp, "render-winget", "--version", "23.16.2", "--sha256", "ab" * 32, "--url", inst_url)[1]["files"]
         for name, text in files.items():
             kv = lambda s: {k: v.strip('"').upper() if k == "InstallerSha256" else v.strip('"') for k, v in re.findall(r"^\s*-?\s*([A-Za-z0-9]+): (.+)$", s, re.M)}  # noqa: E731
             committed = kv((WINGET / name).read_text(encoding="utf-8"))
@@ -299,9 +299,9 @@ def _top_level_yaml(path: Path) -> dict[str, str]:
 class TestPackageManifestsAndReleaseWorkflow(unittest.TestCase):
     def test_homebrew_cask_structure(self) -> None:
         text = CASK.read_text(encoding="utf-8")
-        for needle in ('cask "compliahead-studio" do', '  version "23.0.2"', '  name "CompliAhead Studio"', '  homepage "https://compliahead.org"',
+        for needle in ('cask "compliahead-studio" do', '  version "23.16.2"', '  name "CompliAhead Studio"', '  homepage "https://compliahead.org"',
                        '  url "https://github.com/jeffmichaeljohnson-tech/compliahead/releases/download/v#{version}/CompliAhead_#{version}_universal.dmg"',
-                       '  depends_on macos: ">= :sonoma"', '  app "CompliAhead Studio.app"', "  zap trash: [", "\nend\n"):
+                       '  depends_on macos: ">= :sonoma"', '  app "CompliAhead.app", target: "CompliAhead Studio.app"', "  zap trash: [", "\nend\n"):
             self.assertIn(needle, text)
         self.assertRegex(text, r'\n  sha256 "[0-9a-f]{64}"\n')
         self.assertRegex(text, r'\n  desc "[^"#]+"\n')
@@ -311,17 +311,17 @@ class TestPackageManifestsAndReleaseWorkflow(unittest.TestCase):
     def test_winget_multi_file_manifests(self) -> None:
         ver, loc, inst = (_top_level_yaml(WINGET / f"CompliAhead.Studio{s}.yaml") for s in ("", ".locale.en-US", ".installer"))
         self.assertEqual({k: ver[k] for k in ("ManifestType", "PackageIdentifier", "PackageVersion", "DefaultLocale", "ManifestVersion")},
-                         {"ManifestType": "version", "PackageIdentifier": "CompliAhead.Studio", "PackageVersion": "23.0.2", "DefaultLocale": "en-US", "ManifestVersion": "1.6.0"})
+                         {"ManifestType": "version", "PackageIdentifier": "CompliAhead.Studio", "PackageVersion": "23.16.2", "DefaultLocale": "en-US", "ManifestVersion": "1.6.0"})
         for key, want in (("ManifestType", "defaultLocale"), ("Publisher", "CompliAhead"), ("PackageName", "CompliAhead Studio"), ("License", "Apache-2.0"),
                           ("PackageUrl", "https://compliahead.org"), ("PackageLocale", "en-US"), ("ManifestVersion", "1.6.0")):
             self.assertEqual(loc[key], want)
         self.assertTrue(loc["ShortDescription"])
         self.assertEqual((inst["ManifestType"], inst["ManifestVersion"], inst["InstallerType"]), ("installer", "1.6.0", "msi"))
         text = (WINGET / "CompliAhead.Studio.installer.yaml").read_text(encoding="utf-8")
-        self.assertIn("  - Architecture: x64\n    InstallerUrl: https://github.com/jeffmichaeljohnson-tech/compliahead/releases/download/v23.0.2/", text)
+        self.assertIn("  - Architecture: x64\n    InstallerUrl: https://github.com/jeffmichaeljohnson-tech/compliahead/releases/download/v23.16.2/", text)
         self.assertRegex(text, r'\n    InstallerSha256: "[0-9A-Fa-f]{64}"\n')
         for doc in (ver, loc, inst):
-            self.assertEqual((doc["PackageIdentifier"], doc["PackageVersion"]), ("CompliAhead.Studio", "23.0.2"))
+            self.assertEqual((doc["PackageIdentifier"], doc["PackageVersion"]), ("CompliAhead.Studio", "23.16.2"))
         for path in WINGET.glob("*.yaml"):
             first = path.read_text(encoding="utf-8").splitlines()[0]
             self.assertRegex(first, r"^# yaml-language-server: \$schema=https://aka\.ms/winget-manifest\.(version|defaultLocale|installer)\.1\.6\.0\.schema\.json$")

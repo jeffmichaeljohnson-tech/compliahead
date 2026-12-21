@@ -52,7 +52,7 @@
 
   class CompliAheadSensorSDK {
     constructor() {
-      this.version = "23.0.2";
+      this.version = "23.16.2";
       this.activeStream = null;
       this.rpcReqId = 1;
     }
@@ -318,6 +318,16 @@
       };
     }
 
+    readinessScore(data) {
+      const { total_count: total, verified_count: verified, completion_percent: percent } = data;
+      if (data.status !== "CHECKED" || !Number.isSafeInteger(total) || total <= 0 ||
+          !Number.isSafeInteger(verified) || verified < 0 || verified > total ||
+          !Number.isFinite(percent) || percent < 0 || percent > 100 ||
+          Math.abs(percent - 100 * verified / total) > 0.005001) return null;
+      // The oracle rounds to hundredths. Reserve 100% for a complete count.
+      return verified === total ? 100 : Math.min(99, Math.round(percent));
+    }
+
     detectMcpOrOpenAiHost() {
       const isOpenAI = typeof window.openai !== "undefined";
       const isIframe = window.self !== window.top;
@@ -355,30 +365,44 @@
   function initCompactWidgetIfPresent() {
     const btn = document.getElementById("btn-widget-refresh");
     if (!btn) return;
+    const scoreEl = document.getElementById("widget-score-val");
+    const reqsEl = document.getElementById("widget-reqs-text");
+    let readinessRequest = 0;
+
+    function showReadiness(message, score = "–") {
+      if (scoreEl) scoreEl.textContent = score;
+      if (reqsEl) reqsEl.textContent = message;
+    }
+
     if (window.CompliAheadSensorSDK) {
       window.CompliAheadSensorSDK.sendMcpJsonRpc("ui/initialize", {
         protocolVersion: "2025-03-26",
-        clientInfo: { name: "compliahead-skybridge-widget", version: "23.0.2" }
+        clientInfo: { name: "compliahead-skybridge-widget", version: "23.16.2" }
       });
     }
     async function updateWidget() {
+      const request = ++readinessRequest;
+      showReadiness("Evaluating readiness…");
       try {
         const res = await fetch("/api/readiness-live?cmd=git%20push");
         const data = await res.json();
-        const scoreEl = document.getElementById("widget-score-val");
-        const reqsEl = document.getElementById("widget-reqs-text");
-        if (scoreEl && data.completion_percent !== undefined) {
-          scoreEl.textContent = Math.round(data.completion_percent) + "%";
+        if (request !== readinessRequest) return;
+        if (!res.ok || !data) {
+          showReadiness("Readiness unavailable");
+          return;
         }
-        if (reqsEl && data.verified_count !== undefined && data.total_count !== undefined) {
-          reqsEl.textContent = data.verified_count + " of " + data.total_count + " Requirements Verified";
+        if (data.status === "LIMITED_SCOPE" || data.status === "NO_FOLDERS") {
+          showReadiness(data.status === "NO_FOLDERS" ? "No project files selected" : "Readiness needs whole-project scope");
+          return;
         }
-        if (window.CompliAheadSensorSDK) {
-          window.CompliAheadSensorSDK.notifyHost("check_compliance_gaps", { readiness_pct: data.completion_percent });
+        const score = window.CompliAheadSensorSDK.readinessScore(data);
+        if (score === null) {
+          showReadiness(data.status === "NO_CHECKS" ? "No checks ran" : "Readiness unavailable");
+          return;
         }
-      } catch (e) {
-        const reqsEl = document.getElementById("widget-reqs-text");
-        if (reqsEl) reqsEl.textContent = "Readiness unavailable: " + String(e);
+        showReadiness(data.verified_count + " of " + data.total_count + " static checks passed", score + "%");
+      } catch (_) {
+        if (request === readinessRequest) showReadiness("Readiness unavailable");
       }
     }
     window.addEventListener("message", function (ev) {
@@ -391,7 +415,7 @@
         : "Host replied to request " + String(reply.id) + " through JSON-RPC 2.0";
     });
     btn.addEventListener("click", updateWidget);
-    updateWidget();
+    showReadiness("Select Refresh to check readiness");
   }
 
   if (document.readyState === "loading") {

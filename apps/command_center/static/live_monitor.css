@@ -1,0 +1,127 @@
+#live-monitor,
+#live-monitor :is(.monitor-grid, .monitor-source, .monitor-controls) {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#live-monitor .card-title {
+  margin-bottom: 0;
+}
+
+#live-monitor .monitor-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+#live-monitor .monitor-source {
+  align-content: start;
+  padding: 10px 12px;
+  border: 1px solid var(--ca-row-border, var(--border));
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+#live-monitor :is(h3, h4, .monitor-state) {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+#live-monitor .monitor-muted {
+  color: var(--ca-fg-sub, var(--fg-muted));
+  font-size: 13px;
+}
+
+#live-monitor .monitor-products {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+#live-monitor .monitor-product {
+  border-top: 1px solid var(--ca-row-border, var(--border));
+  padding-top: 7px;
+}
+
+#live-monitor .monitor-product summary { cursor: pointer; }
+#live-monitor .monitor-product :is(span, code) {
+  display: block;
+  margin: 4px 0 0 14px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+#live-monitor .monitor-message:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#live-monitor .monitor-example {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--bg-primary);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+}
+
+#live-monitor :is(.monitor-actions, .monitor-consent) {
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+#live-monitor .monitor-actions {
+  flex-wrap: wrap;
+}
+
+#live-monitor .monitor-consent {
+  align-items: start;
+  font-size: 14px;
+}
+
+#live-monitor input[type="checkbox"] {
+  flex: none;
+  accent-color: var(--accent-sky);
+  width: 16px;
+  height: 16px;
+}
+
+#live-monitor select {
+  width: 100%;
+  color: var(--fg-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  font: inherit;
+}
+
+#live-monitor button {
+  justify-self: start;
+  min-height: 36px;
+  padding: 7px 10px;
+  text-align: start;
+}
+
+#live-monitor button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+#live-monitor :focus-visible {
+  outline: 2px solid var(--accent-sky);
+  outline-offset: 2px;
+}
+
+#live-monitor .monitor-rules {
+  padding-inline-start: 1.25rem;
+}
+
+#live-monitor a {
+  color: var(--accent-sky);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -15,6 +15,7 @@
   <meta name="theme-color" content="#0F2433">
   <link rel="stylesheet" href="/static/brand-tokens.css">
   <link rel="stylesheet" href="/static/os_layer.css">
+  <link rel="stylesheet" href="/static/compliance_launch.css">
 </head>
 <body data-scene="glacier" data-layout="compact" data-opaque="false" data-reduced-motion="false" data-sheet-open="false" data-host="web">
   <svg aria-hidden="true" class="sr-only" focusable="false">
@@ -86,6 +87,25 @@
     </div>
     <div class="popover-telemetry" aria-label="Workspace monitoring telemetry"><div class="telemetry-item"><strong id="telemetry-sources">--</strong><span>Watched sources</span></div><div class="telemetry-item"><strong id="telemetry-artifacts">05</strong><span>Binder artifacts</span></div><div class="telemetry-item"><strong id="telemetry-advisories">01</strong><span>Staged fixes</span></div></div>
     <div class="anchor-strip" id="popover-anchor" data-anchor-state="pending" aria-label="Live WORM anchor"><span class="anchor-cell"><small>WORM seq_no</small><strong id="popover-anchor-seq">--</strong></span><span class="anchor-cell"><small>merkle_root</small><code id="popover-anchor-root">--</code></span><span class="anchor-cell"><small>Step-up tickets</small><strong id="popover-anchor-tickets">--</strong></span></div>
+    <div class="ca-launch-strip" id="compliance-launch-strip">
+      <div class="ca-launch-meta">
+        <small id="compliance-readiness-label">Checking compliance level…</small>
+        <strong id="compliance-mode-readout">Tier 1 · Shield</strong>
+      </div>
+      <div class="ca-launch-strip-actions">
+        <button class="ca-step-btn" id="toggle-gate-check" type="button">Test gate</button>
+        <button class="ca-step-btn" id="open-compliance-level" type="button">Change level</button>
+      </div>
+    </div>
+    <div class="ca-live-alerts" id="compliance-live-alerts" hidden role="status" aria-live="polite"></div>
+    <div class="ca-gate-check-panel" id="gate-check-panel" hidden>
+      <label class="ca-gate-label" for="gate-check-cmd">Action or publish command</label>
+      <input id="gate-check-cmd" type="text" value="git push" autocomplete="off">
+      <label class="ca-gate-label" for="gate-check-payload">Optional payload text to screen</label>
+      <input id="gate-check-payload" type="text" placeholder="e.g. sk-test-key or unsigned synthetic video" autocomplete="off">
+      <button class="ca-primary-btn" id="run-gate-check" type="button">Evaluate action gate</button>
+      <div class="ca-gate-result-box" id="gate-check-result" hidden></div>
+    </div>
     <div class="section-title"><h2>Your Audit Binder</h2><button class="glass-button quiet-action" id="export-zip"><svg class="icon sm"><use href="#ico-download"/></svg>Export .zip</button></div>
     <div class="binder-compact" aria-label="Local Audit Binder deliverables">
       <button class="binder-entry" data-evidence="ropa"><span class="evidence-icon"><svg class="icon sm"><use href="#ico-doc"/></svg></span><span class="evidence-copy"><strong>GDPR Record of Processing</strong><small data-evidence-meta="ropa">RoPA · Local binder draft</small></span><svg class="icon xs"><use href="#ico-arrow"/></svg></button>
@@ -162,9 +182,44 @@
       </div>
     </div>
   </section>
+  <div class="ca-launch-overlay" id="compliance-launch-modal" role="dialog" aria-modal="true" aria-labelledby="compliance-launch-title" hidden>
+    <div class="ca-launch-dialog">
+      <div class="ca-launch-eyebrow">First-Launch Governance Setup</div>
+      <h2 id="compliance-launch-title">Choose your compliance level</h2>
+      <p class="ca-launch-sub">Select the exact level CompliAhead should enforce for this workspace. Choosing Skip keeps the Shield security, secrets, and WORM integrity floor active while notifying and educating you about compliance gaps without blocking compliance workflows.</p>
+      <div class="ca-mode-grid" id="compliance-mode-options" role="radiogroup" aria-label="Compliance levels">
+        <button class="ca-mode-option" type="button" role="radio" aria-checked="false" data-compliance-mode="skip">
+          <strong>Skip (Notify-Only)</strong>
+          <span>Notify, educate, and WORM-log compliance violations without blocking compliance workflows. Shield security, secrets, and integrity floor stays active.</span>
+        </button>
+        <button class="ca-mode-option" type="button" role="radio" aria-checked="true" data-compliance-mode="shield">
+          <strong>Shield (Tier 1)</strong>
+          <span>Enforces WORM FIM integrity, OWASP, secret-exposure, and license-guard blocking floor.</span>
+        </button>
+        <button class="ca-mode-option" type="button" role="radio" aria-checked="false" data-compliance-mode="builder">
+          <strong>Builder (Tier 2)</strong>
+          <span>Adds synthetic-media C2PA provenance and Privacy/Terms AI disclosure gates.</span>
+        </button>
+        <button class="ca-mode-option" type="button" role="radio" aria-checked="false" data-compliance-mode="enterprise">
+          <strong>Enterprise (Tier 3)</strong>
+          <span>Adds ISO/IEC 42001 SoA, EU AI Act Annex IV, NIST OSCAL, and trademark clearance gates.</span>
+        </button>
+        <button class="ca-mode-option" type="button" role="radio" aria-checked="false" data-compliance-mode="emergency">
+          <strong>Emergency (Tier 4)</strong>
+          <span>Zero-drift lockdown requiring an approved PUBLISH_RELEASE tree-hash step-up ticket on every release.</span>
+        </button>
+      </div>
+      <p class="ca-launch-footer-note" id="compliance-launch-error" hidden role="alert"></p>
+      <div class="ca-launch-actions">
+        <button class="ca-step-btn" id="skip-compliance-mode" type="button">Skip (Notify-Only)</button>
+        <button class="ca-primary-btn" id="confirm-compliance-mode" type="button">Apply compliance level</button>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/static/cameraless.js" defer></script>
   <script src="/static/sensor_sdk.js" defer></script>
   <script src="/static/os_layer.js" defer></script>
+  <script src="/static/compliance_launch.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,37 @@
+#creator-controls {
+  margin-block: 14px 4px;
+  padding-block: 10px;
+  border-block: 1px solid #38546b;
+}
+#creator-controls [hidden] { display: none; }
+#creator-controls summary { cursor: pointer; color: #a2efdd; font-weight: 620; padding: 5px 0; }
+#creator-controls .creator-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+#creator-controls-status { flex: 1 1 200px; }
+#creator-controls-panels { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,330px),1fr)); gap: 12px; }
+#creator-controls .creator-section {
+  background: #102535;
+  border-radius: 12px;
+  border: 1px solid #365168;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#creator-controls h3 { margin: 0 0 8px; font-size: 17px; font-weight: 620; color: #f4fbff; }
+#creator-controls h4 { margin: 10px 0 4px; }
+#creator-controls .creator-note { margin: 8px 0; color: #b9cddc; font-size: 13px; }
+#creator-controls .creator-detail { padding: 6px 0; margin: 5px 0; }
+#creator-controls button { font-size: 13px; min-height: 38px; }
+#creator-controls button:disabled { cursor: default; opacity: .67; }
+#creator-controls select, #creator-controls input:not([type=checkbox]):not([type=radio]) {
+  min-width: 0; max-width: 100%; padding: 8px; font: inherit; color-scheme: dark;
+  background: #071b29; color: #edf8ff; border: 1px solid #63859c; border-radius: 7px;
+}
+#creator-controls fieldset { min-width: 0; padding: 10px; margin: 10px 0; border: 1px solid #48667c; border-radius: 9px; }
+#creator-controls label { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; padding: 5px 0; color: #e5f5ff; }
+#creator-controls :is(input[type=radio],input[type=checkbox]) { accent-color: #82eed2; width: 17px; height: 17px; }
+#creator-controls :focus-visible { outline: 3px solid #98ecd6; outline-offset: 3px; }
+#creator-controls .creator-account-list, #creator-controls .creator-providers { max-height: 260px; overflow-y: auto; }
+#creator-controls .creator-providers { list-style: none; padding: 0 6px; margin: 0; }
+#creator-controls .creator-providers li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid #365168; }
+#creator-controls .creator-providers span { color: #bad3e5; }
+#creator-controls a { color: #a5e0ff; text-decoration: underline; }

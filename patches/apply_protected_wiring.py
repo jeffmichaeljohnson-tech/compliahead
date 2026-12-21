@@ -51,7 +51,7 @@ WIRING_TARGETS: tuple[tuple[str, str, int], ...] = (
 HOST_PATH_RE = re.compile(r"/Users/|(?i:\b[a-z]:[\\/]users[\\/])")
 LEGACY_MARKERS: tuple[str, ...] = ("22.0.0", "nomos42")  # the v22 root plugin identity these manifests replace
 VERSIONED_JSON: frozenset[str] = frozenset({"claude_plugin_v23.json", "claude_marketplace_v23.json"})
-CURRENT_VERSION = "23.0.2"
+CURRENT_VERSION = "23.16.2"
 
 
 def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -103,7 +103,7 @@ def _json_shape_ok(staged_name: str, doc: Any) -> bool:
 
 def _json_violations(staged_name: str, text: str) -> list[str]:
     """Fail closed on JSON that is not strict (BOM, duplicate key, NaN/Infinity), the wrong shape, a host path in any decoded
-    key or string or a literal absolute MCP command/argument, or (plugin/marketplace) a version other than 23.0.2 or a
+    key or string or a literal absolute MCP command/argument, or (plugin/marketplace) a version other than 23.16.2 or a
     v22 `nomos42` legacy string (both reported as STALE_VERSION)."""
     try:
         doc = json.loads(text, object_pairs_hook=_unique_keys, parse_constant=_no_constant)

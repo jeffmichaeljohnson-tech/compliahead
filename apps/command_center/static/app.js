@@ -16,6 +16,7 @@
   let lastWebAuthnAssertion = null;
   let lastOrbTrack = null;
   let handoffTimer = null;
+  let readinessRequest = 0;
 
   function setSafeText(id, text) {
     const el = document.getElementById(id);
@@ -94,6 +95,17 @@
     }
   }
 
+  function mountWidgetPreview() {
+    const slot = document.getElementById("mcp-widget-slot");
+    if (!slot || document.getElementById("mcp-widget-embed")) return;
+    const frame = document.createElement("iframe");
+    frame.id = "mcp-widget-embed";
+    frame.className = "mcp-widget-frame";
+    frame.title = "CompliAhead MCP App Widget";
+    frame.src = "/widget/mcp-app";
+    slot.appendChild(frame);
+  }
+
   function initNavigation() {
     const navItems = document.querySelectorAll(".nav-item");
     const panels = document.querySelectorAll(".tab-panel");
@@ -111,6 +123,8 @@
         const targetPanel = document.getElementById(targetId);
         if (targetPanel) {
           targetPanel.classList.add("active");
+          if (targetId === "tab-simulator") mountWidgetPreview();
+          window.CompliAheadOverview?.sync();
         }
       });
     });
@@ -233,30 +247,94 @@
     }
   }
 
-  async function loadReadiness(cmd) {
-    const testCmd = cmd || document.getElementById("input-test-cmd").value || "git push";
+  function clearReadiness(status) {
+    setSafeText("readiness-pct-val", "–");
+    setSafeText("readiness-verified-sub", status);
+    setSafeText("oracle-status-pill", status);
+    const ringCircle = document.getElementById("readiness-ring-circle");
+    if (ringCircle) ringCircle.setAttribute("stroke-dashoffset", String(2 * Math.PI * 66));
+    const gateBadge = document.getElementById("gate-decision-badge");
+    if (gateBadge) {
+      gateBadge.className = "badge badge-warn";
+      gateBadge.textContent = "Gate not evaluated";
+    }
+    setSafeText("gate-guidance", "");
+    const tableBody = document.getElementById("reqs-table-body");
+    if (tableBody) clearElement(tableBody);
+  }
+
+  function showGatePreview(data) {
+    const badge = document.getElementById("gate-decision-badge");
+    if (!badge || !data || typeof data.allowed !== "boolean") return;
+    if (data.is_publishing_command === false && data.allowed) {
+      badge.textContent = "No publication detected";
+      return;
+    }
+    if (data.is_publishing_command !== true) return;
+    const reasons = data.blocking_reasons;
+    if (!Array.isArray(reasons) || data.allowed !== (reasons.length === 0)) return;
+    badge.className = data.allowed ? "badge badge-success" : "badge badge-warn";
+    badge.textContent = data.allowed ? "Preview · command allowed by this gate" : "Preview · command held";
+    if (!data.allowed && Array.isArray(data.remediations)) {
+      setSafeText("gate-guidance", String(data.remediations[0] || "Review the project checks."));
+    }
+  }
+
+  async function testPublication() {
+    const request = ++readinessRequest;
+    const command = document.getElementById("input-test-cmd").value;
+    clearReadiness("Static checks not requested");
+    try {
+      const res = await fetch("/api/compliance-gate/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CompliAhead-CSRF": csrfToken },
+        body: JSON.stringify({ command_line: command, log_worm: false })
+      });
+      const data = await res.json();
+      if (request !== readinessRequest) return;
+      if (res.ok && data && data.ok === true) showGatePreview(data);
+      else setSafeText("gate-guidance", data && data.error === "NO_FOLDERS"
+        ? "Select project files in Setup." : "Check unavailable. Review your command and try again.");
+    } catch (_) {
+      if (request === readinessRequest) setSafeText("gate-guidance", "Check unavailable. Try again.");
+    }
+  }
+
+  async function loadReadiness() {
+    const request = ++readinessRequest;
+    const testCmd = "git push";
+    clearReadiness("Evaluating readiness…");
     try {
       const res = await fetch("/api/readiness-live?cmd=" + encodeURIComponent(testCmd));
       const data = await res.json();
+      if (request !== readinessRequest) return;
+      if (!res.ok || !data) {
+        clearReadiness("Readiness unavailable");
+        return;
+      }
 
-      const pct = Math.round(data.completion_percent ?? 0);
+      if (data.status === "LIMITED_SCOPE" || data.status === "NO_FOLDERS") {
+        const status = data.status === "NO_FOLDERS" ? "No project files selected" : "Readiness needs whole-project scope";
+        clearReadiness(status);
+        setSafeText("gate-decision-badge", "Gate not evaluated · " + status);
+        return;
+      }
+
+      const pct = window.CompliAheadSensorSDK.readinessScore(data);
+      if (pct === null) {
+        clearReadiness(data.status === "NO_CHECKS" ? "No checks ran" : "Readiness unavailable");
+        return;
+      }
+
       setSafeText("readiness-pct-val", pct + "%");
-      setSafeText("readiness-verified-sub", (data.verified_count ?? 0) + "/" + (data.total_count ?? 0) + " Checks");
+      setSafeText("readiness-verified-sub", data.verified_count + "/" + data.total_count + " static checks passed");
+      setSafeText("oracle-status-pill", "Preview · tests not run");
 
       const ringCircle = document.getElementById("readiness-ring-circle");
       if (ringCircle) {
         const circumference = 2 * Math.PI * 66;
         const offset = circumference * (1 - (pct / 100));
         ringCircle.setAttribute("stroke-dashoffset", String(offset));
-      }
-
-      const gateBadge = document.getElementById("gate-decision-badge");
-      if (gateBadge && data.publish_readiness) {
-        const isAllowed = data.publish_readiness.allowed;
-        gateBadge.className = isAllowed ? "badge badge-success" : "badge badge-warn";
-        gateBadge.textContent = isAllowed
-          ? "Gate Verdict: ALLOWED TO PUBLISH"
-          : "Gate Verdict: STEP-UP REQUIRED (" + (data.publish_readiness.blocking_reasons || []).length + " gates pending)";
       }
 
       const tableBody = document.getElementById("reqs-table-body");
@@ -294,8 +372,8 @@
           tableBody.appendChild(row);
         });
       }
-    } catch (err) {
-      setSafeText("gate-decision-badge", "Error evaluating readiness: " + String(err));
+    } catch (_) {
+      if (request === readinessRequest) clearReadiness("Readiness unavailable");
     }
   }
 
@@ -694,11 +772,12 @@
       assistBubble.className = "chat-bubble assistant";
 
       const assistBold = document.createElement("strong");
-      assistBold.textContent = "ChatGPT / Claude (via CompliAhead Apps SDK): ";
+      assistBold.textContent = "Local chat preview";
       assistBubble.appendChild(assistBold);
 
       const desc = document.createElement("div");
-      desc.textContent = "Trigger matched compliance keywords: " + (data.matched_keywords || []).join(", ") + ". Stage-1 Gap Check + Stage-2 Local Lock ready:";
+      const deferred = data.workspace_scan && data.workspace_scan.readiness_pct === null;
+      desc.textContent = deferred ? "Whole-project checks were skipped." : "Simulated app card";
       assistBubble.appendChild(desc);
 
       const card = document.createElement("div");
@@ -718,7 +797,7 @@
 
       card.appendChild(cTitle);
       card.appendChild(cSub);
-      card.appendChild(cliHint);
+      if (!deferred) card.appendChild(cliHint);
 
       const btnRow = document.createElement("div");
       btnRow.className = "flex-row-gap8 mt-8";
@@ -738,7 +817,7 @@
       lockLink.textContent = "Stage-2 Lock Local Repo (compliahead://)";
 
       btnRow.appendChild(btnMount);
-      btnRow.appendChild(lockLink);
+      if (!deferred) btnRow.appendChild(lockLink);
       card.appendChild(btnRow);
 
       assistBubble.appendChild(card);
@@ -768,14 +847,19 @@
     if (btnRefReqs) btnRefReqs.addEventListener("click", function () { loadReadiness(); });
 
     const btnRunGate = document.getElementById("btn-run-gate-test");
-    if (btnRunGate) btnRunGate.addEventListener("click", function () { loadReadiness(); });
+    if (btnRunGate) btnRunGate.addEventListener("click", testPublication);
+    const commandInput = document.getElementById("input-test-cmd");
+    if (commandInput) commandInput.addEventListener("input", function () {
+      ++readinessRequest;
+      clearReadiness("Command changed");
+    });
 
     document.querySelectorAll(".cmd-tester-pill").forEach(function (pill) {
       pill.addEventListener("click", function () {
         const cmd = pill.getAttribute("data-cmd");
         const input = document.getElementById("input-test-cmd");
         if (input) input.value = cmd;
-        loadReadiness(cmd);
+        testPublication();
       });
     });
 
@@ -833,8 +917,6 @@
     if (advancedLoaded) return;
     advancedLoaded = true;
     await loadBootstrapMeta();
-    await loadReadiness("git push");
-    await vetCandidateBrand("CompliAhead");
   }
 
   function initStudioShell() {

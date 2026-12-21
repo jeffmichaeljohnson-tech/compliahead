@@ -6,8 +6,8 @@ Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks
 
 | Path | Purpose |
 | --- | --- |
-| `plugin.json`, `.grok-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.0.2`, `mcpServers: ./.mcp.json`) |
-| `.mcp.json` | Local stdio server (`python3 -I scripts/run_mcp_bridge.py`) and remote Streamable HTTP server (`https://compliahead.org/mcp`) |
+| `plugin.json`, `.grok-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.16.2`, `mcpServers: ./.mcp.json`) |
+| `.mcp.json` | Local stdio server in the creator ZIP |
 | `hooks/hooks.json` | Lifecycle hooks; each runs `python3 -I "${GROK_PLUGIN_ROOT:-.}/scripts/hook_runner.py" <phase>` |
 | `scripts/hook_runner.py` | Hook runner. It delegates to `platforms/codex_plugin/scripts/hook_runner.py`, or to `scripts/hooks/pre_tool_gate.py` and `scripts/hooks/stop_gate.py` |
 | `scripts/run_mcp_bridge.py` | Portable stdio MCP bridge: starts the server from a checkout or the installed `compliahead` wheel (see below) |
@@ -15,11 +15,13 @@ Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks
 
 ## Local MCP server
 
-`.mcp.json` starts `python3 -I scripts/run_mcp_bridge.py`. The path is relative to the directory the client starts the server in; if that is not this plugin folder, use the bridge's absolute path. Started without `-I`, the bridge re-runs itself with `-I`. It picks the server in this order:
+The creator ZIP configures only the local bridge. Source checkouts can also include a separate hosted connection at `https://compliahead.org/mcp`. Using that service sends the selected inputs to it. Your editor may also send tool inputs and results to a provider. Review the [privacy notice](https://compliahead.org/privacy) and [terms](https://compliahead.org/terms) before connecting.
 
-1. A CompliAhead checkout: the repository that contains this plugin, or `COMPLIAHEAD_ROOT` / `COMPLIAHEAD_WORKSPACE_ROOT` naming one. It runs `python3 -I mcp/compliahead_mcp_server.py` from that checkout. A variable that names a symlink, a symlinked `mcp/` folder, and a symlinked or hardlinked server file are refused.
-2. A `compliahead` wheel importable by the `python3` that runs the bridge: it runs `python3 -I -m compliahead_mcp.compliahead_mcp_server`. pipx installs into its own virtual environment, which another `python3` cannot import from; with a pipx install, set `command` in `.mcp.json` to the `python3` inside that environment.
-3. Neither: the bridge exits with code `2` and writes one JSON line to stderr listing the options, including the standalone Studio (`compliahead ui --port 8432`, `http://localhost:8432/`) and the `compliahead-remote` server.
+Run `python3 -I scripts/run_mcp_bridge.py` from the plugin directory. If your editor starts elsewhere, give it the absolute path to the bridge. Use Python 3.11 or later with the matching CompliAhead 23.16.2 runtime.
+
+1. The bridge first looks for the checkout containing this plugin or a checkout selected with `COMPLIAHEAD_WORKSPACE_ROOT`. It starts `python3 -I mcp/compliahead_mcp_server.py` there.
+2. Otherwise it looks for the installed wheel and starts `python3 -I -m compliahead_mcp.compliahead_mcp_server`. If you used pipx or a virtual environment, set the editor’s server command to that environment’s Python executable.
+3. An absent or mismatched runtime can cause the bridge to exit with code 2. Check the interpreter and version in the error, reconnect the editor and run `compliahead_readiness_status`. To open Studio separately, run `compliahead ui --port 8432` and visit `http://localhost:8432/`.
 
 ## Install pinned to a commit
 
@@ -35,7 +37,7 @@ Resolve the SHA from a reviewed checkout and confirm it is exactly 40 lowercase 
 git rev-parse HEAD
 ```
 
-Short SHAs, branch names (`@main`) and tags (`@v23.0.2`) are not accepted by this project's install guidance.
+Short SHAs, branch names (`@main`) and tags (such as `@v23.16.2`) are not accepted by this project's install guidance.
 
 ## Hook behaviour
 
@@ -58,7 +60,7 @@ Short SHAs, branch names (`@main`) and tags (`@v23.0.2`) are not accepted by thi
 python3 -I ./compliahead dist
 ```
 
-The archive is written to `.nomos42_data/dist/compliahead-grok-plugin-23.0.2.zip`.
+The archive is written to `.nomos42_data/dist/compliahead-grok-plugin-23.16.2.zip`.
 
 
 Conformity: NOT CLAIMED.
