@@ -23,6 +23,9 @@ _ERRORS = (OSError, TypeError, ValueError, RecursionError, OverflowError)
 
 
 def _version(folder, name=NAME):
+    if isinstance(folder, Path):
+        from bootstrap.windows_workspace import private_version
+        return private_version(folder, name)
     try:
         info = os.stat(name, dir_fd=folder, follow_symlinks=False)
     except FileNotFoundError:
@@ -36,7 +39,7 @@ def _read(folder):
     version = _version(folder)
     if version is None:
         return None
-    raw = media._read(folder, NAME, version, 1024 * 1024)
+    raw = media._read_private(folder, NAME, version, 1024 * 1024)
     result = json.loads(raw, object_pairs_hook=media._unique)
     if type(result) is not dict:
         raise ValueError("Damaged summary")
@@ -60,12 +63,17 @@ def _read(folder):
 
 def _save(root, ws, grant, folder, result, name=NAME):
     prior = _version(folder, name)
+    saved = dict(result, checksum=cache.marker(sorted(result.items())).hex())
+    payload = json.dumps(saved, sort_keys=True).encode()
+    if isinstance(folder, Path):
+        from bootstrap.windows_workspace import save
+        save(folder, name, payload, prior, lambda: media._check(root, ws, grant))
+        return
     temp = ".summary-" + secrets.token_hex(12)
     fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600, dir_fd=folder)
     try:
         with os.fdopen(fd, "wb") as out:
-            saved = dict(result, checksum=cache.marker(sorted(result.items())).hex())
-            out.write(json.dumps(saved, sort_keys=True).encode())
+            out.write(payload)
             out.flush()
             os.fsync(out.fileno())
             version = media._version(os.fstat(out.fileno()))

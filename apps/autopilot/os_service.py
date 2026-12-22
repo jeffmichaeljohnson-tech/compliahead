@@ -149,7 +149,10 @@ def install_persistent_os_services(
 
     base = _autopilot_dir(ws)
     svc_dir, hooks_dir, logs_dir = base / "services", base / "git-hooks", base / "logs"
-    logs_dir.mkdir(parents=True, exist_ok=True)
+    from apps.autopilot.binder_organizer import binder_synthesis_lock
+    with binder_synthesis_lock(ws, base):
+        verify_no_symlink_ancestors(logs_dir, boundary=ws)
+        logs_dir.mkdir(parents=True, exist_ok=True)
 
     manifests = render_os_service_manifests(ws, cpu_mode=cpu_mode, watch_scope=watch_scope)
     from apps.autopilot.background_status import belongs_to, scope_id

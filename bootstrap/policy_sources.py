@@ -80,9 +80,7 @@ def _allowed(scope, path):
             any(path.startswith(folder.rstrip("/") + "/") for folder in scope["selected_folders"]))
 
 
-def _read(root, path):
-    """Open each directory relative to its parent without following links."""
-    verify_no_symlink_ancestors(root)
+def _read_posix(root, path):
     flags = os.O_RDONLY | os.O_NOFOLLOW
     with ExitStack() as stack:
         parent = os.open(root, flags | os.O_DIRECTORY)
@@ -101,10 +99,23 @@ def _read(root, path):
         if (len(raw) != info.st_size or b"\0" in raw or after.st_ctime_ns != info.st_ctime_ns
                 or after.st_mtime_ns != info.st_mtime_ns or not os.path.samestat(after, (root / path).lstat())):
             raise ValueError("Source changed")
-        text = raw.decode("utf-8-sig")
-        if not text.strip():
-            raise ValueError("Empty source")
-        return raw, text
+        return raw
+
+
+def _read(root, path):
+    """Read an authorized copy under pinned folders on each platform."""
+    verify_no_symlink_ancestors(root)
+    if not valid_path(path):
+        raise ValueError("Invalid policy source")
+    if os.name == "nt":
+        from bootstrap.windows_workspace import read_relative
+        raw = read_relative(root, path, POLICY_LIMIT)
+    else:
+        raw = _read_posix(root, path)
+    text = raw.decode("utf-8-sig")
+    if not text.strip() or b"\0" in raw:
+        raise ValueError("Empty or invalid source")
+    return raw, text
 
 
 def observe(root, scope, rows):

@@ -1,6 +1,7 @@
 """Exercise restart, concurrency, expiry and retirement using local Studio requests."""
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -105,7 +106,12 @@ assert plan["paused"]
 
     def test_export_history_private_and_survives_retirement(self):
         self.assertEqual(self.media(self.initial)[0],200)
-        self.assertEqual(self.settings.stat().st_mode & 0o777,0o600)
+        if os.name == "nt":
+            from bootstrap.windows_access import regular
+            with regular(self.settings, os.O_RDONLY) as fd:
+                self.assertEqual(os.fstat(fd).st_nlink, 1)
+        else:
+            self.assertEqual(self.settings.stat().st_mode & 0o777,0o600)
         for value in ("c.wav","d.wav","Private evidence","Sample credit",str(self.root),self.case.channel[1]):
             self.assertNotIn(value,self.settings.read_text())
         self.update("pause")
@@ -158,7 +164,12 @@ assert plan["paused"]
         self.settings.write_text("{}")
         self.assertEqual(self.media(self.initial)[0],409)
         self.assertEqual(progress.snapshot(self.root)["state"],"unavailable")
-        self.settings.chmod(0o644)
+        if os.name == "nt":
+            # Recreate with the parent's inherited ACL instead of the private file ACL.
+            self.settings.unlink()
+            self.settings.write_text("{}")
+        else:
+            self.settings.chmod(0o644)
         self.assertEqual(self.media(request)[0],503)
 
     def test_interleaved_pause_prevents_export_receipt(self):

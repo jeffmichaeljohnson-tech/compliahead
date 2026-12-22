@@ -26,7 +26,9 @@ def _run(script, project, payload, *, runtime=False, args=()):
 
 
 def _run_command(cmd, project, payload, *, runtime_env=True):
-    env = {"HOME": str(project.parent), "TMPDIR": str(project.parent), "PATH": os.defpath}
+    env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
+    env.update(dict.fromkeys(("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP"), str(project.parent)))
+    env["PATH"] = os.defpath
     if runtime_env:
         env["COMPLIAHEAD_WORKSPACE_ROOT"] = str(project)
     p = subprocess.run(cmd, input=payload, cwd=project, env=env,

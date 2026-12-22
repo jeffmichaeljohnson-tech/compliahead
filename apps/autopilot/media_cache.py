@@ -9,6 +9,7 @@ from __future__ import annotations
 from hashlib import sha256
 import json
 import os
+from pathlib import Path
 import secrets
 import stat
 
@@ -30,11 +31,14 @@ def marker(key):
 
 
 def _prefix(ws, grant):
-    info = os.fstat(ws)
+    info = media._folder_stat(ws)
     return _hash(("media-progress-1", info.st_dev, info.st_ino, grant))
 
 
 def _existing(folder):
+    if isinstance(folder, Path):
+        from bootstrap.windows_workspace import private_version
+        return private_version(folder, NAME)
     try:
         info = os.stat(NAME, dir_fd=folder, follow_symlinks=False)
     except FileNotFoundError:
@@ -53,7 +57,7 @@ def load(ws, grant):
             version = _existing(folder)
             if not version:
                 return frozenset()
-            raw = media._read(folder, NAME, version, _LIMIT)
+            raw = media._read_private(folder, NAME, version, _LIMIT)
         if (len(raw) < 2 * _WIDTH or len(raw) % _WIDTH or raw[:_WIDTH] != _prefix(ws, grant)
                 or sha256(raw[:-_WIDTH]).digest() != raw[-_WIDTH:]):
             return frozenset()
@@ -72,6 +76,10 @@ def save(root, ws, grant, markers):
         with media._directory(ws, _FOLDER) as folder:
             old = _existing(folder)
             if not markers and old is None:
+                return True
+            if isinstance(folder, Path):
+                from bootstrap.windows_workspace import save as save_private
+                save_private(folder, NAME, data, old, lambda: media._check(root, ws, grant))
                 return True
             temp = ".media-progress-" + secrets.token_hex(12)
             fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)

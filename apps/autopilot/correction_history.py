@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import json
 import os
+from pathlib import Path
 
 from apps.autopilot import media_cache as cache, media_discovery as media
 from bootstrap import correction_preferences as choices
@@ -13,6 +14,11 @@ LIMIT = 300000
 
 @contextmanager
 def locked(folder, timeout=1):
+    if isinstance(folder, Path):
+        from bootstrap.windows_workspace import progress_lock
+        with progress_lock(folder, timeout):
+            yield
+        return
     fd = os.open("media-summary.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK,
                  0o600, dir_fd=folder)
     try:
@@ -32,7 +38,7 @@ def read(folder):
     version = _version(folder, NAME)
     if version is None:
         return dict(choices={}, exports=[])
-    raw = media._read(folder, NAME, version, LIMIT)
+    raw = media._read_private(folder, NAME, version, LIMIT)
     result = json.loads(raw, object_pairs_hook=media._unique)
     if type(result) is not dict or result.pop("checksum", None) != cache.marker(sorted(result.items())).hex():
         raise ValueError("Damaged correction settings")

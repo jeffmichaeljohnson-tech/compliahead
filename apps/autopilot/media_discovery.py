@@ -41,6 +41,11 @@ def _allowed(name):
 @contextmanager
 def _directory(base, parts):
     """Open one component at a time, relative to a pinned directory."""
+    if isinstance(base, Path):
+        from bootstrap.windows_workspace import directory
+        with directory(base, parts) as current:
+            yield current
+        return
     if os.name != "posix" or not hasattr(os, "O_NOFOLLOW") or os.scandir not in os.supports_fd:
         raise PermissionError("Directory checks unavailable")
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
@@ -67,10 +72,27 @@ def _version(info):
 
 
 def _stat(parent, name):
+    if isinstance(parent, Path):
+        from bootstrap.windows_workspace import version
+        return version(parent, name)
     return _version(os.stat(name, dir_fd=parent, follow_symlinks=False))
 
 
+def _folder_stat(parent):
+    return parent.lstat() if isinstance(parent, Path) else os.fstat(parent)
+
+
+def _read_private(parent, name, version, limit):
+    if isinstance(parent, Path):
+        from bootstrap.windows_workspace import read
+        return read(parent, name, version, limit, private=True)
+    return _read(parent, name, version, limit)
+
+
 def _read(parent, name, version, limit):
+    if isinstance(parent, Path):
+        from bootstrap.windows_workspace import read
+        return read(parent, name, version, limit)
     if not 0 < version[2] <= limit or version[0] != os.fstat(parent).st_dev:
         raise ValueError("File outside supported limits")
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
@@ -128,14 +150,19 @@ def _grant(ws):
 
 
 def _check(root, ws, grant):
-    with _directory(None, root.parts[1:]) as current:
-        if not os.path.samestat(os.fstat(ws), os.fstat(current)) or _grant(current) != grant:
+    with _workspace(root) as current:
+        if not os.path.samestat(_folder_stat(ws), _folder_stat(current)) or _grant(current) != grant:
             raise PermissionError("Project scope changed")
 
 
 def _workspace(root):
     root = Path(root).absolute()
-    if not root.name or root == Path.home() or root.anchor != "/":
+    if not root.name or root == Path.home():
+        raise PermissionError("Choose a project folder")
+    if os.name == "nt":
+        from bootstrap.windows_storage import pinned_root
+        return pinned_root(root)
+    if root.anchor != "/":
         raise PermissionError("Choose a project folder")
     return _directory(None, root.parts[1:])
 
@@ -207,7 +234,7 @@ def _check_location(ws, grant, parent, folder):
         if _stat(settings, "autopilot_state.json") != grant[1]:
             raise PermissionError("Project scope changed")
     with _directory(ws, folder) as current:
-        if not os.path.samestat(os.fstat(current), os.fstat(parent)):
+        if not os.path.samestat(_folder_stat(current), _folder_stat(parent)):
             raise PermissionError("Folder moved")
 
 

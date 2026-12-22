@@ -1,5 +1,6 @@
 """Test the ZIP boundary separately from the developer checkout."""
 from pathlib import Path
+import os
 import sys
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,22 @@ from readiness.plugin_contract import check_package
 
 
 class PackageTests(unittest.TestCase):
+    def test_isolated_windows_process_environment(self):
+        from readiness.plugin_contract import _run_command
+        project = ROOT / "sample"
+        system = {"SYSTEMROOT": "system", "WINDIR": "windows"}
+        with patch.dict(os.environ, dict(system, USERPROFILE="outside", OTHER="unrelated"), clear=True), \
+                patch("readiness.plugin_contract.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = ""
+            for connected in (True, False):
+                _run_command(["fixture"], project, "", runtime_env=connected)
+                expected = dict(system, PATH=os.defpath)
+                expected.update(dict.fromkeys(("TMP", "TEMP", "TMPDIR", "HOME", "USERPROFILE"), str(ROOT)))
+                if connected:
+                    expected["COMPLIAHEAD_WORKSPACE_ROOT"] = str(project)
+                self.assertEqual(run.call_args.kwargs["env"], expected)
+
     def test_real_entry_points(self):
         report = check_package(reproduce(ROOT))
         self.assertEqual(report["package"], "local_candidate")

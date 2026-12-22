@@ -46,6 +46,11 @@ class _Info(c.Structure):
                 ("low", w.DWORD), ("links", w.DWORD), ("indexHi", w.DWORD), ("indexLo", w.DWORD)]
 
 
+class _BasicInfo(c.Structure):
+    _fields_ = [("created", c.c_int64), ("accessed", c.c_int64), ("written", c.c_int64),
+                ("changed", c.c_int64), ("attributes", w.DWORD)]
+
+
 def _bind(dll, name, result, *args):
     fn = getattr(dll, name)
     fn.restype, fn.argtypes = result, list(args)
@@ -72,6 +77,7 @@ if os.name == "nt":
     _mkdir = _bind(_kernel, "CreateDirectoryW", _b, _s, _p)
     _open = _bind(_kernel, "CreateFileW", _p, _s, _d, _d, _p, _d, _d, _p)
     _info = _bind(_kernel, "GetFileInformationByHandle", _b, _p, _p)
+    _basic = _bind(_kernel, "GetFileInformationByHandleEx", _b, _p, c.c_int, _p, _d)
 
 
 def _require(ok):
@@ -180,6 +186,37 @@ def pin(path: Path, *, private=None):
         _close(handle)
 
 
+def change_time(fd: int) -> int:
+    """FileBasicInfo.ChangeTime tracks edits even when the write time is restored."""
+    info = _BasicInfo()
+    _require(_basic(msvcrt.get_osfhandle(fd), 0, c.byref(info), c.sizeof(info)))
+    return info.changed
+
+
+@contextmanager
+def _descriptor_file(handle, flags):
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_BINARY | (flags & (os.O_WRONLY | os.O_RDWR)))
+    except BaseException:
+        _close(handle)
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise PermissionError("Expected a regular storage file")
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def source(path: Path):
+    """Open a project input read-only while excluding concurrent writes and renames."""
+    handle = _open(str(path), 0x80000000, 1, None, 3, _OPEN_REPARSE_POINT, None)
+    handle = _checked(handle, directory=False, private=None)
+    with _descriptor_file(handle, os.O_RDONLY) as fd:
+        yield fd
+
+
 @contextmanager
 def regular(path: Path, flags: int):
     creating = bool(flags & os.O_CREAT)
@@ -194,14 +231,5 @@ def regular(path: Path, flags: int):
         handle = _open(str(path), access, _SHARE_READ_WRITE, None, disposition,
                        _OPEN_REPARSE_POINT, None)
         handle = _checked(handle, directory=False, private=True)
-    try:
-        fd = msvcrt.open_osfhandle(handle, os.O_BINARY | (flags & (os.O_WRONLY | os.O_RDWR)))
-    except BaseException:
-        _close(handle)
-        raise
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise PermissionError("Expected a regular storage file")
+    with _descriptor_file(handle, flags) as fd:
         yield fd
-    finally:
-        os.close(fd)

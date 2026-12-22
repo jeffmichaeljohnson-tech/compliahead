@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
 import os
+import ntpath
 from pathlib import Path, PureWindowsPath
 from uuid import uuid4
 
@@ -10,24 +11,43 @@ from bootstrap import windows_access as native
 from bootstrap.fs_file_lock import lock_fd
 
 
+def validate_component(name: str) -> None:
+    if (not name or not name.isprintable() or name.endswith((" ", "."))
+            or any(c in name for c in '/\\:<>"|?*')
+            or (ntpath.isreserved(name) if hasattr(ntpath, "isreserved") else PureWindowsPath(name).is_reserved())):
+        raise PermissionError("Ambiguous Windows file name")
+
+
 def _validate_root(root: PureWindowsPath) -> None:
-    if (not root.is_absolute() or len(root.drive) != 2 or not root.drive[0].isalpha()
-            or any(p in (".", "..") or ":" in p or p.endswith((" ", ".")) for p in root.parts[1:])):
+    if (not root.is_absolute() or len(root.drive) != 2 or not root.drive.isascii()
+            or not root.drive[0].isalpha()):
         raise PermissionError("Storage requires a local drive and unambiguous names")
+    for part in root.parts[1:]:
+        validate_component(part)
 
 
 @contextmanager
-def metadata(root: Path, *, create: bool):
+def pinned_root(root: Path):
     _validate_root(PureWindowsPath(root))
     with ExitStack() as stack:
         for parent in (*reversed(root.parents), root):
             stack.enter_context(native.pin(parent))
+        yield root
+
+
+def _ensure(path):
+    try:
+        native.make_directory(path)
+    except FileExistsError:
+        pass
+
+
+@contextmanager
+def metadata(root: Path, *, create: bool):
+    with pinned_root(root), ExitStack() as stack:
         path = root / ".nomos42_data"
         if create:
-            try:
-                native.make_directory(path)
-            except FileExistsError:
-                pass
+            _ensure(path)
         try:
             stack.enter_context(native.pin(path, private=False))
         except FileNotFoundError:
@@ -35,6 +55,24 @@ def metadata(root: Path, *, create: bool):
                 raise
             raise FileNotFoundError(2, "Missing project metadata", path.name) from None
         yield path
+
+
+@contextmanager
+def autopilot_directory(root: Path):
+    """Pin the ledger's existing parent and protect the binder's own storage.
+
+    The ledger may have already created the parent with inherited permissions.
+    Only the checked autopilot child is used here. Private stores still require
+    metadata() and independently protected files.
+    """
+    with pinned_root(Path(root).absolute()) as project:
+        parent = project / ".nomos42_data"
+        _ensure(parent)
+        with native.pin(parent):
+            folder = parent / "autopilot"
+            _ensure(folder)
+            with native.pin(folder, private=False):
+                yield folder
 
 
 def initialize_metadata(root: Path) -> None:
@@ -53,10 +91,7 @@ def creator_directory(root: Path, *, create: bool):
     with metadata(Path(os.path.abspath(root)), create=create) as base:
         folder = base / "creator"
         if create:
-            try:
-                native.make_directory(folder)
-            except FileExistsError:
-                pass
+            _ensure(folder)
         # Other creator features may have made this directory earlier.
         # Require owner control here and protected user-only ACLs on preferences.
         with native.pin(folder, private=False):
@@ -120,18 +155,29 @@ def locked(path: Path, marker: Path, *, create: bool):
             yield present
 
 
-def replace(directory: Path, name: str, payload: bytes) -> None:
+def replace(directory: Path, name: str, payload: bytes, *, before_replace=None) -> None:
+    validate_component(name)
     temporary = directory / f".{uuid4().hex}.tmp"
-    created = False
+    identity = None
     try:
         with native.regular(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL) as fd:
-            created = True
+            identity = os.fstat(fd)
             with os.fdopen(fd, "wb", closefd=False) as stream:
                 stream.write(payload)
                 stream.flush()
             os.fsync(fd)
+        if before_replace is not None:
+            before_replace()
+        current = temporary.lstat()
+        if (not os.path.samestat(identity, current) or current.st_nlink != 1
+                or current.st_size != len(payload)):
+            raise PermissionError("Temporary file changed")
         os.replace(temporary, directory / name)
-        created = False
+        identity = None
     finally:
-        if created:
-            temporary.unlink(missing_ok=True)
+        if identity is not None:
+            try:
+                if os.path.samestat(identity, temporary.lstat()):
+                    temporary.unlink()
+            except FileNotFoundError:
+                pass

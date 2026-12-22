@@ -41,10 +41,14 @@ def binder_synthesis_lock(workspace_root: Path, base_dir: Path) -> Iterator[None
         depth = depths.get(key, 0)
         if depth == 0:
             verify_no_symlink_ancestors(base_dir, boundary=workspace_root)
-            if os.name == "nt" and base_dir.is_relative_to(workspace_root / ".nomos42_data"):
-                from bootstrap.windows_storage import initialize_metadata
-                initialize_metadata(workspace_root)
-            base_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if os.name == "nt" and base_dir == workspace_root / ".nomos42_data" / "autopilot":
+                from bootstrap.windows_storage import autopilot_directory
+                held.enter_context(autopilot_directory(workspace_root))
+            else:
+                if os.name == "nt" and base_dir.is_relative_to(workspace_root / ".nomos42_data"):
+                    from bootstrap.windows_storage import initialize_metadata
+                    initialize_metadata(workspace_root)
+                base_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             verify_no_symlink_ancestors(base_dir, boundary=workspace_root)
             held.enter_context(exclusive_file_lock(key, timeout_sec=None))
         depths[key] = depth + 1
