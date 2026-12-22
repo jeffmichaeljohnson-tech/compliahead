@@ -153,6 +153,14 @@ def _run_studio(launch: Launch, main: Path) -> None:
             thread.join()
 
 
+def _studio_environment(home: Path, primary: Path) -> dict[str, str]:
+    """Keep the Windows system paths needed by Studio and isolate the sample profile."""
+    env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
+    env.update(dict.fromkeys(("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP"), str(home)))
+    env.update(PATH=os.defpath, COMPLIAHEAD_ROOT=str(primary))
+    return env
+
+
 def main() -> None:
     os.umask(0o077)
     if not sys.flags.isolated:
@@ -161,11 +169,11 @@ def main() -> None:
         home = primary.parent / "home"
         home.mkdir(mode=0o700)
         os.chdir(home)
-        search_path = os.defpath
-        os.environ.clear()
-        os.environ.update(HOME=str(home), USERPROFILE=str(home), PATH=search_path,
-                          TMPDIR=str(home), COMPLIAHEAD_ROOT=str(primary))
         try:
+            env = _studio_environment(home, primary)
+            for key in os.environ.keys() - env.keys():
+                del os.environ[key]
+            os.environ.update(env)
             _run_studio(launch, primary)
         finally:
             os.chdir(home.parent.parent)

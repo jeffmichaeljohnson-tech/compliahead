@@ -121,6 +121,10 @@ def bootstrap_project(
     recon = scan_target_project(root)
     q_res = dict(questionnaire_result or run_cli_questionnaire(recon, answers_override=answers_override))
 
+    if os.name == "nt":
+        # The ledger's ordinary mkdir would inherit the parent project's ACL.
+        from bootstrap.windows_storage import initialize_metadata
+        initialize_metadata(root)
     ledger = PersistentWormLedgerFIM(root)
     raw_key = ledger.key_path.read_bytes()
     hmac_key = derive_fim_hmac_key(raw_key[:32], raw_key[32:])

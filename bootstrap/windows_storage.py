@@ -1,4 +1,4 @@
-"""Windows state transactions for the two private creator stores."""
+"""Windows state transactions for private creator stores."""
 from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
@@ -35,6 +35,32 @@ def metadata(root: Path, *, create: bool):
                 raise
             raise FileNotFoundError(2, "Missing project metadata", path.name) from None
         yield path
+
+
+def initialize_metadata(root: Path) -> None:
+    """Create the protected parent before other project writers create children.
+
+    Existing ACLs are validated in place. Never change permissions on an existing
+    project or infer a private Windows ACL from a POSIX mkdir mode.
+    """
+    if os.name == "nt":
+        with metadata(Path(os.path.abspath(root)), create=True):
+            pass
+
+
+@contextmanager
+def creator_directory(root: Path, *, create: bool):
+    with metadata(Path(os.path.abspath(root)), create=create) as base:
+        folder = base / "creator"
+        if create:
+            try:
+                native.make_directory(folder)
+            except FileExistsError:
+                pass
+        # Other creator features may have made this directory earlier.
+        # Require owner control here and protected user-only ACLs on preferences.
+        with native.pin(folder, private=False):
+            yield folder
 
 
 @contextmanager

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 import json
+import os
 from pathlib import Path, PurePosixPath
 import stat
 
@@ -38,6 +39,8 @@ def verify_bundle(kit: Path, expected: str) -> Path:
     if sha256(data).hexdigest() != expected:
         raise ValueError("Unexpected runtime inventory")
     entries = json.loads(data)
+    if not isinstance(entries, dict) or PROGRAM not in entries:
+        raise ValueError("Incomplete runtime")
     for path in root.rglob("*"):
         info = path.lstat()
         if stat.S_ISDIR(info.st_mode):
@@ -46,6 +49,7 @@ def verify_bundle(kit: Path, expected: str) -> Path:
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or name not in entries
                 or sha256(path.read_bytes()).hexdigest() != entries.pop(name)):
             raise ValueError("Runtime changed")
-    if entries or not (root / PROGRAM).stat().st_mode & 0o100:
+    # This is an offline inventory of a Mac executable. Windows has no POSIX execute bit.
+    if entries or (os.name != "nt" and not (root / PROGRAM).stat().st_mode & stat.S_IXUSR):
         raise ValueError("Incomplete runtime")
     return root / PROGRAM

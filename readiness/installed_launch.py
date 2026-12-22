@@ -101,6 +101,8 @@ def install(folder, repair=False):
     verify(folder)
     env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR", "TMPDIR", "TEMP", "TMP", "HOME")
            if key in os.environ}
+    if os.name == "nt":
+        env["USERPROFILE"] = env.get("HOME") or str(Path.home())
     env.update(PIP_CONFIG_FILE=os.devnull, PIP_NO_INDEX="1", PIP_NO_CACHE_DIR="1",
                PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_REQUIRE_VIRTUALENV="1")
     runtime = folder / ".compliahead-runtime"
@@ -144,7 +146,7 @@ def install(folder, repair=False):
 def demo(python):
     with TemporaryDirectory(prefix="creator-demo-") as temp:
         home = Path(temp).resolve()
-        env = dict(HOME=str(home), TMPDIR=str(home), TEMP=str(home), TMP=str(home), PATH=os.defpath)
+        env = dict(HOME=str(home), USERPROFILE=str(home), TMPDIR=str(home), TEMP=str(home), TMP=str(home), PATH=os.defpath)
         for key in ("SYSTEMROOT", "WINDIR"):
             if key in os.environ:
                 env[key] = os.environ[key]

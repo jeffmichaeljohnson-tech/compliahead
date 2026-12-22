@@ -1,7 +1,9 @@
 import json
+import os
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from dataclasses import FrozenInstanceError
 from http.client import HTTPConnection
 from pathlib import Path
@@ -59,6 +61,22 @@ class LaunchFixtureTests(unittest.TestCase):
                 ("website_only", 1, 0), ("video_only", 0, 1),
             ],
         )
+
+    def test_studio_environment_isolates_home_and_preserves_system_paths(self):
+        from readiness import launch_fixture
+        with projects() as (_, main, other):
+            home = main.parent / "home"
+            parent = dict(SYSTEMROOT=str(other), WINDIR=str(other), USERPROFILE=str(other),
+                          TMP=str(other), TEMP=str(other), UNRELATED_SETTING="ignored")
+            with patch.dict(os.environ, parent):
+                env = launch_fixture._studio_environment(home, main)
+            for key in ("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP"):
+                self.assertEqual(env[key], str(home))
+            self.assertEqual(env["COMPLIAHEAD_ROOT"], str(main))
+            self.assertEqual(env["PATH"], os.defpath)
+            self.assertEqual(env["SYSTEMROOT"], parent["SYSTEMROOT"])
+            self.assertEqual(env["WINDIR"], parent["WINDIR"])
+            self.assertNotIn("UNRELATED_SETTING", env)
 
     def test_actual_studio_entry_points_and_shutdown(self):
         command = [sys.executable, "-I", "-B", str(ROOT / "readiness/launch_fixture.py")]

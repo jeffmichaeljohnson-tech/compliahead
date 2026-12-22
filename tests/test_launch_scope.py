@@ -112,6 +112,23 @@ class ScopeTests(unittest.TestCase):
         self.select("site-other")
         self.assertEqual(inventory()["status"], "INITIAL")
 
+    def test_policy_edit_with_fixed_file_metadata(self):
+        path = self.root / "site/terms.md"
+        path.write_bytes(b"Alpha")
+        info, lstat = path.lstat(), os.lstat
+
+        def fixed(name, *args, **kwargs):
+            if str(name) == str(path):
+                return info
+            return lstat(name, *args, **kwargs)
+
+        with patch("os.lstat", side_effect=fixed), patch.object(Path, "lstat", autospec=True, side_effect=fixed):
+            initial = compute_scope_mtime_digest(self.root, max_files=1)
+            path.write_bytes(b"Bravo")
+            changed = compute_scope_mtime_digest(self.root, max_files=1)
+            self.assertNotEqual(initial, changed)
+            self.assertEqual(changed, compute_scope_mtime_digest(self.root, max_files=1))
+
     def test_same_size_policy_edit_after_file_limit_and_unusable_documents(self):
         path = self.root / "site/terms.md"
         path.write_text("Alpha")

@@ -45,8 +45,8 @@ class SetupTests(unittest.TestCase):
     def test_paths_are_data_and_wheel_install_is_offline(self):
         for part in ("$HOME", "project\nname", "%USER%", "${workspaceFolder}"):
             path = self.root / part
-            path.mkdir()
-            with self.assertRaises(ValueError):
+            with patch("bootstrap.runtime_setup.installation", return_value=("available", VERSION)), \
+                    self.assertRaisesRegex(ValueError, "without variable expansion"):
                 connection_settings(path, "codex")
         setup = installation_steps()
         self.assertIn(VERSION, setup["wheel"])

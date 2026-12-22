@@ -263,10 +263,10 @@ def run_clean_room_smoke_test(workspace_root: Path | None = None) -> dict[str, A
         assert not (clean_pkgs / "governance" / "CORE-VALUES-MASTER.md").exists()
         (ext_repo / "package.json").write_text(json.dumps({"name": "ZephyrAudit", "version": "1.0.0", "license": "MIT"}, indent=2) + "\n", encoding="utf-8")
         (ext_repo / "src" / "app.py").write_text('"""ZephyrAudit clean-room test module."""\n\ndef compute_score(x: int) -> int:\n    return x * 2\n', encoding="utf-8")
-
-        env = {"PATH": SAFE_ENV_PATH, "HOME": str(clean_home), "TMPDIR": str(base), "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PYTHONSAFEPATH": "1",
+        env = {**dict.fromkeys(("HOME", "USERPROFILE"), str(clean_home)), **dict.fromkeys(("TMPDIR", "TMP", "TEMP"), str(base)),
+               "PATH": SAFE_ENV_PATH, "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PYTHONSAFEPATH": "1",
                "PYTHONNOUSERSITE": "1", "CLEAN_SITE_PACKAGES": str(clean_pkgs), "CLEAN_EXT_REPO": str(ext_repo), "FORBIDDEN_SOURCE_REPO": str(ws)}
-        env.update({k: str(os.environ[k]) for k in ("SYSTEMROOT", "SystemRoot", "COMSPEC") if os.environ.get(k)})
+        env.update({k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "COMSPEC") if os.environ.get(k)})
         proc = _run_bounded([py_bin, "-I", "-c", _CLEAN_ROOM_PROBE_CODE], 30, cwd=str(ext_repo), env=env)
         if proc.returncode != 0:
             return {"clean_room_verified": False, "returncode": proc.returncode, "stderr": proc.stderr, "stdout": proc.stdout,

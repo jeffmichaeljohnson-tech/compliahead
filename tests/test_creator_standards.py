@@ -1,5 +1,6 @@
 """Local preferences, strict delivery checks and constrained exceptions."""
 from dataclasses import replace
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -48,7 +49,11 @@ class StandardTests(unittest.TestCase):
         file.write_text("{}")
         with self.assertRaises(ValueError):
             standards.draft_check(self.root,"x")
-        file.chmod(0o644)
+        if os.name == "nt":
+            file.unlink()
+            file.write_text("{}")  # Inherited access instead of a protected file.
+        else:
+            file.chmod(0o644)
         with self.assertRaises(PermissionError):
             self.choose("balanced")
 

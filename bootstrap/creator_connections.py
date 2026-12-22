@@ -1,6 +1,7 @@
 """Workspace destinations. Only the host can supply an authorized account snapshot."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import dataclass, replace
 import hashlib
 import http.client
@@ -184,9 +185,13 @@ class CreatorConnections:
     def _change_selections(self, change):
         """Serialize a validated selection change and replace the entire set once."""
         lock = self.path.with_suffix(".lock")
-        with workspace_rlock(self.root, "creator-connections"):
+        with workspace_rlock(self.root, "creator-connections"), ExitStack() as stack:
             verify_no_symlink_ancestors(lock)
-            lock.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if os.name == "nt":
+                from bootstrap.windows_storage import creator_directory
+                stack.enter_context(creator_directory(self.root, create=True))
+            else:
+                lock.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             verify_no_symlink_ancestors(lock)
             with exclusive_file_lock(lock) as fd:
                 if os.fstat(fd).st_nlink != 1:

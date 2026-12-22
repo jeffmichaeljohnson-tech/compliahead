@@ -65,12 +65,15 @@ class _WindowsOS:
 
 
 class _LocalHandles:
-    """Use temporary real files and the host's locks. No Windows ACL emulation."""
+    """Use POSIX ownership, modes and locks. Native DACL checks require Windows."""
     @staticmethod
     @contextmanager
     def pin(path, *, private=None):
-        if not stat.S_ISDIR(path.lstat().st_mode):
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode):
             raise PermissionError("Not a directory")
+        if private is not None and (info.st_uid != os.geteuid() or info.st_mode & (0o077 if private else 0o022)):
+            raise PermissionError("Unexpected test directory access")
         yield path
 
     @staticmethod
@@ -82,6 +85,10 @@ class _LocalHandles:
     def regular(path, flags):
         fd = os.open(path, flags | os.O_NOFOLLOW, 0o600)
         try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or info.st_uid != os.geteuid() or info.st_mode & 0o077):
+                raise PermissionError("Expected a private test file")
             yield fd
         finally:
             os.close(fd)
@@ -93,7 +100,7 @@ class TransactionTests(unittest.TestCase):
         if os.name == "posix":
             self.enterContext(patch.object(windows_storage, "_validate_root", return_value=None))
             self.enterContext(patch.object(windows_storage, "native", _LocalHandles))
-            for module in (attribution_library, policy_monitor):
+            for module in (attribution_library, policy_monitor, windows_storage):
                 self.enterContext(patch.object(module, "os", _WindowsOS()))
             self.enterContext(patch.object(windows_access, "regular", _LocalHandles.regular))
         self.monitor = policy_monitor.PolicyMonitor(self.root)
@@ -106,11 +113,108 @@ class TransactionTests(unittest.TestCase):
     def test_absent_reads_never_create_files(self):
         for create_metadata in (False, True):
             if create_metadata:
-                (self.root / ".nomos42_data").mkdir()
+                windows_storage.native.make_directory(self.root / ".nomos42_data")
             before = set(self.root.rglob("*"))
             self.assertIsNone(self.monitor.read())
             self.assertEqual(self.library.index().records, ())
             self.assertEqual(set(self.root.rglob("*")), before)
+
+    def test_first_writer_provisions_metadata_for_other_stores(self):
+        from apps.autopilot import binder_organizer
+        from bootstrap import creator_connections, creator_standards
+        if os.name == "posix":
+            for module in (binder_organizer, creator_connections, creator_standards):
+                self.enterContext(patch.object(module, "os", _WindowsOS()))
+        for first in ("binder", "connections", "standard"):
+            root = self.root / first
+            root.mkdir()
+            base = root / ".nomos42_data"
+            with self.subTest(first=first):
+                if first == "binder":
+                    with binder_organizer.binder_synthesis_lock(root, base / "autopilot"):
+                        self.assertTrue(base.is_dir())
+                elif first == "connections":
+                    creator_connections.CreatorConnections(root).select("youtube_studio", "sample-channel", enabled=True)
+                else:
+                    revision = creator_standards.snapshot(root)["revision"]
+                    creator_standards.update(root, dict(action="set_standard", revision=revision, level="strict"))
+                    self.assertEqual(creator_standards.snapshot(root)["level"], "strict")
+                with windows_storage.native.pin(base, private=True):
+                    self.assertTrue(base.is_dir())
+                policy_monitor.PolicyMonitor(root).write(self.state, None)
+                attribution_library.AttributionLibrary(root).record(self.entry)
+
+    def test_shared_preference_cannot_be_read_or_replaced(self):
+        from bootstrap import creator_standards
+        if os.name == "posix":
+            self.enterContext(patch.object(creator_standards, "os", _WindowsOS()))
+        revision = creator_standards.snapshot(self.root)["revision"]
+        request = dict(action="set_standard", revision=revision, level="strict")
+        current = creator_standards.update(self.root, request)
+        path = self.root / ".nomos42_data/creator/standard.json"
+        saved = path.read_bytes()
+        if os.name == "nt":
+            path.unlink()
+            path.write_bytes(saved)  # Inherited access on a new file.
+        else:
+            path.chmod(0o644)
+        with self.assertRaises(PermissionError):
+            creator_standards.snapshot(self.root)
+        with self.assertRaises(PermissionError):
+            creator_standards.update(self.root, dict(action="set_standard", revision=current["revision"], level="balanced"))
+        self.assertEqual(path.read_bytes(), saved)
+
+    def test_installer_provisions_metadata_before_ledger(self):
+        from bootstrap import project_installer
+        if os.name == "posix":
+            self.enterContext(patch.object(project_installer, "os", _WindowsOS()))
+        original = project_installer.PersistentWormLedgerFIM
+        base = self.root / ".nomos42_data"
+
+        def open_ledger(root):
+            self.assertTrue(base.is_dir())
+            with windows_storage.native.pin(base, private=True):
+                return original(root)
+
+        with patch.object(project_installer, "PersistentWormLedgerFIM", side_effect=open_ledger) as ledger:
+            report = project_installer.bootstrap_project(self.root, answers_override=dict(
+                project_mode="GREENFIELD", actor_role="creator", compliance_tier="shield",
+                regional_industry_packs=["general_software"], core_values_mode="statutory_floor_only",
+                covenant_confirmation="I ACCEPT"))
+        ledger.assert_called_once_with(self.root)
+        self.assertEqual(report["status"], "BOOTSTRAPPED")
+        self.assertEqual(self.monitor.write(self.state, None), self.monitor.read())
+        self.library.record(self.entry)
+        self.assertEqual(self.library.index().records, (self.entry,))
+
+    def test_existing_metadata_with_rejected_access_remains_untouched(self):
+        from bootstrap import project_installer
+        if os.name == "posix":
+            self.enterContext(patch.object(project_installer, "os", _WindowsOS()))
+        folder = self.root / ".nomos42_data"
+        folder.mkdir()
+        existing = folder / "existing"
+        existing.write_bytes(b"keep")
+        pin = windows_storage.native.pin
+
+        def reject(path, *, private=None):
+            if path == folder and private is not None:
+                raise PermissionError("folder access")
+            return pin(path, private=private)
+
+        with patch.object(windows_storage.native, "pin", side_effect=reject):
+            with patch.object(project_installer, "PersistentWormLedgerFIM",
+                              side_effect=AssertionError("Unexpected ledger access")) as ledger:
+                with self.assertRaisesRegex(PermissionError, "folder access"):
+                    project_installer.bootstrap_project(self.root, questionnaire_result={"project_mode": "GREENFIELD"})
+                ledger.assert_not_called()
+            with self.assertRaisesRegex(PermissionError, "folder access"):
+                windows_storage.initialize_metadata(self.root)
+            with self.assertRaisesRegex(PermissionError, "folder access"):
+                with windows_storage.creator_directory(self.root, create=True):
+                    self.fail("Unexpected access")
+        self.assertEqual(list(folder.iterdir()), [existing])
+        self.assertEqual(existing.read_bytes(), b"keep")
 
     def test_concurrent_writers_and_stale_revision(self):
         def write(i):

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
-from bootstrap.policy_monitor import policy_location
+from bootstrap.policy_monitor import policy_location, read_policy_document
 from bootstrap.repo_recon import scan_target_project, selected_folder_parts, selected_folder_roots
 
 inferred_anger_or_yelling: bool = False
@@ -192,7 +192,8 @@ def compute_scope_mtime_digest(
             for fname in sorted(filenames):
                 fpath = os.path.join(dirpath, fname)
                 rel = os.path.relpath(fpath, ws)
-                if count >= limit and policy_location(rel) is None:
+                policy = policy_location(rel)
+                if count >= limit and policy is None:
                     continue
                 try:
                     st = os.lstat(fpath)
@@ -201,6 +202,14 @@ def compute_scope_mtime_digest(
                 if not stat.S_ISREG(st.st_mode):
                     continue
                 digest.update(f"{rel}\0{st.st_mtime_ns}\0{st.st_ctime_ns}\0{st.st_size}\n".encode("utf-8", "surrogateescape"))
+                if policy is not None:
+                    # Windows creation time can stay fixed across same-size edits.
+                    try:
+                        raw, _ = read_policy_document(Path(fpath), ws, st)
+                    except (OSError, ValueError):
+                        digest.update(b"unreadable\0")
+                    else:
+                        digest.update(b"policy\0" + hashlib.sha256(raw).digest())
                 count += 1
                 if count == limit:
                     digest.update(b"BOUNDED_FILE_COUNT_REACHED\n")

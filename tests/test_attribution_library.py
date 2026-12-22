@@ -41,10 +41,18 @@ class AttributionLibraryTests(unittest.TestCase):
             destination="youtube_studio",
         )
 
+    def make_metadata(self):
+        if os.name == "nt":
+            from bootstrap.windows_access import make_directory
+            make_directory(self.metadata)
+        else:
+            self.metadata.mkdir(mode=0o755)
+            self.metadata.chmod(0o755)
+
     def test_round_trip_preserves_exact_credit_and_scope(self):
         self.assertEqual(self.library.index().records, ())
         self.assertFalse(self.metadata.exists())
-        self.metadata.mkdir(mode=0o755)
+        self.make_metadata()
         self.library.record(self.record)
         self.library.record(self.record)
         snapshot = AttributionLibrary(self.root).index()
@@ -162,7 +170,7 @@ class AttributionLibraryTests(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(), corrupt)
 
     def test_nonregular_and_shared_storage_is_rejected(self):
-        self.metadata.mkdir(mode=0o755)
+        self.make_metadata()
         self.data.mkdir(mode=0o755)
         with self.assertRaises(PermissionError):
             self.library.record(self.record)

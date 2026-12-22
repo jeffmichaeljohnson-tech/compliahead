@@ -1,5 +1,6 @@
 """Processing choices require both local opt-in and a current trusted host."""
 from dataclasses import replace
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -63,7 +64,12 @@ class ProcessingTests(Project,unittest.TestCase):
                 self.choose("cloud",revision=before["revision"])
         self.assertFalse(self.host.sent)
         path = self.root/".nomos42_data/creator/processing.json"
-        self.assertEqual(path.stat().st_mode & 0o777,0o600)
+        if os.name == "nt":
+            from bootstrap.windows_access import regular
+            with regular(path, os.O_RDONLY) as fd:
+                self.assertEqual(os.fstat(fd).st_nlink, 1)
+        else:
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
         for term in ("Example processor","grant1","sample"):
             self.assertNotIn(term,path.read_text())
 

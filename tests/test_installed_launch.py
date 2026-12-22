@@ -28,8 +28,9 @@ class InstalledLaunchTests(unittest.TestCase):
                 self.assertFalse(Path(name).is_absolute() or ".." in Path(name).parts)
                 self.assertTrue(name == Path(name).name or name.startswith("Start CompliAhead.app/Contents/"))
             bundle.extractall(self.folder)
-        self.env = dict(HOME=str(self.base), TMPDIR=str(self.base), PATH=os.defpath, PIP_CONFIG_FILE=os.devnull,
-                        PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_NO_CACHE_DIR="1")
+        self.env = dict.fromkeys(("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP"), str(self.base))
+        self.env.update(PATH=os.defpath, PIP_CONFIG_FILE=os.devnull, PIP_NO_INDEX="1",
+                        PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_NO_CACHE_DIR="1")
         for key in ("SYSTEMROOT", "WINDIR"):
             if key in os.environ:
                 self.env[key] = os.environ[key]
@@ -44,6 +45,13 @@ class InstalledLaunchTests(unittest.TestCase):
 
     def setup_command(self, *args, code=0):
         return self.command(sys.executable, "-I", "-B", str(self.folder / "setup_compliahead.py"), *args, code=code)
+
+    def test_installer_child_uses_disposable_profile_and_temp(self):
+        script = ("import json, os, tempfile; from pathlib import Path; "
+                  "print(json.dumps([str(Path.home()), tempfile.gettempdir(), "
+                  "os.environ['USERPROFILE'], os.environ['TEMP'], os.environ['TMP']]))")
+        paths = json.loads(self.command(sys.executable, "-I", "-B", "-c", script))
+        self.assertEqual([Path(p).resolve() for p in paths], [self.base] * 5)
 
     def test_changed_and_missing_payloads_stop_before_installation(self):
         self.setup_command("--project", str(self.folder), code=2)

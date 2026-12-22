@@ -12,7 +12,7 @@ import time
 
 from bootstrap.compliance_modes import resolve_locked_governance_tier
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
-from bootstrap.fs_file_lock import exclusive_file_lock
+from bootstrap.fs_file_lock import exclusive_file_lock, lock_fd
 from bootstrap.release_decision import Delivery, PersonalException, Rule, assess
 
 
@@ -45,6 +45,20 @@ def _path(root, name):
     return path
 
 
+@contextmanager
+def _preference_file(root, path):
+    if os.name == "nt":
+        from bootstrap.windows_storage import creator_directory, native
+        with creator_directory(root, create=False) as folder:
+            with native.regular(folder / path.name, os.O_RDONLY) as fd:
+                with os.fdopen(fd, "rb", closefd=False) as f:
+                    yield f
+        return
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as f:
+        yield f
+
+
 def read_private(root, name):
     path = _path(root, name)
     try:
@@ -52,8 +66,7 @@ def read_private(root, name):
     except FileNotFoundError:
         return None
     _private(info)
-    with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-                           | getattr(os, "O_NONBLOCK", 0)), "rb") as f:
+    with _preference_file(root, path) as f:
         _private(os.fstat(f.fileno()))
         if not os.path.samestat(info, os.fstat(f.fileno())) or not 0 < info.st_size <= 8192:
             raise ValueError("Preference changed")
@@ -70,8 +83,15 @@ def read_private(root, name):
 @contextmanager
 def locked(root, name):
     path = _path(root, name)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = path.with_suffix(".lock")
+    if os.name == "nt":
+        from bootstrap.windows_storage import creator_directory, native
+        with creator_directory(root, create=True) as folder:
+            with native.regular(folder / lock.name, os.O_CREAT | os.O_RDWR) as fd:
+                with lock_fd(fd, timeout_sec=1):
+                    yield
+        return
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     verify_no_symlink_ancestors(lock)
     if os.path.lexists(lock):
         _private(lock.lstat())
@@ -83,7 +103,14 @@ def locked(root, name):
 
 
 def save_private(root, name, data):
-    write_regular_file_atomic(_path(root, name), json.dumps(data, sort_keys=True), root_boundary=Path(root).absolute())
+    path = _path(root, name)
+    payload = json.dumps(data, sort_keys=True)
+    if os.name == "nt":
+        from bootstrap.windows_storage import creator_directory, replace as replace_state
+        with creator_directory(root, create=False) as folder:
+            replace_state(folder, path.name, payload.encode("utf-8"))
+        return
+    write_regular_file_atomic(path, payload, root_boundary=Path(root).absolute())
 
 
 def _initial(root):

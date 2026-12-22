@@ -34,7 +34,9 @@ class DesktopTools(unittest.TestCase):
             self.server = json.loads(z.read("mcp.json"))["mcpServers"][NAME]
 
     def exchange(self, calls, *, cwd=None, **values):
-        env = dict(PATH=os.defpath, HOME=str(self.base), TMPDIR=str(self.base), **values)
+        env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
+        env.update(dict.fromkeys(("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP"), str(self.base)))
+        env.update(PATH=os.defpath, **values)
         data = "".join((s if isinstance(s, str) else json.dumps(s)) + "\n" for s in calls)
         args = [s.replace("${PLUGIN_ROOT}", str(self.plugin)) for s in self.server["args"]]
         proc = subprocess.run([sys.executable, *args], cwd=cwd or self.project, env=env, text=True,
@@ -81,7 +83,7 @@ class DesktopTools(unittest.TestCase):
         from apps.autopilot.os_service import persist_autopilot_state
         from bootstrap.project_installer import bootstrap_project
         from unittest.mock import patch
-        with patch.dict(os.environ, {"HOME": str(self.base), "TMPDIR": str(self.base)}):
+        with patch.dict(os.environ, dict.fromkeys(("HOME", "USERPROFILE", "TMPDIR", "TEMP", "TMP"), str(self.base))):
             bootstrap_project(self.project, answers_override=dict(
                 actor_role="creator", compliance_tier="builder", project_mode="GREENFIELD",
                 regional_industry_packs=["general_software", "creator_c2pa_shield"],

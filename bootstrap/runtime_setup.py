@@ -51,6 +51,7 @@ def connection_settings(project, editor):
     if editor not in HOSTS or installation() != ("available", VERSION):
         raise ValueError("Check the runtime installation")
     project = Path(project)
+    project_path = _path(project)
     if project.is_symlink() or not project.is_dir() or project == project.parent:
         raise ValueError("Choose a project folder")
     executable = _path(sys.executable)
@@ -61,7 +62,7 @@ def connection_settings(project, editor):
     else:
         arguments = ["-I", _path(ROOT / "mcp/compliahead_mcp_server.py")]
     return dict(command=executable, args=arguments,
-                env={"COMPLIAHEAD_ROOT": _path(project), "COMPLIAHEAD_BRIDGE_NAME": editor})
+                env={"COMPLIAHEAD_ROOT": project_path, "COMPLIAHEAD_BRIDGE_NAME": editor})
 
 
 def main():

@@ -66,20 +66,26 @@ class _NoticeText(HTMLParser):
             self.parts.append(data)
 
 
+def _document_version(info):
+    return (info.st_dev, info.st_ino, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def read_policy_document(path: Path, root: Path, info: os.stat_result) -> tuple[bytes, str]:
     verify_no_symlink_ancestors(path, boundary=root)
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > POLICY_LIMIT:
         raise ValueError("Unsupported document")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     with os.fdopen(os.open(path, flags), "rb") as stream:
         opened = os.fstat(stream.fileno())
-        if not os.path.samestat(info, opened) or opened.st_nlink != 1:
+        if not os.path.samestat(info, opened) or opened.st_nlink != 1 or opened.st_size != info.st_size:
             raise ValueError("Document changed")
         raw = stream.read(POLICY_LIMIT + 1)
         after = os.fstat(stream.fileno())
+    # Compare each clock with itself. Windows can report different timestamps
+    # through a file descriptor and through the directory entry.
     if (not raw or len(raw) > POLICY_LIMIT or len(raw) != info.st_size or b"\0" in raw
-            or after.st_mtime_ns != info.st_mtime_ns or after.st_ctime_ns != info.st_ctime_ns
-            or not os.path.samestat(after, path.lstat())):
+            or _document_version(after) != _document_version(opened)
+            or _document_version(path.lstat()) != _document_version(info)):
         raise ValueError("Incomplete document")
     text = raw.decode("utf-8-sig")
     if not text.strip():

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from bootstrap.policy_monitor import PolicyMonitor, StaleReview, compare_documents
+from bootstrap.policy_monitor import PolicyMonitor, StaleReview, compare_documents, read_policy_document
 
 
 _DIGEST = "a" * 64
@@ -45,8 +45,12 @@ class PolicyMonitorTests(unittest.TestCase):
     def test_round_trip_and_revision(self):
         self.assertIsNone(self.monitor.read())
         self.assertFalse(self.metadata.exists())
-        self.metadata.mkdir(mode=0o755)
-        self.metadata.chmod(0o755)  # Make the fixture independent of the caller's umask.
+        if os.name == "nt":
+            from bootstrap.windows_access import make_directory
+            make_directory(self.metadata)
+        else:
+            self.metadata.mkdir(mode=0o755)
+            self.metadata.chmod(0o755)
         self.assertIsNone(self.monitor.read())
         self.assertFalse(self.folder.exists())
         draft = example_state()
@@ -81,6 +85,22 @@ class PolicyMonitorTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(update, ["CA", "CO"]))
         self.assertEqual([item for item in results if item is not None], [self.monitor.read()])
+
+    def test_document_checks_each_timestamp_source_for_changes(self):
+        from types import SimpleNamespace
+        path = self.root / "terms.md"
+        path.write_bytes(b"First\r\nSecond")
+        info = path.lstat()
+        fields = {key: getattr(info, key) for key in ("st_dev", "st_ino", "st_nlink", "st_size", "st_mtime_ns")}
+        handle = SimpleNamespace(**fields, st_ctime_ns=info.st_ctime_ns + 100)
+        changed = SimpleNamespace(**fields, st_ctime_ns=info.st_ctime_ns + 200)
+        with patch("os.fstat", return_value=handle):
+            self.assertEqual(read_policy_document(path, self.root, info)[0], path.read_bytes())
+        with patch("os.fstat", side_effect=[handle, changed]), self.assertRaises(ValueError):
+            read_policy_document(path, self.root, info)
+        path.write_bytes(b"Changed")
+        with self.assertRaises(ValueError):
+            read_policy_document(path, self.root, info)
 
     def test_concurrent_initialization(self):
         self._assert_single_write(None)

@@ -1,9 +1,11 @@
 """Offline runtime inventory tests using inert temporary entries."""
 from hashlib import sha256
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from readiness.bundled_runtime import FOLDER, INDEX, LIBRARY, PROGRAM, inventory, verify_bundle
@@ -42,6 +44,21 @@ class RuntimeInventoryTests(unittest.TestCase):
         self.program.unlink()
         with self.assertRaises(ValueError):
             verify_bundle(self.root, self.digest)
+
+    def test_offline_inventory_checks_payload_without_posix_mode(self):
+        self.program.chmod(0o600)
+        if os.name == "posix":
+            with self.assertRaisesRegex(ValueError, "Incomplete runtime"):
+                verify_bundle(self.root, self.digest)
+        with patch("readiness.bundled_runtime.os") as platform:
+            platform.name = "nt"
+            self.assertEqual(verify_bundle(self.root, self.digest), self.program)
+            self.program.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Runtime changed"):
+                verify_bundle(self.root, self.digest)
+            self.program.unlink()
+            with self.assertRaisesRegex(ValueError, "Incomplete runtime"):
+                verify_bundle(self.root, self.digest)
 
     def test_inventory_changed_and_extra_module(self):
         with self.assertRaises(ValueError):

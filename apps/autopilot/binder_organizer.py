@@ -1,7 +1,7 @@
 """Scope-aware scan workers and evidence generation."""
 from __future__ import annotations
 
-import contextlib, hashlib, json, os, stat, threading, time  # noqa: E401
+import contextlib, hashlib, json, os, threading, time  # noqa: E401
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Iterator
@@ -17,7 +17,7 @@ from apps.autopilot.workspace_scope import (
     load_saved_autopilot_settings, normalize_selected_folders, normalize_regions,
 )
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
-from bootstrap.fs_file_lock import lock_fd
+from bootstrap.fs_file_lock import exclusive_file_lock
 from bootstrap.publish_gate import evaluate_project_publish_readiness
 from bootstrap.repo_recon import scan_target_project
 from bootstrap.policy_review import observe_cycle, policy_inventory, watch_signature
@@ -35,33 +35,24 @@ BINDER_LOCK_NAME = ".binder_synthesis.lock"
 @contextlib.contextmanager
 def binder_synthesis_lock(workspace_root: Path, base_dir: Path) -> Iterator[None]:
     """Only the outermost call per thread opens and locks the file descriptor."""
-    with _SYNTHESIS_LOCK:
+    with _SYNTHESIS_LOCK, contextlib.ExitStack() as held:
         depths: dict[str, int] = _LOCK_STATE.__dict__.setdefault("depths", {})
         key = str(base_dir / BINDER_LOCK_NAME)
         depth = depths.get(key, 0)
-        fd, held = -1, contextlib.ExitStack()
         if depth == 0:
             verify_no_symlink_ancestors(base_dir, boundary=workspace_root)
+            if os.name == "nt" and base_dir.is_relative_to(workspace_root / ".nomos42_data"):
+                from bootstrap.windows_storage import initialize_metadata
+                initialize_metadata(workspace_root)
             base_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             verify_no_symlink_ancestors(base_dir, boundary=workspace_root)
-            fd = os.open(key, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), 0o600)
-            try:
-                if not stat.S_ISREG(os.fstat(fd).st_mode):
-                    raise PermissionError("BINDER_SYNTHESIS_LOCK_NOT_REGULAR_FILE")
-                held.enter_context(lock_fd(fd, timeout_sec=None))
-            except BaseException:
-                os.close(fd)
-                raise
+            held.enter_context(exclusive_file_lock(key, timeout_sec=None))
         depths[key] = depth + 1
         try:
             yield
         finally:
             if depth == 0:
                 depths.pop(key, None)
-                try:
-                    held.close()
-                finally:
-                    os.close(fd)
             else:
                 depths[key] = depth
 
