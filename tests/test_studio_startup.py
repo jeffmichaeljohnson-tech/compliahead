@@ -59,7 +59,7 @@ for (const query of ["?tab=inchat", "?tab=tab-simulator"]) {
 
 class StartupTests(unittest.TestCase):
     def test_initial_page_has_no_background_frame(self):
-        html = (STATIC / "index.html").read_text()
+        html = (STATIC / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("<iframe", html.lower())
         self.assertEqual(html.count('id="mcp-widget-slot"'), 1)
         self.assertIn('data-tab="tab-simulator"', html)

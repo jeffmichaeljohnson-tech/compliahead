@@ -111,6 +111,7 @@ def reproduce(root: Path) -> bytes:
         for name in ENTRIES:
             rel = source_path(name)
             meta = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            meta.create_system = 3  # Match the canonical release writer on every host.
             meta.compress_type = ZIP_DEFLATED
             meta.external_attr = (0o755 if name.startswith("scripts/") else 0o644) << 16
             archive.writestr(meta, _source(root, rel))

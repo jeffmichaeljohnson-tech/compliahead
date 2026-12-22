@@ -4,7 +4,8 @@ import unittest
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from unittest.mock import patch
+from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -36,7 +37,15 @@ class InventoryTests(unittest.TestCase):
             (stage / "governance/brand_tokens.json").write_text('{"slug":"fixture","version":"23.16.2"}')
             dist = stage / "dist"
             dist.mkdir()
-            built = build_openai_plugin_archive(stage, dist)
+            original = ZipInfo.__init__
+
+            def windows_default(info, *args, **kwargs):
+                original(info, *args, **kwargs)
+                info.create_system = 0
+
+            with patch.object(ZipInfo, "__init__", windows_default):
+                self.assertEqual(reproduce(stage), self.data)
+                built = build_openai_plugin_archive(stage, dist)
             self.assertEqual(Path(built["openai_plugin_zip_path"]).read_bytes(), self.data)
             inventory(self.data, stage)
             (stage / PLUGIN / "extra.txt").write_text("sample")
@@ -49,6 +58,16 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(len(report["external_runtime"]["tool_definitions"]), 9)
         self.assertEqual(report["hook_events"]["PreToolUse"], "scripts/hook_runner.py")
         self.assertEqual(report["bridge"]["compliahead-autopilot"], "./scripts/run_mcp_bridge.py")
+
+    def test_candidate_preserves_script_modes_and_source_bytes(self):
+        with ZipFile(BytesIO(self.data)) as archive:
+            for member in archive.infolist():
+                name = member.filename
+                with self.subTest(name=name):
+                    self.assertEqual(member.create_system, 3)
+                    executable = name in ("scripts/run_mcp_bridge.py", "scripts/hook_runner.py")
+                    self.assertEqual(member.external_attr >> 16, 0o755 if executable else 0o644)
+                    self.assertEqual(archive.read(member), (ROOT / source_path(name)).read_bytes())
 
     def test_trailing_data(self):
         with self.assertRaisesRegex(ValueError, "digest"):

@@ -9,8 +9,8 @@ STATIC = Path(__file__).resolve().parents[1] / "apps/command_center/static"
 
 class OverviewUITests(unittest.TestCase):
     def test_first_scan_controls_use_explicit_project_paths(self):
-        page = (STATIC / "index.html").read_text()
-        source = (STATIC / "onboarding.js").read_text()
+        page = (STATIC / "index.html").read_text(encoding="utf-8")
+        source = (STATIC / "onboarding.js").read_text(encoding="utf-8")
         self.assertIn('id="first-scan" hidden', page)
         self.assertNotIn('class="ca-folder-chip selected"', page)
         self.assertIn('id="ca-folder-path"', page)
@@ -98,5 +98,5 @@ vm.runInNewContext(fs.readFileSync("creator_overview.js","utf8"),
   assert.match(get("overview-stamp").textContent,/unknown/);
 })().catch(error=>{console.error(error);process.exitCode=1});
 """
-        result = subprocess.run(["node", "-e", script], cwd=STATIC, capture_output=True, text=True, timeout=15)
+        result = subprocess.run(["node", "-e", script], cwd=STATIC, capture_output=True, encoding="utf-8", timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)

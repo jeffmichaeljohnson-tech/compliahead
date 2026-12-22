@@ -27,7 +27,7 @@ class PilotUITests(unittest.TestCase):
                     self.parents.pop()
 
         page = Sections()
-        page.feed((Path(__file__).resolve().parents[1] / "apps/command_center/static/index.html").read_text())
+        page.feed((Path(__file__).resolve().parents[1] / "apps/command_center/static/index.html").read_text(encoding="utf-8"))
         self.assertTrue(page.before_scan)
 
     @unittest.skipUnless(shutil.which("node"), "Node required for Studio UI tests")
@@ -86,5 +86,5 @@ assert.equal(stats.textContent,"");
 assert.equal(begin("review"),undefined);
 """
         static = Path(__file__).resolve().parents[1] / "apps/command_center/static"
-        result = subprocess.run(["node", "-e", script], cwd=static, capture_output=True, text=True, timeout=12)
+        result = subprocess.run(["node", "-e", script], cwd=static, capture_output=True, encoding="utf-8", timeout=12)
         self.assertEqual(result.returncode, 0, result.stderr)

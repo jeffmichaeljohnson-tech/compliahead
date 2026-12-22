@@ -1,4 +1,5 @@
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -49,9 +50,14 @@ class AttributionLibraryTests(unittest.TestCase):
         snapshot = AttributionLibrary(self.root).index()
         self.assertEqual(snapshot.records, (self.record,))
         self.assertNotIn(self.asset.data, self.file.read_bytes())
-        self.assertEqual(stat.S_IMODE(self.file.stat().st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE(self.data.stat().st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(self.metadata.stat().st_mode), 0o755)
+        if os.name == "nt":
+            from bootstrap.windows_access import pin, regular
+            with pin(self.data, private=True), regular(self.file, os.O_RDONLY) as fd:
+                self.assertEqual(os.fstat(fd).st_nlink, 1)
+        else:
+            self.assertEqual(stat.S_IMODE(self.file.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(self.data.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(self.metadata.stat().st_mode), 0o755)
         permitted = snapshot.lookup(
             replace(self.asset, name="renamed.png"), "description",
             destination="youtube_studio", account="fixture-channel",
@@ -160,7 +166,12 @@ class AttributionLibraryTests(unittest.TestCase):
         self.data.mkdir(mode=0o755)
         with self.assertRaises(PermissionError):
             self.library.record(self.record)
-        self.data.chmod(0o700)
+        if os.name == "nt":
+            from bootstrap.windows_access import make_directory
+            self.data.rmdir()
+            make_directory(self.data)
+        else:
+            self.data.chmod(0o700)
         self.file.mkdir()
         with self.assertRaises(PermissionError):
             self.library.index()

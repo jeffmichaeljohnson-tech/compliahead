@@ -9,6 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -87,6 +88,28 @@ class RecorderTests(unittest.TestCase):
         check(self.op, Counts(1, 1, 0, 0), *self.streams)
         with self.assertRaises(TraceError):
             check(self.op, Counts(0, 0, 0, 0), *self.streams)
+
+    def test_duplicate_requires_an_earlier_accepted_arrival(self):
+        for later_success in (False, True):
+            with self.subTest(later_success=later_success):
+                self.start()
+                self.assertFalse(self.send(replace(self.op, version="v2")))
+                self.sender.mark("attempt")
+                self.receiver.arrivals.mark("arrival")
+                self.receiver.arrivals.mark("duplicate")
+                if later_success:
+                    self.assertTrue(self.send())
+                self.close()
+                n = int(later_success)
+                with self.assertRaises(TraceError):
+                    check(self.op, Counts(2 + n, 2 + n, n, n), *self.streams)
+
+    def test_preview_cannot_pass_as_a_completed_send(self):
+        self.start("preview")
+        self.send()
+        self.close()
+        with self.assertRaises(TraceError):
+            check(self.op, Counts(1, 1, 1, 1), *self.streams)
 
     def test_missing_receipt(self):
         self.start()
@@ -201,6 +224,13 @@ class LoopbackTests(unittest.TestCase):
                     n = getattr(case, name + "_count")
                     check(op, Counts(n, n, n, n), *streams)
 
+    def test_loopback_does_not_require_a_host_name(self):
+        op = Operation(self.run, "allowed_a", "website", "v1")
+        with observe(self.root / "numeric", op) as streams:
+            with patch("socket.getfqdn", side_effect=AssertionError("Unexpected host lookup")):
+                with listen(Receiver(*streams[1:])) as port:
+                    self.assertEqual(transfer(streams[0], port), 201)
+
     def test_new_process_rejects_retry_after_commit(self):
         path = self.root / "delivery"
         op = Operation(self.run, "allowed_a", "website", "v1")
@@ -209,18 +239,33 @@ class LoopbackTests(unittest.TestCase):
                 self.assertEqual(transfer(streams[0], port), 201)
         code = """
 import sys
+def progress(stage):
+    print(stage, file=sys.stderr, flush=True)
+progress("import")
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from readiness.launch_recorder import Operation, Receiver, listen, observe, transfer
 op = Operation(sys.argv[3], "allowed_a", "website", "v1")
+progress("reopen")
 with observe(Path(sys.argv[2]), op, resume=True) as streams:
+    progress("listen")
     with listen(Receiver(*streams[1:])) as port:
+        progress("transfer")
         print(transfer(streams[0], port))
+        progress("shutdown")
+    progress("flush")
     for stream in streams:
         stream.mark("close")
+progress("exit")
 """
-        reply = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(ROOT), str(path), self.run],
-                               capture_output=True, text=True, check=True, timeout=12)
+        try:
+            reply = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(ROOT), str(path), self.run],
+                                   capture_output=True, text=True, check=True, timeout=12)
+        except subprocess.TimeoutExpired as exc:
+            labels = b"import reopen listen transfer shutdown flush exit".split()
+            stages = (exc.stderr or b"").splitlines()
+            last = next((s for s in reversed(stages) if s in labels), b"startup")
+            self.fail(f"Retry exceeded 12 seconds at {last.decode()}")
         self.assertEqual(reply.stdout.strip(), "409")
         with observe(path, op, resume=True) as streams:
             self.assertEqual(streams[1].read(), ["open", "arrival", "arrival", "duplicate", "close"])

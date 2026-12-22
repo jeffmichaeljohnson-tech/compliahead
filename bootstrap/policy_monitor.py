@@ -194,7 +194,12 @@ def _validate(state: dict) -> None:
 
 
 @contextmanager
-def _directory(path: str | Path, *, parent: int | None = None, excluded_mode: int = 0):
+def _directory(path: str | Path, *, parent: int | Path | None = None, excluded_mode: int = 0):
+    if isinstance(parent, Path):
+        from bootstrap import windows_storage
+        with windows_storage.directory(parent / path) as directory:
+            yield directory
+        return
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
     try:
         if excluded_mode:
@@ -207,7 +212,12 @@ def _directory(path: str | Path, *, parent: int | None = None, excluded_mode: in
 
 
 @contextmanager
-def _file(directory: int, name: str, flags: int):
+def _file(directory: int | Path, name: str, flags: int):
+    if isinstance(directory, Path):
+        from bootstrap.windows_access import regular
+        with regular(directory / name, flags) as fd:
+            yield fd
+        return
     fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=directory)
     try:
         info = os.fstat(fd)
@@ -226,9 +236,16 @@ class PolicyMonitor:
         self._root = Path(os.path.abspath(root))
 
     @contextmanager
-    def _metadata(self, *, shared: bool, create: bool = False):
+    def _locked_state(self, *, shared: bool, create: bool = False):
+        if os.name == "nt":
+            from bootstrap import windows_storage
+            with windows_storage.metadata(self._root, create=create) as metadata:
+                with windows_storage.locked(metadata / "policy-review.lock",
+                                            metadata / _DIRECTORY, create=create) as present:
+                    yield metadata, self._read(metadata) if present else None
+            return
         if os.name != "posix":
-            raise OSError("Policy review storage requires POSIX directory support")
+            raise OSError("Unsupported policy storage platform")
         verify_no_symlink_ancestors(self._root)
         with _directory(self._root) as root:
             if create:
@@ -241,10 +258,10 @@ class PolicyMonitor:
             with _directory(".nomos42_data", parent=root, excluded_mode=0o022) as metadata:
                 # This lock covers first creation without making a read create files.
                 with lock_fd(metadata, shared=shared):
-                    yield metadata
+                    yield metadata, self._read(metadata)
 
     @staticmethod
-    def _read(metadata: int) -> dict | None:
+    def _read(metadata: int | Path) -> dict | None:
         try:
             with _directory(_DIRECTORY, parent=metadata, excluded_mode=0o077) as directory:
                 try:
@@ -254,6 +271,8 @@ class PolicyMonitor:
                 except FileNotFoundError:
                     raise ValueError("Policy review state is missing") from None
         except FileNotFoundError:
+            if isinstance(metadata, Path):
+                raise ValueError("Policy review directory disappeared during read") from None
             return None
         if len(payload) > _MAX_BYTES:
             raise ValueError("Policy review state exceeds its storage limit")
@@ -266,8 +285,8 @@ class PolicyMonitor:
 
     def read(self) -> dict | None:
         try:
-            with self._metadata(shared=True) as metadata:
-                return self._read(metadata)
+            with self._locked_state(shared=True) as (_, current):
+                return current
         except FileNotFoundError as error:
             if error.filename == ".nomos42_data":
                 return None
@@ -282,10 +301,14 @@ class PolicyMonitor:
         if len(payload) > _MAX_BYTES:
             raise ValueError("Policy review state exceeds its storage limit")
         try:
-            with self._metadata(shared=False, create=expected_revision is None) as metadata:
-                current = self._read(metadata)
+            with self._locked_state(shared=False, create=expected_revision is None) as (metadata, current):
                 if expected_revision != (current["revision"] if current is not None else None):
                     raise StaleReview("Policy review has changed")
+                if isinstance(metadata, Path):
+                    from bootstrap import windows_storage
+                    with windows_storage.directory(metadata / _DIRECTORY, initial=current is None) as directory:
+                        windows_storage.replace(directory, _STATE_FILE, payload)
+                    return result
                 if current is None:
                     os.mkdir(_DIRECTORY, mode=0o700, dir_fd=metadata)
                 try:

@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import stat
 import sys
@@ -55,9 +56,14 @@ class PolicyMonitorTests(unittest.TestCase):
         updated = self.monitor.write(draft, created["revision"])
         self.assertEqual({**draft, "revision": updated["revision"]}, self.monitor.read())
         self.assertNotEqual(created["revision"], updated["revision"])
-        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE(self.folder.stat().st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(self.metadata.stat().st_mode), 0o755)
+        if os.name == "nt":
+            from bootstrap.windows_access import pin, regular
+            with pin(self.folder, private=True), regular(self.path, os.O_RDONLY) as fd:
+                self.assertEqual(os.fstat(fd).st_nlink, 1)
+        else:
+            self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(self.folder.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(self.metadata.stat().st_mode), 0o755)
         with self.assertRaises(StaleReview):
             self.monitor.write(draft, created["revision"])
         self.assertEqual(updated, self.monitor.read())
@@ -100,13 +106,25 @@ class PolicyMonitorTests(unittest.TestCase):
 
     def test_unsafe_permissions_are_rejected(self):
         created = self.monitor.write(example_state(), None)
-        self.path.chmod(0o644)
+        if os.name == "nt":
+            # Ordinary creation inherits the parent's permissions instead of
+            # explicitly protecting the individual object.
+            original = self.path.read_bytes()
+            self.path.unlink()
+            self.path.write_bytes(original)
+        else:
+            self.path.chmod(0o644)
         with self.assertRaises(PermissionError):
             self.monitor.read()
         with self.assertRaises(PermissionError):
             self.monitor.write(example_state(), created["revision"])
-        self.path.chmod(0o600)
-        self.folder.chmod(0o755)
+        if os.name == "nt":
+            self.path.unlink()
+            self.folder.rmdir()
+            self.folder.mkdir()
+        else:
+            self.path.chmod(0o600)
+            self.folder.chmod(0o755)
         with self.assertRaises(PermissionError):
             self.monitor.read()
 

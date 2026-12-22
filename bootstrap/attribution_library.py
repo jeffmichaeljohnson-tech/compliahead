@@ -113,7 +113,12 @@ def _check_private(info: os.stat_result) -> None:
 
 
 @contextmanager
-def _regular_file(directory: int, name: str, flags: int, *, snapshot: bool = False):
+def _regular_file(directory: int | Path, name: str, flags: int, *, snapshot: bool = False):
+    if isinstance(directory, Path):
+        from bootstrap.windows_access import regular
+        with regular(directory / name, flags) as fd:
+            yield fd
+        return
     flags |= os.O_NOFOLLOW | os.O_NONBLOCK
     try:
         fd = os.open(name, flags, 0o600, dir_fd=directory)
@@ -160,8 +165,14 @@ class AttributionLibrary:
 
     @contextmanager
     def _directory(self, *, create: bool = False):
+        if os.name == "nt":
+            from bootstrap import windows_storage
+            with windows_storage.metadata(self._root, create=create) as metadata:
+                with windows_storage.directory(metadata / _DIRECTORY, create=create) as directory:
+                    yield directory
+            return
         if os.name != "posix":
-            raise OSError("Private attribution storage requires POSIX directory support")
+            raise OSError("Unsupported attribution storage platform")
         verify_no_symlink_ancestors(self._root)
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         root = os.open(self._root, flags)
@@ -173,12 +184,14 @@ class AttributionLibrary:
             os.close(root)
 
     @staticmethod
-    def _read(directory: int) -> list[RightsEvidence]:
+    def _read(directory: int | Path) -> list[RightsEvidence]:
         try:
             with _regular_file(directory, _RECORDS, os.O_RDONLY, snapshot=True) as fd:
                 with os.fdopen(fd, "rb", closefd=False) as stream:
                     payload = stream.read(_MAX_BYTES + 1)
         except FileNotFoundError:
+            if isinstance(directory, Path):
+                raise ValueError("Attribution snapshot disappeared during read") from None
             return []
         if len(payload) > _MAX_BYTES:
             raise ValueError("Attribution library exceeds its storage limit")
@@ -201,7 +214,7 @@ class AttributionLibrary:
         return records
 
     @staticmethod
-    def _write(directory: int, records: list[RightsEvidence]) -> None:
+    def _write(directory: int | Path, records: list[RightsEvidence]) -> None:
         if len(records) > _MAX_RECORDS:
             raise ValueError("Attribution library has reached its record limit")
         payload = json.dumps(
@@ -210,6 +223,10 @@ class AttributionLibrary:
         ).encode("utf-8")
         if len(payload) > _MAX_BYTES:
             raise ValueError("Attribution library exceeds its storage limit")
+        if isinstance(directory, Path):
+            from bootstrap import windows_storage
+            windows_storage.replace(directory, _RECORDS, payload)
+            return
         temp_name = f".attribution_library.{uuid4().hex}.tmp"
         created = False
         try:
@@ -229,29 +246,38 @@ class AttributionLibrary:
     def index(self) -> EvidenceIndex:
         try:
             with self._directory() as directory:
+                if isinstance(directory, Path):
+                    from bootstrap.windows_storage import locked
+                    with locked(directory / _LOCK, directory / _RECORDS, create=False) as present:
+                        return EvidenceIndex(tuple(self._read(directory)) if present else ())
                 return EvidenceIndex(tuple(self._read(directory)))
         except FileNotFoundError:
             return EvidenceIndex(())
 
     @contextmanager
-    def _locked_directory(self, *, create: bool = False):
+    def _locked_records(self, *, create: bool = False):
         with self._directory(create=create) as directory:
+            if isinstance(directory, Path):
+                from bootstrap.windows_storage import locked
+                with locked(directory / _LOCK, directory / _RECORDS, create=create) as present:
+                    if not present and not create:
+                        raise ValueError("No matching attribution evidence")
+                    yield directory, self._read(directory) if present else []
+                return
             with _regular_file(directory, _LOCK, os.O_RDWR | os.O_CREAT) as fd:
                 with lock_fd(fd):
-                    yield directory
+                    yield directory, self._read(directory)
 
     def record(self, item: RightsEvidence) -> None:
         item = decode_evidence(encode_evidence(item))
-        with self._locked_directory(create=True) as directory:
-            records = self._read(directory)
+        with self._locked_records(create=True) as (directory, records):
             if item not in records:
                 self._write(directory, [*records, item])
 
     def withdraw(self, item: RightsEvidence) -> None:
         item = decode_evidence(encode_evidence(item))
         try:
-            with self._locked_directory() as directory:
-                records = self._read(directory)
+            with self._locked_records() as (directory, records):
                 if item not in records:
                     raise ValueError("No matching attribution evidence")
                 records.remove(item)

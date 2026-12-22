@@ -3,12 +3,13 @@ from contextlib import contextmanager, ExitStack
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 from http.client import HTTPConnection
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 from io import BytesIO
 import json
 import os
 from pathlib import Path
 import re
+from socketserver import TCPServer
 import stat
 from threading import Thread
 from typing import BinaryIO
@@ -144,12 +145,18 @@ def check(op: Operation, expected: Counts, sender: Stream, receiver: Stream, sto
         required = "preview" if op.name == "preview" else "held"
         if sent != ["open", required, "close"]:
             raise TraceError("No completed hold or preview was observed")
-    elif "preview" in sent or "held" in sent:
+    elif op.name == "preview" or "preview" in sent or "held" in sent:
         raise TraceError("Unexpected send during a hold or preview")
     if counts != expected or counts.arrivals != counts.commits + sum(arrived.count(r) for r in REJECTIONS):
         raise TraceError(f"Observed {counts}, expected {expected}")
     if counts.commits > 1 or counts.receipts > counts.commits or counts.arrivals > counts.attempts:
         raise TraceError("Inconsistent delivery evidence")
+    # A duplicate is possible only after an earlier arrival was accepted.
+    # A later commit must not retroactively validate the first rejection.
+    if "duplicate" in arrived:
+        earlier = arrived[:arrived.index("duplicate") - 1]
+        if earlier.count("arrival") != 1 + sum(earlier.count(r) for r in REJECTIONS):
+            raise TraceError("Duplicate before accepted delivery")
     return counts
 
 
@@ -241,7 +248,9 @@ def listen(receiver: Receiver):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
-    class Server(HTTPServer):
+    # HTTPServer resolves the host name during bind. The fixture only needs
+    # a numeric loopback address and the ephemeral port from the OS.
+    class Server(TCPServer):
         def get_request(self):
             sock, address = super().get_request()
             sock.settimeout(2)
@@ -251,7 +260,7 @@ def listen(receiver: Receiver):
         thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
         thread.start()
         try:
-            yield server.server_port
+            yield server.server_address[1]
         finally:
             server.shutdown()
             thread.join()

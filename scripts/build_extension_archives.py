@@ -32,6 +32,7 @@ _OPC_MIME_BY_EXT: dict[str, str] = {
 
 def write_repro_zip_entry(zf: zipfile.ZipFile, arcname: str, payload: bytes, *, mode: int = 0o644) -> None:
     zi = zipfile.ZipInfo(filename=arcname, date_time=REPRO_ZIP_DT)
+    zi.create_system = 3  # Canonical Unix mode bits on every build host.
     zi.compress_type = zipfile.ZIP_DEFLATED
     zi.external_attr = (mode & 0o777) << 16
     zf.writestr(zi, payload)
