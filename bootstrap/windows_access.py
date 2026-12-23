@@ -94,7 +94,8 @@ def _sid(pointer):
         _free(text)
 
 
-def _user():
+def current_user_sid() -> str:
+    """Return the account SID from the current process token."""
     token = c.c_void_p()
     _require(_open_token(_process(), 8, c.byref(token)))  # TOKEN_QUERY
     try:
@@ -110,7 +111,7 @@ def _user():
 
 @contextmanager
 def _attributes(*, directory):
-    user = _user()
+    user = current_user_sid()
     flags = "OICI" if directory else ""
     descriptor = c.c_void_p()
     _require(_descriptor(f"O:{user}D:P(A;{flags};FA;;;{user})", 1, c.byref(descriptor), None))
@@ -145,7 +146,7 @@ def _access(handle, *, private):
             raise PermissionError("Storage requires an owner and a DACL")
         flags, revision = w.WORD(), w.DWORD()
         _require(_control(descriptor, c.byref(flags), c.byref(revision)))
-        _check_acl(_user(), _sid(owner), bool(flags.value & _SE_DACL_PROTECTED),
+        _check_acl(current_user_sid(), _sid(owner), bool(flags.value & _SE_DACL_PROTECTED),
                    _entries(acl), private=private)
     finally:
         _free(descriptor)

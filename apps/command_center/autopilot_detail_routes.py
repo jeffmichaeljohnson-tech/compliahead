@@ -7,6 +7,7 @@ onboarding draft that Slides 1-6 write and Views 2-3 read.
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import hashlib
 import hmac
 import json
@@ -216,9 +217,15 @@ def merge_and_save_onboarding_draft(workspace_root: Path, patch: dict[str, Any])
     draft_file = _draft_path(workspace_root)
     lock_file = draft_file.parent / ".onboarding_state.lock"
     verify_no_symlink_ancestors(lock_file, boundary=workspace_root)
-    draft_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    # Per-workspace in-process lock + cross-OS lockfile (`fcntl.flock` on POSIX, `msvcrt.locking` on Windows).
-    with workspace_rlock(workspace_root, "onboarding_draft"), exclusive_file_lock(lock_file, timeout_sec=10.0):
+    with workspace_rlock(workspace_root, "onboarding_draft"), ExitStack() as held:
+        if os.name == "nt":
+            # Onboarding can be the first writer. Use the binder's directory
+            # permissions and keep its handles open through the atomic save.
+            from bootstrap.windows_storage import autopilot_directory
+            held.enter_context(autopilot_directory(workspace_root))
+        else:
+            draft_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        held.enter_context(exclusive_file_lock(lock_file, timeout_sec=10.0))
         merged = {**load_onboarding_draft(workspace_root), **patch}
         write_regular_file_atomic(draft_file, json.dumps(merged, indent=2, sort_keys=True) + "\n", root_boundary=workspace_root)
         return merged

@@ -3,6 +3,7 @@ from dataclasses import replace
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import subprocess
 import sys
 import unittest
@@ -13,9 +14,30 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from apps.autopilot import correction_history, media_progress as progress
-from bootstrap import launch_bundle
+from bootstrap import correction_preferences as preferences, launch_bundle, windows_access
 from bootstrap.release_assets import EvidenceStatus
 from tests import test_media_corrections as base
+
+
+class OwnerTests(unittest.TestCase):
+    def test_windows_choices_follow_the_account_and_destination(self):
+        source = SimpleNamespace(monitor_host_id="host", monitor_project="sample", monitor_actor="one")
+        with patch.object(preferences, "os", SimpleNamespace(name="nt")), \
+                patch.object(windows_access, "current_user_sid", return_value="S-1-5-21-101") as sid:
+            first = preferences.owner("scope", "video", source)
+            self.assertTrue(preferences.token(first))
+            self.assertEqual(first, preferences.owner("scope", "video", source))
+            self.assertNotEqual(first, preferences.owner("scope", "website", source))
+            sid.return_value = "S-1-5-21-102"
+            self.assertNotEqual(first, preferences.owner("scope", "video", source))
+            sid.side_effect = PermissionError("Unavailable account")
+            with self.assertRaises(PermissionError):
+                preferences.owner("scope", "video", source)
+
+    def test_existing_posix_choices_keep_their_owner(self):
+        with patch.object(preferences, "os", SimpleNamespace(name="posix", getuid=lambda: 321)):
+            self.assertEqual(preferences.owner("scope", "video", None),
+                             preferences._revision("creator-corrections-v1", "scope", "video", 321, None))
 
 
 class HistoryTests(base.Project, unittest.TestCase):

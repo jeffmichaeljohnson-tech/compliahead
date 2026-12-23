@@ -13,7 +13,12 @@ MAX_EXPORTS = 64
 
 
 def owner(scope, use, source):
-    return _revision("creator-corrections-v1", scope, use, os.getuid(), identity(source))
+    if os.name == "nt":
+        from bootstrap.windows_access import current_user_sid
+        account = current_user_sid()
+    else:
+        account = os.getuid()
+    return _revision("creator-corrections-v1", scope, use, account, identity(source))
 
 
 def token(value):

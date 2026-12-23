@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from apps.autopilot import binder_organizer, correction_history, media_cache, media_discovery as media
 from apps.autopilot import media_index, media_progress as progress
 from apps.autopilot.os_service import persist_autopilot_state
+from apps.command_center import autopilot_detail_routes as onboarding
 from bootstrap import policy_sources, windows_storage as storage, windows_workspace as workspace
 from bootstrap.fs_file_lock import FileLockTimeout
 from readiness.creator_launch import _audio
@@ -39,7 +40,7 @@ def adapt(case):
         case.enterContext(patch.object(storage, "_validate_root", return_value=None))
         case.enterContext(patch.object(storage, "native", _Handles))
         windows = _WindowsOS()
-        for module in (media, policy_sources, binder_organizer, storage):
+        for module in (media, policy_sources, binder_organizer, storage, onboarding):
             case.enterContext(patch.object(module, "os", windows))
 
 
@@ -66,6 +67,50 @@ class WorkspaceTests(unittest.TestCase):
     def select(self, name="work"):
         persist_autopilot_state(self.root, dict(watch_scope="workspace_only",
             onboarding_profile=dict(selected_folders=[name])))
+
+    def test_first_onboarding_save_holds_checked_directory_through_write(self):
+        original_pin = storage.native.pin
+        original_write = onboarding.write_regular_file_atomic
+        held = []
+
+        @contextmanager
+        def pin(path, *, private=None):
+            with original_pin(path, private=private) as directory:
+                if path == self.folder and private is False:
+                    held.append(path)
+                    try:
+                        yield directory
+                    finally:
+                        held.pop()
+                else:
+                    yield directory
+
+        def write(path, *args, **kwargs):
+            self.assertIn(path.parent, held)
+            return original_write(path, *args, **kwargs)
+
+        with patch.object(storage.native, "pin", pin), \
+                patch.object(onboarding, "write_regular_file_atomic", side_effect=write) as save:
+            onboarding.merge_and_save_onboarding_draft(self.root, {"watch_scope": "workspace_only"})
+            merged = onboarding.merge_and_save_onboarding_draft(self.root, {"selected_folders": ["work"]})
+            self.assertEqual(save.call_count, 2)
+        self.assertFalse(held)
+        self.assertEqual(merged, {"watch_scope": "workspace_only", "selected_folders": ["work"]})
+        with binder_organizer.binder_synthesis_lock(self.root, self.folder):
+            self.assertEqual(onboarding.load_onboarding_draft(self.root), merged)
+
+    def test_onboarding_refuses_untrusted_existing_folder_before_writing(self):
+        self.folder.mkdir(parents=True)
+        original = storage.native.pin
+
+        def reject(path, *, private=None):
+            if path == self.folder and private is not None:
+                raise PermissionError("Unexpected child permissions")
+            return original(path, private=private)
+
+        with patch.object(storage.native, "pin", reject), self.assertRaises(PermissionError):
+            onboarding.merge_and_save_onboarding_draft(self.root, {"watch_scope": "workspace_only"})
+        self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_scope_and_digest(self):
         self.assertEqual(progress.advance(self.root), "inactive")
