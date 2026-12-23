@@ -1,0 +1,98 @@
+#credit-review,
+#credit-review :is(.credit-rows, .credit-row) {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+#credit-review[hidden],
+#credit-review [hidden],
+#credit-review :is(.credit-rows, #credit-review-summary):empty {
+  display: none;
+}
+
+#credit-review .card-title {
+  margin: 0;
+}
+
+#credit-review :is(.credit-bar, .credit-controls) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+#credit-review .credit-bar {
+  justify-content: space-between;
+}
+
+#credit-review .credit-muted {
+  color: var(--ca-fg-sub, var(--fg-muted));
+}
+
+#credit-review .credit-row {
+  padding: 12px;
+  border: 1px solid var(--ca-row-border, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--ca-row-bg, var(--bg-surface));
+}
+
+#credit-review h3 {
+  font-size: 14px;
+  min-width: 0;
+}
+
+#credit-review ul {
+  padding-inline-start: 1.25rem;
+}
+
+#credit-review .credit-review-needed {
+  color: var(--ca-warn, var(--warn));
+}
+
+#credit-review .credit-wording {
+  margin: 0;
+  min-width: 0;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--fg-primary);
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+  font: inherit;
+}
+
+#credit-review .btn-secondary {
+  justify-self: start;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 7px 10px;
+  text-align: start;
+}
+
+#credit-review .credit-picker {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
+#credit-review-files,
+#credit-review-status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#credit-review :is(button:focus-visible, .credit-picker:focus-within) {
+  outline: 2px solid var(--accent-sky);
+  outline-offset: 2px;
+}
+
+#credit-review :is(button:disabled, .credit-picker:has(:disabled)) {
+  opacity: 0.65;
+  cursor: default;
+}

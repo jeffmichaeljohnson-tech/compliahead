@@ -1,0 +1,24 @@
+#setup-guide .editor-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid #38546d;
+}
+#setup-guide .editor-option small {
+  display: block;
+  color: #b8cfe3;
+  font-size: 13px;
+}
+#setup-guide .editor-setup code {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #081b29;
+  color: #9ae9d6;
+  overflow-wrap: anywhere;
+}
+#setup-guide .editor-setup .guide-actions { margin-top: 16px; }
+#setup-guide .editor-setup .guide-next { margin-bottom: 10px; }

@@ -38,7 +38,7 @@ PLIST_DTD_PATH = b"www.apple.com/DTDs/PropertyList-1.0.dtd"
 def _validated_bundle_tokens(brand_tokens: dict[str, Any]) -> tuple[str, str, str]:
     codename = str(brand_tokens.get("codename") or "CompliAhead").strip()
     slug = str(brand_tokens.get("slug") or "compliahead").strip().lower()
-    version = str(brand_tokens.get("version") or "23.0.2").strip()
+    version = str(brand_tokens.get("version") or "23.16.2").strip()
     for val in (codename, slug, version):
         if any(unicodedata.category(ch) in {"Cc", "Cf", "Cs", "Co", "Cn"} for ch in val):
             raise ValueError("INVALID_CONTROL_OR_BIDI_IN_BRAND_TOKENS")
@@ -112,7 +112,7 @@ def build_macos_info_plist(brand_tokens: dict[str, Any], source_plist: Path | No
 
 
 def bundle_version_strings(version: str) -> tuple[str, str]:
-    """`23.0.2` -> (`23.0.2`, `230002`): numeric short version and an integer build number that grows with it."""
+    """`23.16.2` -> (`23.16.2`, `231602`): numeric short version and an integer build number that grows with it."""
     major, minor, patch = (int(p) for p in version.split("-", 1)[0].split("."))
     if minor > 99 or patch > 99:
         raise ValueError(f"UNSUPPORTED_BUNDLE_VERSION_COMPONENT:{version}")

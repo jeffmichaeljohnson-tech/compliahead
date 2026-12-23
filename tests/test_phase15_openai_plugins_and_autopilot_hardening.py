@@ -12,7 +12,7 @@ and Dual-Opus adversarial concurrency/escaping/wheel-mode remediations:
    `client_id` extraction on `POST /oauth/token`.
 4. Concurrent `build_full_audit_binder()` + `build_auditor_pack_zip_bytes()` race-freedom (skipping
    `.tmp` dotfiles), `os_service.py` control-char rejection & wheel-mode fallback, worker deregistration,
-   `brand-sync` alignment across 18 surfaces, and deterministic `compliahead-openai-plugin-23.0.2.zip`.
+   `brand-sync` alignment across 18 surfaces, and deterministic `compliahead-openai-plugin-23.16.2.zip`.
 5. `GET /v1/openapi.json` returns an OpenAPI 3.1 `paths` object (a dict keyed by route), matching the GPT Action YAML.
 6. Wave 5 Lane 3 adversarial pass: JSON/YAML OpenAPI parity, binder signer pinning (a real openssl P-256 signature), the
    binder-path symlink race, hostile REST/remote input answered with 4xx, deeply nested JSON on the REST and stdio servers,
@@ -47,7 +47,7 @@ from apps.autopilot.binder_organizer import (  # noqa: E402
     deregister_background_worker,
     get_or_create_background_worker,
 )
-from apps.autopilot.os_service import render_os_service_manifests  # noqa: E402
+from apps.autopilot.os_service import persist_autopilot_state, render_os_service_manifests  # noqa: E402
 from bootstrap.authority_signer import generate_private_pem, public_point_from_pem, sign_with_pem  # noqa: E402
 from bootstrap.brand_sync import verify_brand_surface_alignment  # noqa: E402
 from engine.integrity_ledger import PersistentWormLedgerFIM  # noqa: E402
@@ -174,10 +174,20 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
             self.assertIn(ev, hooks)
 
         with tempfile.TemporaryDirectory() as tmp:
-            ws = self._create_sandbox_ws(tmp)
+            ws = Path(tmp).resolve()
+            organizer = AutopilotOrganizer.from_saved_state(ws)
             code0, start_res = run_hook_event("session-start", {}, workspace_root=ws)
             self.assertEqual(code0, 0)
             self.assertTrue(start_res["continue"])
+            self.assertEqual(start_res["status"], "WAITING_FOR_SCAN")
+            self.assertEqual(start_res["binder_items_ready"], 0)
+            self.assertFalse(organizer.summary_path.exists())
+
+            organizer.build_full_audit_binder()
+            with mock.patch.object(AutopilotOrganizer, "build_full_audit_binder", side_effect=AssertionError):
+                code0, start_res = run_hook_event("session-start", {}, workspace_root=ws)
+            self.assertEqual(code0, 0)
+            self.assertEqual(start_res["status"], "SCAN_COMPLETE")
             self.assertEqual(start_res["binder_items_ready"], 5)
 
             # Unverified git push is automatically blocked by PreToolUse hook!
@@ -189,6 +199,49 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
             self.assertEqual(code_blk, 2)
             self.assertFalse(blk_res["continue"])
             self.assertEqual(blk_res["decision"], "block")
+
+    def test_codex_hook_sync_requires_saved_opt_in_and_scope(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            (ws / "selected").mkdir()
+            state = {"installed": False, "watch_scope": "workspace_only", "cpu_mode": "balanced",
+                     "onboarding_profile": {"selected_folders": ["selected"], "regions": ["eu"]}}
+            for event in ("post-tool", "stop"):
+                for candidate in (state, {**state, "installed": True, "onboarding_profile": {}}):
+                    persist_autopilot_state(ws, candidate)
+                    with mock.patch.object(AutopilotOrganizer, "build_full_audit_binder", side_effect=AssertionError):
+                        code, response = run_hook_event(event, {}, workspace_root=ws)
+                    self.assertEqual(code, 0)
+                    self.assertFalse(response["binder_synced"])
+            persist_autopilot_state(ws, {**state, "installed": True})
+            code, response = run_hook_event("post-tool", {}, workspace_root=ws)
+            self.assertEqual(code, 0)
+            self.assertTrue(response["binder_synced"])
+            summary = AutopilotOrganizer.from_saved_state(ws).cached_summary()
+            self.assertEqual(summary["status"], "PARTIAL")
+            self.assertEqual(summary["scan_scope"]["selected_folders"], ["selected/"])
+            self.assertEqual(summary["regions"], ["eu"])
+
+    def test_codex_hook_applies_publish_gate_to_file_tool_command_aliases(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            for key in ("command", "CommandLine", "cmd", "Cmd"):
+                with self.subTest(key=key), mock.patch("bootstrap.publish_gate.evaluate_project_publish_readiness") as evaluate:
+                    evaluate.return_value = {"allowed": False, "is_publishing_command": True, "blocking_reasons": ["SYNTHETIC_PUBLISH_GATE"]}
+                    payload = {"tool_name": "write_file", "tool_input": {"path": "example.txt", key: ["git", "push"]}}
+                    code, response = run_hook_event("pre-tool", payload, workspace_root=ws)
+                    evaluate.assert_called_once_with(ws, command_line="git push")
+                    self.assertEqual(code, 2)
+                    self.assertIn("SYNTHETIC_PUBLISH_GATE", response["reason"])
+
+    def test_codex_standalone_hook_checks_wrapped_publish_surfaces(self) -> None:
+        with mock.patch("platforms.codex_plugin.scripts.hook_runner.importlib.import_module", side_effect=ModuleNotFoundError):
+            for command in ("env python3 -m social-upload", "bash -lc 'tiktok-uploader'", "pnpm exec git -C . push",
+                            "npx twine upload", "docker buildx build --push .", "git status", "echo ready"):
+                with self.subTest(command=command):
+                    code, response = run_hook_event("pre-tool", {"tool_input": {"Cmd": command}})
+                    self.assertEqual(code, 0 if command in ("git status", "echo ready") else 2)
+                    self.assertEqual(response["continue"], code == 0)
 
     def test_02_mandatory_mcp_safety_annotations_and_autopilot_binder_tool(self) -> None:
         ui_uri = "ui://compliahead/compliance-studio"
@@ -216,7 +269,10 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
             )
             assert stdio_resp is not None
             binder_data = json.loads(stdio_resp["result"]["content"][0]["text"])
-            self.assertEqual(binder_data["status"], "AUDIT_READY_24X7")
+            self.assertEqual(binder_data["status"], "SCAN_COMPLETE")
+            self.assertEqual(binder_data["scan_scope"]["mode"], "all_files")
+            self.assertEqual(binder_data["total_count"], 0)
+            self.assertIsNone(binder_data["completion_percent"])
             self.assertEqual(len(binder_data["binder_deliverables"]), 5)
 
             gw = RemoteMcpAppsGateway(workspace_root=ws)
@@ -387,7 +443,7 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             gw = DualModeOpenApiMcpGateway(workspace_root=self._create_sandbox_ws(tmp), bearer_token="b" * 40)
             code, spec = gw.dispatch_rest_request("GET", "/v1/openapi.json")
-        self.assertEqual((code, spec["openapi"], spec["info"]["version"]), (200, "3.1.0", "23.0.2"))
+        self.assertEqual((code, spec["openapi"], spec["info"]["version"]), (200, "3.1.0", "23.16.2"))
         self.assertIsInstance(spec["paths"], dict)
         expected = {
             "/v1/health": ("get", "getGatewayHealth"), "/v1/openapi.json": ("get", "getOpenApiDocument"),
@@ -396,7 +452,7 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
             "/v1/verify-binder": ("post", "verifyComplianceBinder"),
         }
         yaml_text = (ROOT / "platforms/agent_ecosystems/openapi_gpt_action.yaml").read_text(encoding="utf-8")
-        self.assertTrue(yaml_text.startswith("openapi: 3.1.0\n") and "  version: 23.0.2\n" in yaml_text)
+        self.assertTrue(yaml_text.startswith("openapi: 3.1.0\n") and "  version: 23.16.2\n" in yaml_text)
         for route, (method, op_id) in expected.items():
             with self.subTest(route=route):
                 op = spec["paths"][route][method]

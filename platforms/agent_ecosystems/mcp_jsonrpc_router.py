@@ -23,6 +23,7 @@ from typing import Any, Protocol
 
 from apps.autopilot.binder_organizer import AutopilotOrganizer
 from bootstrap.publish_gate import compute_project_tree_sha256, evaluate_project_publish_readiness
+from bootstrap.release_decision import command_review, scope_reason, screen_tool_command
 from bootstrap.questionnaire_wizard import ACCEPTED_CONFIRMATION_TOKENS, QUESTIONNAIRE_PHASES
 from engine import ScanContext
 from engine.exporters import EvidenceExporter
@@ -56,7 +57,10 @@ def _rpc_error(req_id: Any, code: int, message: str) -> dict[str, Any]:
 
 def _tool_result(req_id: Any, payload: dict[str, Any], *, is_error: bool = False) -> dict[str, Any]:
     text = json.dumps(payload, sort_keys=True, default=str)
-    return {"jsonrpc": "2.0", "id": req_id, "result": {"content": [{"type": "text", "text": text}], "isError": is_error}}
+    result = {"content": [{"type": "text", "text": text}], "isError": is_error}
+    if not is_error and "policy_review" in payload:
+        result["structuredContent"] = {"policy_review": payload["policy_review"]}
+    return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
 def _require_write_scope(scopes: frozenset[str] | None, action: str) -> None:
@@ -113,17 +117,37 @@ def resolve_workspace_target(workspace_root: Path, raw_target: Any) -> Path:
     return resolved
 
 
+def _scope_hold(root: Path, target: Path | None = None) -> dict[str, Any] | None:
+    reason = scope_reason(root)
+    if not reason and target is not None and target != root:
+        reason = scope_reason(target)
+    if reason:
+        return {"ready": False, "status": reason, "readiness_score_pct": None, "tree_sha256": None,
+                "blocking_reasons": [reason], "remediations": ["Review project folders in Setup."]}
+    return None
+
+
 def _run_tool(gw: _GatewayLike, name: str, args: dict[str, Any], ui_uri: str, scopes: frozenset[str] | None) -> dict[str, Any]:
     if name in BINDER_TOOL_NAMES:
         return verify_binder_payload(gw.workspace_root, args)
     if name in ("check_brand_alignment", "compliahead_brand_sync_check"):
         return brand_alignment_summary()
     if name in ("get_readiness_summary", "compliahead_readiness_status"):
-        return readiness_summary(gw.workspace_root)
+        from bootstrap.policy_review import agent_summary
+        return dict(readiness_summary(gw.workspace_root), policy_review=agent_summary(gw.workspace_root))
+    if name in ("verify_publish_readiness", "check_compliance_gaps"):
+        if hold := _scope_hold(gw.workspace_root):
+            return hold
     if name == "check_compliance_gaps":
         target = resolve_workspace_target(gw.workspace_root, args.get("target_path", ""))
+        if hold := _scope_hold(gw.workspace_root, target):
+            return hold
         readiness = evaluate_project_publish_readiness(target)
+        if hold := _scope_hold(gw.workspace_root, target):
+            return hold
         alerts = gw.ledger.verify_and_self_heal(auto_restore=False, fast_path=True)
+        if hold := _scope_hold(gw.workspace_root, target):
+            return hold
         is_ready = bool(readiness.get("allowed", False)) and not alerts
         return {
             "status": "PASSED" if is_ready else "GAPS_DETECTED", "ready": is_ready,
@@ -138,7 +162,9 @@ def _run_tool(gw: _GatewayLike, name: str, args: dict[str, Any], ui_uri: str, sc
         tool_label = str(args.get("tool_name") or name)[:128]  # schema maxLength; the stdio server truncates the same way
         ctx = ScanContext(action_type="MCP_REMOTE_SCAN", tool_name=tool_label, target_path=str(args.get("target_path", "")), content_text=str(args.get("content_text", "")))
         dec = gw.gate.evaluate_context(ctx)
-        return {"allowed": dec.allowed, "requires_stepup": dec.requires_stepup, "profile": dec.profile, "conformity": dec.conformity_banner, "findings": [f.__dict__ for f in dec.findings]}
+        outcome = {"allowed": dec.allowed, "requires_stepup": dec.requires_stepup, "profile": dec.profile,
+                   "conformity": dec.conformity_banner, "findings": [f.__dict__ for f in dec.findings]}
+        return screen_tool_command(gw.workspace_root, tool_label, ctx.content_text, outcome)
     if name == "start_compliance_questionnaire":
         return {
             "author": "Jeffrey Michael Johnson", "founder_covenant": "95/5 Human-AI Compliance Covenant",
@@ -153,11 +179,16 @@ def _run_tool(gw: _GatewayLike, name: str, args: dict[str, Any], ui_uri: str, sc
         clearance = evaluate_brand_trademark_clearance({"package.json": json.dumps({"name": cand})})
         return {"candidate_name": cand, "cleared": clearance.get("cleared", False), "engine_mode": clearance.get("engine_mode", "pure_stdlib"), "findings": clearance.get("findings", [])}
     if name == "verify_publish_readiness":
-        cmd = str(args.get("target_command", "git push"))
-        readiness = evaluate_project_publish_readiness(gw.workspace_root, command_line=cmd)
-        return {"target_command": cmd, "ready": bool(readiness.get("allowed", False)), "readiness_score_pct": readiness.get("readiness_score_pct", 0.0), "tree_sha256": compute_project_tree_sha256(gw.workspace_root), "blocking_reasons": list(readiness.get("blocking_reasons", [])), "remediations": list(readiness.get("remediations", []))}
+        readiness = command_review(gw.workspace_root, args.get("target_command", "git push"))
+        if hold := _scope_hold(gw.workspace_root):
+            return hold
+        checked = readiness.get("is_publishing_command") is True
+        return {"ready": checked and readiness["allowed"], "status": readiness["status"],
+                "readiness_score_pct": readiness.get("readiness_score_pct"),
+                "tree_sha256": compute_project_tree_sha256(gw.workspace_root) if checked else None,
+                "blocking_reasons": readiness["blocking_reasons"], "remediations": readiness.get("remediations", [])}
     if name in ("compliahead_autopilot_binder", "nomos_autopilot_binder"):
-        org = AutopilotOrganizer(gw.workspace_root)
+        org = AutopilotOrganizer.from_saved_state(gw.workspace_root)
         if bool(args.get("apply_fixes", False)):
             _require_write_scope(scopes, "apply_fixes=true")
             return org.apply_staged_autofixes()
@@ -196,7 +227,7 @@ def dispatch_mcp_jsonrpc(gw: _GatewayLike, req: Any, *, granted_scopes: frozense
     params = req.get("params") if isinstance(req.get("params"), dict) else {}
     ui_uri = str(gw.tokens.get("mcp_ui_resource_uri", "ui://compliahead/compliance-studio"))
     if method == "initialize":
-        info = {"name": str(gw.tokens.get("codename", "CompliAhead")), "version": "23.0.2", "title": str(gw.tokens.get("store_title", "CompliAhead"))}
+        info = {"name": str(gw.tokens.get("codename", "CompliAhead")), "version": "23.16.2", "title": str(gw.tokens.get("store_title", "CompliAhead"))}
         return {"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {"tools": {}, "resources": {}}, "serverInfo": info}}
     if method == "ping":
         return {"jsonrpc": "2.0", "id": req_id, "result": {}}

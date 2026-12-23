@@ -132,7 +132,7 @@ class TestConfigsDeeplinkReadmesAndPackaging(unittest.TestCase):
 
     def test_cursor_deeplink_is_deterministic_and_decodes(self) -> None:
         doc = _json(ROOT / "platforms/cursor_plugin/deeplink.json")
-        self.assertEqual((doc["name"], doc["version"]), ("compliahead", "23.0.2"))
+        self.assertEqual((doc["name"], doc["version"]), ("compliahead", "23.16.2"))
         self.assertEqual(doc["config_stdio"], {"command": "python3", "args": ["-I", "-m", WHEEL_MODULE]})
         self.assertEqual(doc["deeplink_stdio"], cursor_mcp_install_deeplink("compliahead", doc["config_stdio"]))
         self.assertEqual(doc["deeplink"], cursor_mcp_install_deeplink("compliahead", doc["config"]))

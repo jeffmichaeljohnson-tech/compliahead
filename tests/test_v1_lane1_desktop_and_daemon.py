@@ -162,7 +162,9 @@ class TestReentrantBinderSynthesisLock(unittest.TestCase):
 
     def test_apply_staged_autofixes_nests_build_without_deadlock(self) -> None:
         org = bo.AutopilotOrganizer(self.ws, cpu_mode="balanced")
-        self.assertEqual(self._run_with_timeout(org.apply_staged_autofixes)[0]["organizer"]["status"], "AUDIT_READY_24X7")
+        summary = self._run_with_timeout(org.apply_staged_autofixes)[0]["organizer"]
+        self.assertEqual(summary["status"], "SCAN_COMPLETE")
+        self.assertTrue(summary["binder_deliverables"])
         self.assertTrue(self._run_with_timeout(org.build_auditor_pack_zip_bytes)[0].startswith(b"PK"))
         cls = next(n for n in ast.parse(Path(bo.__file__).read_text(encoding="utf-8")).body if isinstance(n, ast.ClassDef) and n.name == "AutopilotOrganizer")
         for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ("build_full_audit_binder", "apply_staged_autofixes", "build_auditor_pack_zip_bytes")):

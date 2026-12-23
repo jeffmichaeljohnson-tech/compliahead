@@ -81,7 +81,9 @@ class TestMcpParityAndHomoglyphSpoofGuard(unittest.TestCase):
         r2 = handle_jsonrpc_request({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "nomos_autopilot_binder", "arguments": {"verify_only": True}}}, workspace_root=self.ws)
         assert r1 is not None and r2 is not None
         p1, p2 = json.loads(r1["result"]["content"][0]["text"]), json.loads(r2["result"]["content"][0]["text"])
-        self.assertEqual(p1["status"], "AUDIT_READY_24X7")
+        self.assertEqual(p1["status"], "SCAN_COMPLETE")
+        self.assertEqual(p1["scan_scope"], p2["scan_scope"])
+        self.assertEqual(p1["binder_deliverables"], p2["binder_deliverables"])
         self.assertEqual(p1["status"], p2["status"])
 
     def test_remote_router_homoglyph_refusal_tool_parity_and_write_scope(self) -> None:

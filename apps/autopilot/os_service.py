@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import plistlib
 import os
 import stat
 import subprocess
@@ -22,23 +23,15 @@ from pathlib import Path
 from typing import Any
 
 from apps.autopilot.service_manifests import (
-    ALLOWED_CLOUD_SCOPES,
-    ALLOWED_CPU_MODES,
-    ALLOWED_WATCH_SCOPES,
-    EPHEMERAL_ROOTS,
-    LAUNCH_AGENT_LABEL,
-    MACOS_FULL_DISK_URI,
-    _autopilot_dir,
-    _validate_workspace_path,
-    is_inside_ephemeral_root,
-    render_os_service_manifests,
-    select_service_python,
+    ALLOWED_CLOUD_SCOPES, ALLOWED_CPU_MODES, ALLOWED_WATCH_SCOPES,
+    EPHEMERAL_ROOTS, LAUNCH_AGENT_LABEL, MACOS_FULL_DISK_URI,
+    _autopilot_dir, _validate_workspace_path, is_inside_ephemeral_root, render_os_service_manifests, select_service_python,
 )
+from apps.autopilot.workspace_scope import load_saved_autopilot_settings, scope_details, normalize_selected_folders
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 
 inferred_anger_or_yelling: bool = False
 
-_DEFAULT_CLOUD_SCOPES: list[str] = ["github_readonly_pr", "cloud_infra_readonly", "openai_zk_sync"]
 _REG_BLOCKED = "EPHEMERAL_OR_DISABLED_OS_REGISTRATION_BLOCKED"
 _CODE_ROOT = Path(__file__).resolve().parents[2]
 
@@ -97,30 +90,16 @@ def _dir_identity(path: Path) -> tuple[int, int] | None:
 
 
 def detect_host_capabilities(workspace_root: Path) -> dict[str, Any]:
-    """Probe CPU core count, OS service manager, and macOS Full Disk Access readability."""
+    """Report system capabilities without enumerating personal folders."""
     ws = _validate_workspace_path(workspace_root)
     total_cores = max(1, int(os.cpu_count() or 4))
-    fda_readable = False
-    if sys.platform == "darwin":
-        tcc_probe = Path.home() / "Library" / "Safari"
-        try:
-            if tcc_probe.exists():
-                os.listdir(tcc_probe)
-                fda_readable = True
-        except OSError:
-            fda_readable = False
-        service_kind = "macos_launch_agent"
-    elif sys.platform.startswith("linux"):
-        service_kind = "linux_systemd_user"
-    elif sys.platform == "win32":
-        service_kind = "windows_task_scheduler"
-    else:
-        service_kind = "posix_background_daemon"
+    managers = {"darwin": "macos_launch_agent", "linux": "linux_systemd_user", "win32": "windows_task_scheduler"}
+    service_kind = managers.get(sys.platform, "posix_background_daemon")
 
     return {
         "platform": sys.platform, "service_manager": service_kind, "cpu_cores_total": total_cores,
         "cpu_cores_balanced": max(1, total_cores // 2), "macos_full_disk_uri": MACOS_FULL_DISK_URI,
-        "macos_full_disk_granted": fda_readable, "workspace_root": str(ws), "home_projects_hint": str(Path.home()),
+        "macos_full_disk_granted": None, "workspace_root": str(ws),
     }
 
 
@@ -128,12 +107,15 @@ def persist_autopilot_state(workspace_root: Path, state: dict[str, Any]) -> dict
     """Atomically write `autopilot_state.json` (regular file, no symlink traversal) and return the state."""
     ws = _validate_workspace_path(workspace_root)
     verify_no_symlink_ancestors(ws)
-    write_regular_file_atomic(_autopilot_dir(ws) / "autopilot_state.json", json.dumps(state, indent=2, sort_keys=True) + "\n", root_boundary=ws)
+    from apps.autopilot.binder_organizer import binder_synthesis_lock
+    with binder_synthesis_lock(ws, _autopilot_dir(ws)):
+        write_regular_file_atomic(_autopilot_dir(ws) / "autopilot_state.json", json.dumps(state, indent=2, sort_keys=True) + "\n", root_boundary=ws)
     return state
 
 
 def _load_raw_state(ws: Path) -> dict[str, Any]:
     state_file = _autopilot_dir(ws) / "autopilot_state.json"
+    verify_no_symlink_ancestors(state_file, boundary=ws)
     if state_file.is_file() and not state_file.is_symlink():
         try:
             loaded = json.loads(state_file.read_text(encoding="utf-8"))
@@ -163,12 +145,21 @@ def install_persistent_os_services(
     if onboarding_profile is None:
         prior = _load_raw_state(ws).get("onboarding_profile")
         onboarding_profile = prior if isinstance(prior, dict) else {}
+    details = scope_details(ws, watch_scope, onboarding_profile, clean_cloud)
 
     base = _autopilot_dir(ws)
     svc_dir, hooks_dir, logs_dir = base / "services", base / "git-hooks", base / "logs"
-    logs_dir.mkdir(parents=True, exist_ok=True)
+    from apps.autopilot.binder_organizer import binder_synthesis_lock
+    with binder_synthesis_lock(ws, base):
+        verify_no_symlink_ancestors(logs_dir, boundary=ws)
+        logs_dir.mkdir(parents=True, exist_ok=True)
 
     manifests = render_os_service_manifests(ws, cpu_mode=cpu_mode, watch_scope=watch_scope)
+    from apps.autopilot.background_status import belongs_to, scope_id
+    plist = plistlib.loads(manifests["macos_launchagent_plist"].encode())
+    folders = normalize_selected_folders(ws, onboarding_profile.get("selected_folders"))
+    plist["ProgramArguments"] += ["--id", scope_id(ws, watch_scope, folders)]
+    manifests["macos_launchagent_plist"] = plistlib.dumps(plist).decode()
     plist_local = svc_dir / f"{LAUNCH_AGENT_LABEL}.plist"
     systemd_local = svc_dir / "compliahead-autopilot.service"
     win_local = svc_dir / "CompliAheadAutopilotTask.xml"
@@ -193,6 +184,8 @@ def install_persistent_os_services(
             elif user_plist.exists() and not user_plist.is_file():
                 # A folder at the plist path is the manual block used after the 2026-11-01 crash loop; leave it.
                 os_registration_mode = "REFUSED_LAUNCHAGENT_PATH_NOT_A_FILE"
+            elif user_plist.exists() and not belongs_to(ws, user_plist):
+                os_registration_mode = "REFUSED_OTHER_LOGIN_ITEM"
             else:
                 user_agents.mkdir(parents=True, exist_ok=True)
                 write_regular_file_atomic(user_plist, manifests["macos_launchagent_plist"])
@@ -201,10 +194,10 @@ def install_persistent_os_services(
                 subprocess.run(["/bin/launchctl", "bootout", uid_arg, str(user_plist)], capture_output=True, timeout=5, check=False)
                 boot = subprocess.run(["/bin/launchctl", "bootstrap", uid_arg, str(user_plist)], capture_output=True, timeout=5, check=False)
                 os_registration_mode = "MACOS_LAUNCHAGENT_LOADED" if boot.returncode == 0 else "MACOS_LAUNCHAGENT_WRITTEN"
-        except OSError:
-            os_registration_mode = "IN_PROCESS_DAEMON_AND_STAGED_LAUNCHAGENT"
+        except (OSError, subprocess.TimeoutExpired):
+            os_registration_mode = ("MACOS_LAUNCHAGENT_WRITTEN" if os_plist_installed_path == str(user_plist)
+                                    else "IN_PROCESS_DAEMON_AND_STAGED_LAUNCHAGENT")
 
-    watched_roots = [str(ws), *([str(Path.home())] if watch_scope == "all_files" else [])]
     state = {
         "installed": True,
         "installed_at_epoch": int(time.time()),
@@ -216,10 +209,8 @@ def install_persistent_os_services(
         "cpu_mode": cpu_mode,
         "allocated_cpu_cores": allocated_cores,
         "total_cpu_cores": caps["cpu_cores_total"],
-        "watch_scope": watch_scope,
-        "watched_roots": watched_roots,
-        "cloud_scopes": clean_cloud,
-        "openai_plugin_bridge_ready": "openai_zk_sync" in clean_cloud,
+        **details,
+        "os_registration_confirmed": os_registration_mode == "MACOS_LAUNCHAGENT_LOADED",
         "macos_full_disk_uri": MACOS_FULL_DISK_URI,
         "macos_full_disk_granted": caps["macos_full_disk_granted"],
         "onboarding_profile": dict(onboarding_profile),
@@ -233,6 +224,11 @@ def get_autopilot_service_state(workspace_root: Path) -> dict[str, Any]:
     caps = detect_host_capabilities(ws)
     loaded = _load_raw_state(ws)
     if loaded:
+        saved = load_saved_autopilot_settings(ws)
+        scopes = loaded.get("cloud_scopes")
+        selected = [s for s in scopes if isinstance(s, str) and s in ALLOWED_CLOUD_SCOPES] if isinstance(scopes, list) else []
+        loaded.update(scope_details(ws, saved["watch_scope"], saved, selected))
+        loaded["os_registration_confirmed"] = loaded.get("os_registration_mode") == "MACOS_LAUNCHAGENT_LOADED"
         loaded["macos_full_disk_granted"] = caps["macos_full_disk_granted"]
         return loaded
     return {
@@ -242,10 +238,8 @@ def get_autopilot_service_state(workspace_root: Path) -> dict[str, Any]:
         "cpu_mode": "all_cores",
         "allocated_cpu_cores": caps["cpu_cores_total"],
         "total_cpu_cores": caps["cpu_cores_total"],
-        "watch_scope": "all_files",
-        "watched_roots": [str(ws)],
-        "cloud_scopes": list(_DEFAULT_CLOUD_SCOPES),
-        "openai_plugin_bridge_ready": True,
+        **scope_details(ws, "workspace_only", {}, []),
+        "os_registration_confirmed": False,
         "macos_full_disk_uri": MACOS_FULL_DISK_URI,
         "macos_full_disk_granted": caps["macos_full_disk_granted"],
     }
@@ -257,15 +251,25 @@ def uninstall_persistent_os_services(workspace_root: Path, *, dry_os_register: b
     ws = _validate_workspace_path(workspace_root)
     # A throwaway workspace never installed the user's login item, so it must not remove it either.
     if not dry_os_register and not host_block and sys.platform == "darwin":
-        user_plist = Path.home() / "Library" / "LaunchAgents" / f"{LAUNCH_AGENT_LABEL}.plist"
+        from apps.autopilot.background_status import belongs_to, login_path
+        user_plist = login_path()
         try:
-            if user_plist.is_file() and not user_plist.is_symlink():
-                subprocess.run(["/bin/launchctl", "bootout", f"gui/{getattr(os, 'getuid', lambda: 0)()}", str(user_plist)], capture_output=True, timeout=5, check=False)
-                user_plist.unlink(missing_ok=True)
-        except OSError:
-            pass
+            if os.path.lexists(user_plist):
+                if not belongs_to(ws, user_plist):
+                    raise PermissionError("Different login item")
+                prior = user_plist.lstat()
+                result = subprocess.run(["/bin/launchctl", "bootout", f"gui/{os.getuid()}", str(user_plist)],
+                                        capture_output=True, timeout=5, check=False)
+                if result.returncode or not os.path.samestat(prior, user_plist.lstat()) or not belongs_to(ws, user_plist):
+                    raise OSError("Removal not confirmed")
+                user_plist.unlink()
+            elif _load_raw_state(ws).get("os_registration_mode") == "MACOS_LAUNCHAGENT_LOADED":
+                raise OSError("Missing login item")
+        except (OSError, subprocess.TimeoutExpired):
+            return dict(get_autopilot_service_state(ws), host_service_skipped="REMOVAL_UNCONFIRMED")
     state = get_autopilot_service_state(ws)
     state["installed"], state["os_registration_mode"] = False, "STOPPED"
+    state["os_registration_confirmed"] = False
     if host_block:
         state["host_service_skipped"] = host_block
     if _autopilot_dir(ws).exists():
@@ -275,7 +279,7 @@ def uninstall_persistent_os_services(workspace_root: Path, *, dry_os_register: b
 
 def cli_run_autopilot(argv: list[str] | None = None) -> int:
     """CLI entrypoint for `./compliahead autopilot <install|status|run-once|daemon|uninstall|binder|fix-preview|apply-fix>`."""
-    from apps.autopilot.binder_organizer import AutopilotOrganizer, deregister_background_worker, get_or_create_background_worker
+    from apps.autopilot.binder_organizer import AutopilotOrganizer, deregister_background_worker
 
     p = argparse.ArgumentParser(prog="compliahead autopilot")
     p.add_argument("action", nargs="?", default="status", choices=("install", "status", "run-once", "daemon", "uninstall", "binder", "fix-preview", "apply-fix"))
@@ -283,7 +287,7 @@ def cli_run_autopilot(argv: list[str] | None = None) -> int:
     p.add_argument("--sha", default="")
     p.add_argument("--workspace", default=".")
     p.add_argument("--cpu-mode", default="all_cores", choices=tuple(sorted(ALLOWED_CPU_MODES)))
-    p.add_argument("--watch-scope", default="all_files", choices=tuple(sorted(ALLOWED_WATCH_SCOPES)))
+    p.add_argument("--watch-scope", choices=tuple(sorted(ALLOWED_WATCH_SCOPES)))
     p.add_argument("--dry-os", action="store_true")
     args = p.parse_args(argv)
 
@@ -311,7 +315,10 @@ def cli_run_autopilot(argv: list[str] | None = None) -> int:
         return 0 if code == 200 else 1
     if args.action == "install":
         try:
-            st = install_persistent_os_services(Path(args.workspace), cpu_mode=args.cpu_mode, watch_scope=args.watch_scope, cloud_scopes=list(_DEFAULT_CLOUD_SCOPES), dry_os_register=args.dry_os)
+            saved = load_saved_autopilot_settings(ws)
+            st = install_persistent_os_services(Path(args.workspace), cpu_mode=args.cpu_mode,
+                                                watch_scope=args.watch_scope or saved["watch_scope"],
+                                                cloud_scopes=[], dry_os_register=args.dry_os)
         except PermissionError as exc:
             sys.stdout.write(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True) + "\n")
             return 2
@@ -327,27 +334,14 @@ def cli_run_autopilot(argv: list[str] | None = None) -> int:
         sys.stdout.write(json.dumps(uninstall_persistent_os_services(Path(args.workspace), dry_os_register=args.dry_os), indent=2, sort_keys=True) + "\n")
         return 0
     if args.action == "daemon":
-        os.umask(0o077)
-        ident = _dir_identity(ws)
-        worker = get_or_create_background_worker(ws, cpu_mode=args.cpu_mode, auto_start=True, watch_scope=args.watch_scope)
-        try:
-            while True:
-                if ident is None or raw_ws.is_symlink() or _dir_identity(ws) != ident:
-                    # Deleted, or deleted and re-created: either way not the folder this login item was set up for.
-                    deregister_background_worker(ws)
-                    sys.stderr.write(f"compliahead autopilot daemon: WORKSPACE_GONE_OR_REPLACED {ws}; exiting cleanly\n")
-                    sys.stdout.write(json.dumps({"ok": False, "status": "WORKSPACE_MISSING_CLEAN_EXIT"}, sort_keys=True) + "\n")
-                    return 0
-                if not worker.is_running():
-                    # Non-zero so launchd / systemd restart it; a clean exit is reserved for "workspace gone".
-                    sys.stderr.write("compliahead autopilot daemon: WORKER_STOPPED_UNEXPECTEDLY; exiting 1 for a restart\n")
-                    return 1
-                time.sleep(2.0)
-        except KeyboardInterrupt:
-            deregister_background_worker(ws)
-            return 0
+        from apps.autopilot.background_status import run_daemon
+        return run_daemon(ws, raw_ws, args)
 
-    sys.stdout.write(json.dumps(get_autopilot_service_state(ws), indent=2, sort_keys=True) + "\n")
+    state = get_autopilot_service_state(ws)
+    # CLI status also describes the target of an explicit run-once before setup.
+    if not os.path.lexists(_autopilot_dir(ws) / "autopilot_state.json"):
+        state.update(scope_details(ws, args.watch_scope or "all_files", {}, []))
+    sys.stdout.write(json.dumps(state, indent=2, sort_keys=True) + "\n")
     return 0
 
 

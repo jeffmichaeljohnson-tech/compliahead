@@ -1,0 +1,42 @@
+#live-monitor-review:empty {
+  display: none;
+}
+
+#live-monitor-review {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-block: 8px;
+  border-block: 1px solid var(--ca-row-border, var(--border));
+  font-size: 13px;
+}
+
+#live-monitor :is(.monitor-more, .monitor-manual) {
+  min-width: 0;
+  font-size: 13px;
+}
+
+#live-monitor summary {
+  padding-block: 7px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#live-monitor :is(.monitor-more, .monitor-manual) > :not(summary) {
+  margin-top: 6px;
+}
+
+#live-monitor .monitor-more[open] {
+  flex-basis: 100%;
+}
+
+#live-monitor button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#live-monitor :is(.monitor-example, .monitor-manual code) {
+  overflow-wrap: anywhere;
+}

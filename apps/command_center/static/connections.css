@@ -1,0 +1,290 @@
+#creator-connections {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+#creator-connections [hidden] {
+  display: none !important;
+}
+
+#creator-connections .connections-notice:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#creator-connections .connections-header,
+#creator-connections .connections-row,
+#creator-connections .connections-credit-header,
+#creator-connections .connections-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+#creator-connections .connections-header,
+#creator-connections .connections-row {
+  justify-content: space-between;
+}
+
+#creator-connections .card-title {
+  margin-bottom: 2px;
+}
+
+#creator-connections .connections-hint,
+#creator-connections .connections-notice {
+  color: var(--ca-fg-sub, var(--fg-muted));
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#creator-connections .connections-notice {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+#creator-connections .connections-error {
+  color: var(--ca-warn, var(--warn));
+}
+
+#creator-connections .connections-monitor .connections-hint {
+  flex: 1 1 15rem;
+}
+
+#creator-connections .connections-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+#creator-connections .connections-remember input {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+}
+
+:is(#creator-connections, #live-monitor) .youtube-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+
+#creator-connections .youtube-notice a {
+  color: var(--accent-sky);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+:is(#creator-connections, #live-monitor) .youtube-agreement {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  font-size: 14px;
+}
+
+#creator-connections .youtube-agreement input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent-sky);
+}
+
+#creator-connections .connections-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+#creator-connections .connections-group {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+#creator-connections .connections-group + .connections-group {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 20px;
+}
+
+#creator-connections h3 {
+  font-size: 14px;
+}
+
+#creator-connections h4 {
+  margin-block: 3px 5px;
+  color: var(--ca-fg-sub, var(--fg-muted));
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#creator-connections .connections-list,
+#creator-connections .connections-ledger {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+#creator-connections .connections-row,
+#creator-connections .connections-credit {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ca-row-border, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--ca-row-bg, var(--bg-surface));
+}
+
+#creator-connections .connections-row-info {
+  min-width: 0;
+  flex: 1 1 13rem;
+}
+
+#creator-connections .connections-account {
+  margin-inline: 8px;
+  overflow-wrap: anywhere;
+}
+
+#creator-connections .connections-row-info strong {
+  overflow-wrap: anywhere;
+}
+
+#creator-connections .connections-state {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--ca-row-border, var(--border));
+  border-radius: 20px;
+  background: var(--bg-primary);
+  color: var(--ca-fg-row, var(--fg-primary));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#creator-connections .connections-digest {
+  color: var(--ca-fg-sub, var(--fg-muted));
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+#creator-connections .connections-health:empty { display: none; }
+#creator-connections .connections-check:empty { display: none; }
+#creator-connections .connections-check {
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--accent-sky);
+  background: var(--ca-row-bg, var(--bg-surface));
+}
+#creator-connections .connections-health,
+#creator-connections .connections-attention {
+  color: var(--ca-warn, #ffda9c);
+  font-weight: 600;
+}
+
+#creator-connections .connections-credit {
+  display: grid;
+  gap: 6px;
+}
+
+#creator-connections .connections-credit-text {
+  color: var(--ca-fg-row, var(--fg-primary));
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#creator-connections .connections-attribution {
+  white-space: pre-wrap;
+}
+
+#creator-connections .connections-form {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  border: 0;
+}
+
+#creator-connections .connections-field {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#creator-connections .connections-input,
+#creator-connections select {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  color-scheme: dark;
+  color: var(--fg-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  font: inherit;
+  font-weight: 400;
+  min-height: 36px;
+}
+
+#creator-connections textarea {
+  resize: vertical;
+}
+
+#creator-connections input::file-selector-button {
+  color: var(--fg-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-inline-end: 6px;
+  padding: 2px 5px;
+  font: inherit;
+}
+
+#creator-connections .connections-wide {
+  grid-column: 1 / -1;
+}
+
+#creator-connections button {
+  justify-self: start;
+  min-height: 36px;
+  padding: 7px 10px;
+  text-align: start;
+}
+
+#creator-connections :is(button, input, select, textarea):disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+#creator-connections :focus-visible {
+  outline: 2px solid var(--accent-sky);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1100px) {
+  #creator-connections .connections-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #creator-connections .connections-group + .connections-group {
+    border-inline-start: 0;
+    padding-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+    padding-block-start: 14px;
+  }
+}
+
+@media (max-width: 540px) {
+  #creator-connections .connections-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

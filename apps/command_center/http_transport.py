@@ -25,6 +25,7 @@ from apps.verification.loopback_http_guard import BoundedThreadingHTTPServer
 
 if TYPE_CHECKING:
     from apps.command_center.server import CommandCenterStudio
+    from bootstrap.creator_connections import AccountSource
 
 inferred_anger_or_yelling: bool = False
 
@@ -55,11 +56,52 @@ STATIC_ROUTES: dict[str, tuple[str, str]] = {
     "/static/c2pa_sandbox.js": ("c2pa_sandbox.js", _JS),
     "/static/os_layer.css": ("os_layer.css", _CSS),
     "/static/os_layer.js": ("os_layer.js", _JS),
+    "/static/compliance_launch.css": ("compliance_launch.css", _CSS),
+    "/static/compliance_launch.js": ("compliance_launch.js", _JS),
     "/static/organizer_detail.js": ("organizer_detail.js", _JS),
     "/static/studio_wiring.js": ("studio_wiring.js", _JS),
     "/static/styles.css": ("styles.css", _CSS),
     "/static/sensor_sdk.js": ("sensor_sdk.js", _JS),
     "/static/app.js": ("app.js", _JS),
+    "/static/connections.js": ("connections.js", _JS),
+    "/static/credit_review.js": ("credit_review.js", _JS),
+    "/static/credit_review.css": ("credit_review.css", _CSS),
+    "/static/media_library.js": ("media_library.js", _JS),
+    "/static/media_library.css": ("media_library.css", _CSS),
+    "/static/launch_review.js": ("launch_review.js", _JS),
+    "/static/launch_assistance.js": ("launch_assistance.js", _JS),
+    "/static/launch_bundle.js": ("launch_bundle.js", _JS),
+    "/static/media_changes.js": ("media_changes.js", _JS),
+    "/static/media_progress.js": ("media_progress.js", _JS),
+    "/static/media_corrections.js": ("media_corrections.js", _JS),
+    "/static/creator_standards.js": ("creator_standards.js", _JS),
+    "/static/processing_modes.js": ("processing_modes.js", _JS),
+    "/static/platform_coverage.js": ("platform_coverage.js", _JS),
+    "/static/policy_obligations.js": ("policy_obligations.js", _JS),
+    "/static/jurisdiction_coverage.js": ("jurisdiction_coverage.js", _JS),
+    "/static/launch_coordinator.js": ("launch_coordinator.js", _JS),
+    "/static/audit_packet.js": ("audit_packet.js", _JS),
+    "/static/creator_controls.css": ("creator_controls.css", _CSS),
+    "/static/launch_review.css": ("launch_review.css", _CSS),
+    "/static/connections.css": ("connections.css", _CSS),
+    "/static/policy_review.js": ("policy_review.js", _JS),
+    "/static/live_monitor.js": ("live_monitor.js", _JS),
+    "/static/runtime_status.js": ("runtime_status.js", _JS),
+    "/static/runtime_status.css": ("runtime_status.css", _CSS),
+    "/static/setup_guide.css": ("setup_guide.css", _CSS),
+    "/static/setup_guide.js": ("setup_guide.js", _JS),
+    "/static/creator_setup.js": ("creator_setup.js", _JS),
+    "/static/creator_setup.css": ("creator_setup.css", _CSS),
+    "/static/creator_overview.js": ("creator_overview.js", _JS),
+    "/static/creator_workflow.js": ("creator_workflow.js", _JS),
+    "/static/creator_pilot.js": ("creator_pilot.js", _JS),
+    "/static/creator_overview.css": ("creator_overview.css", _CSS),
+    "/static/live_monitor.css": ("live_monitor.css", _CSS),
+    "/static/review_actions.js": ("review_actions.js", _JS),
+    "/static/review_actions.css": ("review_actions.css", _CSS),
+    "/static/policy_sources.js": ("policy_sources.js", _JS),
+    "/static/policy_sources.css": ("policy_sources.css", _CSS),
+    "/static/policy_review.css": ("policy_review.css", _CSS),
     "/static/onboarding.js": ("onboarding.js", _JS),
     "/static/CompliAhead_Stage2_Offline_Auditor_Verifier.html": ("CompliAhead_Stage2_Offline_Auditor_Verifier.html", _HTML),
     "/static/offline_auditor_verifier.css": ("offline_auditor_verifier.css", _CSS),
@@ -81,14 +123,18 @@ _GUARDED_HEADERS = ("Content-Length", "Host", "Origin", "Authorization", "Transf
 
 
 def create_command_center_http_server(
-    host: str = "127.0.0.1", port: int = 8432, workspace_root: str | Path | None = None, bind_and_activate: bool = True
+    host: str = "127.0.0.1", port: int = 8432, workspace_root: str | Path | None = None, bind_and_activate: bool = True,
+    *, account_source: AccountSource | None = None, reuse_source=None,
+    standard_host=None, processing_host=None,
 ) -> tuple[HTTPServer, "CommandCenterStudio"]:
     """Create loopback Threaded HTTPServer bound to CommandCenterStudio."""
     from apps.command_center.inchat_cards import normalize_webauthn_rp_id
     from apps.command_center.server import CommandCenterStudio
 
     studio = CommandCenterStudio(
-        workspace_root=workspace_root, rp_id=normalize_webauthn_rp_id(host), origin=f"http://localhost:{port}"
+        workspace_root=workspace_root, rp_id=normalize_webauthn_rp_id(host), origin=f"http://localhost:{port}",
+        account_source=account_source, reuse_source=reuse_source,
+        standard_host=standard_host, processing_host=processing_host,
     )
 
     class _Handler(BaseHTTPRequestHandler):
@@ -121,7 +167,31 @@ def create_command_center_http_server(
         def do_POST(self) -> None:  # noqa: N802
             self._handle("POST")
 
-    return BoundedThreadingHTTPServer((host, int(port)), _Handler, bind_and_activate=bind_and_activate), studio
+    class StudioServer(BoundedThreadingHTTPServer):
+        def serve_forever(self, poll_interval=0.5):
+            from apps.autopilot.live_monitor import studio_loop
+            stopped = threading.Event()
+            worker = threading.Thread(target=studio_loop, args=(studio, stopped), daemon=True,
+                                      name="compliahead-studio-monitor")
+            worker.start()
+            try:
+                super().serve_forever(poll_interval)
+            finally:
+                stopped.set()
+                studio.connections.background.stop(forget=False)
+                if studio.youtube is not None:
+                    studio.youtube.clear()
+
+    server = StudioServer((host, int(port)), _Handler, bind_and_activate=bind_and_activate)
+    client_id = os.environ.get("COMPLIAHEAD_YOUTUBE_CLIENT_ID")
+    if client_id and bind_and_activate and server.server_address[0] == "127.0.0.1":
+        from bootstrap.creator_connections import YouTubeSignIn
+        try:
+            studio.youtube = YouTubeSignIn(server.server_address[1], client_id)
+        except ValueError:
+            server.server_close()
+            raise
+    return server, studio
 
 
 def _piped_stdin_fd() -> int | None:
@@ -168,6 +238,18 @@ def _start_parent_pipe_watcher(srv: HTTPServer, stop_event: threading.Event) -> 
     threading.Thread(target=_watch, name="compliahead-parent-eof-watch", daemon=True).start()
 
 
+def _start_path(workspace: Path) -> str:
+    """Open setup for a new project without changing the existing dashboard URL."""
+    try:
+        from apps.autopilot.workspace_scope import load_saved_autopilot_settings
+        from bootstrap.runtime_status import project_scope
+        if project_scope(workspace, load_saved_autopilot_settings(workspace)) != "unset":
+            return "/"
+    except (ImportError, OSError, ValueError, KeyError, TypeError, RecursionError):
+        pass
+    return "/onboarding"
+
+
 def cli_launch_command_center(argv: list[str] | None = None) -> int:
     """CLI launcher for Command Center Studio (process-level umask is applied only here)."""
     from apps.command_center.inchat_cards import normalize_webauthn_rp_id
@@ -195,7 +277,7 @@ def cli_launch_command_center(argv: list[str] | None = None) -> int:
         return 0
 
     srv, studio = create_command_center_http_server(host=args.host, port=args.port, workspace_root=ws_root, bind_and_activate=True)
-    target_url = f"http://localhost:{args.port}/"
+    target_url = f"http://localhost:{args.port}{_start_path(ws_root)}"
     sys.stdout.write(json.dumps({"status": "LISTENING", "url": target_url, "launch_nonce": studio.launch_nonce}) + "\n")
     sys.stdout.flush()
     if args.open_browser:

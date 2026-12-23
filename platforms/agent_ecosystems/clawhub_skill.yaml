@@ -2,7 +2,7 @@ schema_version: "1.2"
 skill:
   id: nomos42-sovereign-governance
   name: CompliAhead AI Governance & Publishing Gate
-  version: 23.0.2
+  version: 23.16.2
   ecosystem: openclaw_clawhub
   license: Apache-2.0
   runtime:

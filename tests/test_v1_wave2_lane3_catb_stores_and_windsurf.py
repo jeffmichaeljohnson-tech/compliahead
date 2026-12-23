@@ -38,7 +38,6 @@ MAIN_UMASK = ("platforms/grok_plugin/scripts/hook_runner.py", "scripts/stage_tau
 _json = lambda p: json.loads(Path(p).read_text(encoding="utf-8"))  # noqa: E731
 _umask_calls = lambda nodes: any(isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "umask" for n in nodes for c in ast.walk(n))  # noqa: E731
 
-
 class TestOwnedScopeHygiene(unittest.TestCase):
     def test_26_owned_paths_are_unprotected_regular_files(self) -> None:
         self.assertEqual(len(OWNED), 26)
@@ -74,7 +73,7 @@ class TestOwnedScopeHygiene(unittest.TestCase):
         man = _json(ROOT / "manifest.json")
         self.assertEqual((man["author"], man["license"], man["manifest_version"], man["name"], man["server"]["entry_point"]), ({"name": "Jeffrey Michael Johnson"}, "Apache-2.0", "0.2", "compliahead", "mcp/compliahead_mcp_server.py"))
         smithery = (ROOT / "platforms/mcp_registry/smithery.yaml").read_text(encoding="utf-8")
-        self.assertTrue(all(s in smithery for s in ('name: compliahead\n', 'version: "23.0.2"\n', 'repository: "https://github.com/jeffmichaeljohnson-tech/compliahead"\n', '- "mcp/compliahead_mcp_server.py"\n')))
+        self.assertTrue(all(s in smithery for s in ('name: compliahead\n', 'version: "23.16.2"\n', 'repository: "https://github.com/jeffmichaeljohnson-tech/compliahead"\n', '- "mcp/compliahead_mcp_server.py"\n')))
         icon = _json(ROOT / "platforms/vscode_extension/package.json")["contributes"]["viewsContainers"]["activitybar"][0]["icon"]
         svg_path = ROOT / "platforms/vscode_extension" / icon
         root = ET.parse(svg_path).getroot()
@@ -86,15 +85,16 @@ class TestOwnedScopeHygiene(unittest.TestCase):
         for name in ("manifest.chrome.json", "manifest.firefox.json", "manifest.json"):
             mv3 = _json(ROOT / "platforms/browser_extension" / name)
             self.assertNotIn("host_permissions", mv3)
+            self.assertIn("local receipts", mv3["description"])
+            self.assertNotRegex(mv3["description"], r"(?i)C2PA|ISCC|zero.knowledge")
             self.assertEqual(sorted(set(re.findall(r"^\| `(\w+)` \|", notes, re.M))), sorted(mv3["permissions"]), name)
         self.assertTrue("connect-src 'none'" in notes and "Conformity: NOT CLAIMED" in notes and "zero telemetry" in notes)
-
 
 class TestWindsurfPluginAndBrandSync(unittest.TestCase):
     def test_manifests_mcp_config_rule_and_workflow_scan_clean(self) -> None:
         self.assertEqual((WS / "plugin.json").read_bytes(), (WS / ".windsurf-plugin/plugin.json").read_bytes())
         d = _json(WS / "plugin.json")
-        self.assertEqual((d["name"], d["version"], d["mcpServers"], d["rules"], d["workflows"]), ("compliahead", "23.0.2", "./.mcp.json", "./rules", "./workflows"))
+        self.assertEqual((d["name"], d["version"], d["mcpServers"], d["rules"], d["workflows"]), ("compliahead", "23.16.2", "./.mcp.json", "./rules", "./workflows"))
         servers = _json(WS / ".mcp.json")["mcpServers"]
         self.assertEqual((servers["compliahead"]["args"], servers["compliahead-remote"]["url"]), (["-I", "scripts/run_mcp_bridge.py"], "https://compliahead.org/mcp"))
         self.assertEqual(acs.scan_mcp_and_hook_config_commands((WS / ".mcp.json").read_text(encoding="utf-8"), "platforms/windsurf_plugin/.mcp.json"), [])
@@ -324,6 +324,7 @@ class TestEdgeConfigWellKnownStagerAndSigning(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rt = Path((rep := stage_tauri_runtime(Path(tmp) / "stage", ROOT))["runtime_dir"])
             self.assertTrue(rep["ok"] and rep["files_staged"] > 100)
+            self.assertFalse(any(p.name.casefold() == "agents.md" for p in rt.rglob("*")))
             self.assertEqual(_json(rep["overlay_path"]), {"bundle": {"resources": {rt.as_posix() + "/": "compliahead_runtime/"}}})
             self.assertEqual(build_tauri_bundle_overlay(rt, relative_to=Path(tmp) / "a/b")["bundle"]["resources"], {"../../stage/compliahead_runtime/": "compliahead_runtime/"})
             self.assertEqual(list(rt.rglob("CORE-VALUES-MASTER.md")) + [p for p in rt.rglob("*") if ".nomos42_data" in p.parts or p.is_symlink()], [])
@@ -364,7 +365,7 @@ class TestEdgeConfigWellKnownStagerAndSigning(unittest.TestCase):
         for tsa in ("http" + "://timestamp.example.org", "https://u:p@t.example.org", "ftp://t.example.org"):
             self.assertRaises(ValueError, notar.plan_windows_authenticode_signing, ["Studio.msi"], "ab" * 20, tsa)
         cask = notar.render_homebrew_cask("compliahead-studio", "23.0.2", "ab" * 32, "https://github.com/jeffmichaeljohnson-tech/compliahead/releases/download/v23.0.2/s.dmg", "CompliAhead Studio.app", "https://compliahead.org", "AI compliance gap checker")
-        self.assertTrue(cask.startswith('cask "compliahead-studio" do\n') and 'app "CompliAhead Studio.app"' in cask and cask.endswith("end\n"))
+        self.assertTrue(cask.startswith('cask "compliahead-studio" do\n') and 'app "CompliAhead.app", target: "CompliAhead Studio.app"' in cask and cask.endswith("end\n"))
         files = notar.render_winget_manifest("CompliAhead.Studio", "23.0.2", "https://github.com/x/y.msi", "ab" * 32, "Jeffrey Michael Johnson", "CompliAhead Studio", "Apache-2.0", "AI compliance gap checker")
         self.assertEqual(sorted(files), ["CompliAhead.Studio.installer.yaml", "CompliAhead.Studio.locale.en-US.yaml", "CompliAhead.Studio.yaml"])
         self.assertIn('    InstallerSha256: "' + "AB" * 32 + '"\n', files["CompliAhead.Studio.installer.yaml"])

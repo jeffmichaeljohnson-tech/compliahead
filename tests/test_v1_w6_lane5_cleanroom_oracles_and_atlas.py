@@ -31,9 +31,9 @@ W6_SUITES = ("test_v1_w6_lane1_protected_wiring_and_cutover.py", "test_v1_w6_lan
 ATLAS_HTML, ATLAS_JS = ROOT / "apps/architecture_atlas/CompliAhead_Architecture_and_Roadmap_Atlas.html", ROOT / "apps/architecture_atlas/architecture_atlas.js"
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; "
        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-PLUGIN = {"name": "compliahead", "version": "23.0.2", "description": "CompliAhead governance plugin. Conformity: NOT CLAIMED.", "author": {"name": "CompliAhead"}}
+PLUGIN = {"name": "compliahead", "version": "23.16.2", "description": "CompliAhead governance plugin. Conformity: NOT CLAIMED.", "author": {"name": "CompliAhead"}}
 MCP_ROOT = {"mcpServers": {"compliahead": {"command": "python3", "args": ["-I", "mcp/compliahead_mcp_server.py"], "env": {"PYTHONSAFEPATH": "1"}}}}
-MARKET = {"name": "compliahead-marketplace", "plugins": [{"name": "compliahead", "version": "23.0.2", "source": "./"}]}  # lane 1's marketplace shape
+MARKET = {"name": "compliahead-marketplace", "plugins": [{"name": "compliahead", "version": "23.16.2", "source": "./"}]}  # lane 1's marketplace shape
 BINDER_CLI = '''import json, os, sys
 from pathlib import Path
 sys.path.insert(0, __REPO__)

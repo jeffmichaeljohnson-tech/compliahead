@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*.*.*"]
   workflow_dispatch:
+    inputs:
+      publish_pypi:
+        description: Publish Python packages matching an already published GitHub release for this tag
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -97,7 +102,15 @@ jobs:
         run: python -I ./compliahead dist
 
       - name: Verify external isolated clean-room wheel installation
-        run: python -I ./compliahead clean-room-verify
+        shell: bash
+        run: |
+          set -eo pipefail
+          python -I ./compliahead clean-room-verify > "${RUNNER_TEMP}/clean-room.json"
+          wheels=(.nomos42_data/dist/*.whl)
+          test "${#wheels[@]}" -eq 1
+          test -f "${wheels[0]}"
+          digest="$(sha256sum "${wheels[0]}" | cut -d' ' -f1)"
+          jq -e --arg digest "$digest" '.clean_room_verified == true and .distributions.wheel_sha256 == $digest' "${RUNNER_TEMP}/clean-room.json"
 
       # Inspects every archive in .nomos42_data/dist before staging. Repository variables are used when configured;
       # otherwise fixed rehearsal values apply (unsigned draft rehearsals only): a placeholder Apple team ID, two distinct
@@ -127,11 +140,26 @@ jobs:
       # upload-artifact skips hidden directories such as .nomos42_data, so stage the archives in a visible one.
       - name: Stage distributions
         run: |
-          mkdir -p release-dist
+          mkdir release-dist
           find .nomos42_data/dist -maxdepth 1 -type f \( -name '*.whl' -o -name '*.tar.gz' -o -name '*.mcpb' -o -name '*.zip' -o -name '*.vsix' \) -exec cp -t release-dist {} +
           test "$(find release-dist -maxdepth 1 -type f | wc -l)" -eq 13
           test -n "$(ls release-dist/*.whl)" && test -n "$(ls release-dist/*.tar.gz)"
           ls -l release-dist
+
+      - name: Match all staged archives to the independent build
+        shell: bash
+        run: |
+          python -I - "${RUNNER_TEMP}/clean-room.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          files = list(Path("release-dist").iterdir())
+          if len(files) != 13 or any(p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1 for p in files):
+              raise SystemExit("Expected 13 regular release files")
+          actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+          if report.get("clean_room_verified") is not True or actual != report.get("archive_sha256"):
+              raise SystemExit("Release archives differ from the independent build")
+          PY
 
       - name: Upload distributions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -187,7 +215,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Stage the standalone Python runtime for the bundle
+      - name: Stage Python sources for the desktop bundle
         shell: bash
         run: python -I scripts/stage_tauri_runtime.py --stage-dir "${RUNNER_TEMP}/tauri_stage" --relative-to apps/desktop_shell/src-tauri
 
@@ -196,6 +224,10 @@ jobs:
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "2.2.7" --locked
+
+      - name: Install both macOS targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Fetch locked Rust crate dependencies
         working-directory: apps/desktop_shell/src-tauri
@@ -214,18 +246,23 @@ jobs:
             Windows) BUNDLES="msi,nsis" ;;
             *) echo "Unsupported RUNNER_OS: ${RUNNER_OS}" >&2; exit 1 ;;
           esac
-          cargo tauri build --verbose --bundles "${BUNDLES}" --config "${RUNNER_TEMP}/tauri_stage/tauri.bundle.overlay.json" -- --locked
+          options=()
+          if [ "$RUNNER_OS" = macOS ]; then options=(--target universal-apple-darwin); fi
+          cargo tauri build --verbose "${options[@]}" --bundles "${BUNDLES}" --config "${RUNNER_TEMP}/tauri_stage/tauri.bundle.overlay.json" -- --locked
 
       # A .app is a directory, so it travels as a .app.tar.gz; Tauri writes one only when updater artifacts are enabled.
       - name: Archive the macOS Studio app bundle
         if: runner.os == 'macOS'
-        working-directory: apps/desktop_shell/src-tauri/target/release/bundle/macos
+        working-directory: apps/desktop_shell/src-tauri/target/universal-apple-darwin/release/bundle/macos
         shell: bash
+        env:
+          VERSION: ${{ needs.verify-and-build-distributions.outputs.version }}
         run: |
-          for app in *.app; do
-            test -f "${app}.tar.gz" || tar -czf "${app}.tar.gz" "${app}"
-          done
-          ls -l ./*.app.tar.gz
+          app=CompliAhead.app
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          lipo "$app/Contents/MacOS/$executable" -verify_arch arm64 x86_64
+          test -s "../dmg/CompliAhead_${VERSION}_universal.dmg"
+          tar -czf "${app}.tar.gz" "$app"
 
       # `macos-app` writes .nomos42_data/dist/CompliAheadVerifier.app; it has no output-directory flag.
       - name: Build and archive the macOS offline verifier app
@@ -244,8 +281,8 @@ jobs:
         with:
           name: desktop-unsigned-${{ matrix.os }}
           path: |
-            apps/desktop_shell/src-tauri/target/release/bundle/dmg/*.dmg
-            apps/desktop_shell/src-tauri/target/release/bundle/macos/*.app.tar.gz
+            apps/desktop_shell/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            apps/desktop_shell/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
             dist-macos-verifier/CompliAheadVerifier.app.tar.gz
             apps/desktop_shell/src-tauri/target/release/bundle/deb/*.deb
             apps/desktop_shell/src-tauri/target/release/bundle/appimage/*.AppImage
@@ -254,10 +291,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # PyPI publishing waits for the verified distributions and the cross-OS desktop bundle matrix before releasing.
+  # Tag pushes prepare a draft. A separate manual run on that tag can publish matching packages.
   publish-pypi-oidc:
     needs: [verify-and-build-distributions, build-tauri-desktop-bundles]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && inputs.publish_pypi == true
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
@@ -273,11 +310,22 @@ jobs:
           name: compliahead-distributions
           path: artifacts
 
-      - name: Select wheel and sdist only
+      - name: Compare Python packages with the published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify-and-build-distributions.outputs.version }}
         run: |
-          mkdir -p dist
-          cp artifacts/*.whl artifacts/*.tar.gz dist/
-          ls -l dist
+          set -eo pipefail
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease |
+            jq -e --arg tag "$GITHUB_REF_NAME" '.tagName == $tag and .isDraft == false and .isPrerelease == false'
+          mkdir dist published
+          for package in "compliahead-$VERSION-py3-none-any.whl" "compliahead-$VERSION.tar.gz"; do
+            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$package" --dir published
+            cmp "artifacts/$package" "published/$package"
+            cp "artifacts/$package" dist/
+          done
 
       - name: Publish to PyPI with trusted publishing (OIDC)
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
@@ -285,7 +333,7 @@ jobs:
           packages-dir: dist/
 
   github-release:
-    needs: [verify-and-build-distributions, build-tauri-desktop-bundles, publish-pypi-oidc]
+    needs: [verify-and-build-distributions, build-tauri-desktop-bundles]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 45

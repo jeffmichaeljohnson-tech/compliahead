@@ -1,18 +1,15 @@
-"""
-6-Slide Onboarding & 24/7 Persistent OS Service Route Dispatcher (`apps/command_center/onboarding_routes.py`).
-
-Handles `/api/autopilot/*` endpoints for installing persistent OS background services,
-granting All-Files & Read-Only Cloud scopes, running multi-core Audit Binder synthesis,
-applying auto-remediation fixes, and streaming `compliahead_24x7_auditor_pack.zip`.
-Onboarding selections are validated, persisted atomically to `autopilot_state.json` for both
-`always_on=True` and `always_on=False`, and passed into `AutopilotOrganizer`.
-"""
+"""Studio setup, saved project scope, readiness previews and local monitoring routes."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import time
 from typing import TYPE_CHECKING, Any
 
+from apps.command_center.inchat_cards import build_inchat_simulation_response
+from bootstrap.publish_gate import evaluate_project_publish_readiness
+from readiness.verifier import ReadinessOracle
 from apps.command_center.autopilot_detail_routes import (
     load_covenant_status,
     load_onboarding_draft,
@@ -20,6 +17,8 @@ from apps.command_center.autopilot_detail_routes import (
 )
 from apps.autopilot.binder_organizer import (
     AutopilotOrganizer,
+    background_worker_status,
+    binder_synthesis_lock,
     deregister_background_worker,
     get_or_create_background_worker,
 )
@@ -31,11 +30,14 @@ from apps.autopilot.os_service import (
     get_autopilot_service_state,
     install_persistent_os_services,
     persist_autopilot_state,
+    scope_details,
     uninstall_persistent_os_services,
 )
-from apps.autopilot.workspace_scope import ALLOWED_REGIONS, FolderScopeError, normalize_selected_folders
+from apps.autopilot.workspace_scope import (
+    FolderScopeError, first_scan_settings, load_saved_autopilot_settings, normalize_selected_folders, validate_regions,
+)
 from bootstrap.fs_atomic_writer import write_regular_file_atomic
-from bootstrap.questionnaire_wizard import validate_core_values_mode
+from bootstrap.covenant_core_values import render_project_core_values, validate_core_values_mode
 
 if TYPE_CHECKING:
     from apps.command_center.server import CommandCenterStudio
@@ -43,7 +45,6 @@ if TYPE_CHECKING:
 inferred_anger_or_yelling: bool = False
 
 _SCALE_TO_TIER = {"solo": "shield", "startup": "builder", "enterprise": "enterprise"}
-_DEFAULT_CLOUD = ["github_readonly_pr", "cloud_infra_readonly", "openai_zk_sync"]
 _REGION_TRACKS = {
     "us": ["nist_rmf_omb_m25_22"],
     "eu": ["eu_ai_act_pren_18286", "gdpr_iso_27701"],
@@ -68,60 +69,113 @@ def _questionnaire_scope(regions: list[str], surface: str) -> dict[str, list[str
     }
 
 
-def _validate_regions(raw: Any) -> tuple[list[str] | None, str]:
-    if raw is None or (isinstance(raw, list) and not raw):
-        return list(ALLOWED_REGIONS), ""
-    if not isinstance(raw, list):
-        return None, "INVALID_REGIONS:must_be_list"
-    picked: list[str] = []
-    for item in raw:
-        code = str(item).strip().lower()
-        if code not in ALLOWED_REGIONS:
-            return None, f"INVALID_REGION:{code[:24]}"
-        if code not in picked:
-            picked.append(code)
-    return [r for r in ALLOWED_REGIONS if r in picked], ""
+def project_folders(studio: "CommandCenterStudio") -> list[str] | None:
+    """Studio requests may only use saved grants, never a pending UI selection."""
+    settings = load_saved_autopilot_settings(studio.workspace_root)
+    if not settings["configured"]:
+        return []
+    return None if settings["watch_scope"] == "all_files" else settings["selected_folders"]
+
+
+def limited_gate(folders: list[str]) -> dict[str, Any]:
+    reason = "LIMITED_SCOPE" if folders else "NO_FOLDERS"
+    return {"allowed": False, "status": reason, "blocking_reasons": [reason],
+            "remediations": ["Review the project folders in Setup."]}
+
+
+def chat_preview(studio: "CommandCenterStudio", prompt: str) -> tuple[int, dict[str, str], bytes]:
+    ws = studio.workspace_root
+    with binder_synthesis_lock(ws, ws / ".nomos42_data" / "autopilot"):
+        folders = project_folders(studio)
+        if folders is None:
+            return studio._safe_json(build_inchat_simulation_response(ws, studio.origin, prompt))
+        gate = limited_gate(folders)
+        message = "Readiness needs whole-project scope" if folders else "No project files selected"
+        link = "compliahead://bootstrap"
+        return studio._safe_json({
+            "intent_detected": True, "matched_keywords": [],
+            "workspace_scan": {**gate, "readiness_pct": None},
+            "openai_apps_sdk": {"title": "CompliAhead", "subtitle": message, "stage2_local_lock_uri": link},
+            "claude_mcp_apps": {"resource_uri": "ui://compliahead/compliance-studio",
+                                "stage2_local_lock_uri": link,
+                                "action_card": {**gate, "readiness_score_pct": None}},
+        })
+
+
+def readiness_preview(studio: "CommandCenterStudio", command: str) -> tuple[int, dict[str, str], bytes]:
+    ws = studio.workspace_root
+    with binder_synthesis_lock(ws, ws / ".nomos42_data" / "autopilot"):
+        folders = project_folders(studio)
+        if folders is not None:
+            pub = limited_gate(folders)
+            result = {"total_count": 0}
+        else:
+            result = ReadinessOracle(ws).verify_all(run_tests=False)
+            pub = evaluate_project_publish_readiness(ws, command_line=command)
+        if not isinstance(result, dict):
+            result = {}
+        total = result.get("total_count")
+        verified = result.get("verified_count", 0 if total == 0 else None)
+        genesis = result.get("genesis", {})
+        percent = result.get("completion_percent")
+        valid_counts = type(total) is int and type(verified) is int and 0 <= verified <= total
+        if not valid_counts or (total and (
+            not isinstance(genesis, dict) or genesis.get("genesis_complete", True) is not True or
+            type(percent) not in (float, int) or percent != round(verified / total * 100, 2)
+        )):
+            return studio._safe_json({"status": "CHECK_ERROR", "all_verified": False,
+                                    "completion_percent": None, "publish_readiness": {"allowed": False}}, 503)
+        return studio._safe_json({
+            "status": pub["status"] if folders is not None else ("CHECKED" if total else "NO_CHECKS"),
+            "all_verified": bool(total and verified == total and result.get("all_verified") is True),
+            "verified_count": verified,
+            "total_count": total,
+            "completion_percent": percent if total else None,
+            "requirements_status": result.get("requirements_status", []),
+            "publish_readiness": pub,
+            "command_tested": command,
+            "timestamp_ns": time.time_ns(),
+        })
 
 
 def dispatch_autopilot_get(
     studio: "CommandCenterStudio",
     route: str,
 ) -> tuple[int, dict[str, str], bytes] | None:
-    """Handle GET `/api/autopilot/status`, `/api/autopilot/binder`, and `/api/autopilot/binder.zip`."""
+    """Serve status and binder metadata. The signed ZIP has a single owner in surface_routes."""
     ws = studio.workspace_root
     if route == "/api/autopilot/status":
         svc = get_autopilot_service_state(ws)
         cpu_mode = str(svc.get("cpu_mode", "all_cores"))
-        worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=bool(svc.get("installed")))
-        organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).get_cached_or_build_summary()
+        worker = background_worker_status(ws)
+        organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).cached_summary()
+        if worker.get("last_error"):
+            organizer.update(status="SCAN_ERROR", completion_percent=None)
         return studio._safe_json(
             {
                 "host": detect_host_capabilities(ws),
+                "can_start_scan": not (load_saved_autopilot_settings(ws)["configured"]
+                                       or worker.get("worker_running") or svc.get("installed")),
                 "service": svc,
-                "worker": worker.status_dict(),
+                "worker": worker,
                 "organizer": organizer,
                 "onboarding_state": load_onboarding_draft(ws),
                 "covenant": load_covenant_status(ws),
             }
         )
     if route == "/api/autopilot/binder":
-        organizer = AutopilotOrganizer.from_saved_state(ws).get_cached_or_build_summary()
+        organizer = AutopilotOrganizer.from_saved_state(ws).cached_summary()
         return studio._safe_json({"ok": True, "organizer": organizer})
-    if route == "/api/autopilot/binder.zip":
-        zip_bytes = AutopilotOrganizer.from_saved_state(ws).build_auditor_pack_zip_bytes()
-        hdrs = {
-            **studio._security_headers(),
-            "Content-Type": "application/zip",
-            "Content-Disposition": 'attachment; filename="compliahead_24x7_auditor_pack.zip"',
-        }
-        return 200, hdrs, zip_bytes
     return None
 
 
 def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> tuple[int, dict[str, str], bytes]:
     ws = studio.workspace_root
     cpu_mode = str(payload.get("cpu_mode", "all_cores")).strip()
-    watch_scope = str(payload.get("watch_scope", "all_files")).strip()
+    watch_scope = str(payload.get("watch_scope", "workspace_only")).strip()
+    for key in ("always_on", "dry_os_register", "auto_stage_fixes"):
+        if key in payload and type(payload[key]) is not bool:
+            return studio._safe_json({"error": f"INVALID_{key.upper()}"}, 400)
     if cpu_mode not in ALLOWED_CPU_MODES:
         return studio._safe_json({"error": f"INVALID_CPU_MODE:{cpu_mode[:32]}"}, 400)
     if watch_scope not in ALLOWED_WATCH_SCOPES:
@@ -130,13 +184,13 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
     raw_cloud = payload.get("cloud_scopes")
     if raw_cloud is not None and not isinstance(raw_cloud, list):
         return studio._safe_json({"error": "INVALID_CLOUD_SCOPES"}, 400)
-    cloud_scopes = [str(s) for s in (raw_cloud if raw_cloud is not None else _DEFAULT_CLOUD) if str(s) in ALLOWED_CLOUD_SCOPES]
+    cloud_scopes = [s for s in (raw_cloud or []) if isinstance(s, str) and s in ALLOWED_CLOUD_SCOPES]
 
     try:
         cv_mode = validate_core_values_mode(payload.get("core_values_mode", "founder_default"))
     except ValueError as exc:
         return studio._safe_json({"error": f"INVALID_CORE_VALUES_MODE:{exc}"}, 400)
-    regions, region_err = _validate_regions(payload.get("regions"))
+    regions, region_err = validate_regions(payload.get("regions"))
     if regions is None:
         return studio._safe_json({"error": region_err}, 400)
     try:
@@ -145,24 +199,34 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
         return studio._safe_json({"error": f"INVALID_SELECTED_FOLDERS:{exc}"}, 400)
 
     scale = str(payload.get("scale", "startup")).strip().lower()
-    tier = _SCALE_TO_TIER.get(scale, "builder")
-    surface = str(payload.get("surface", "code_agents")).strip()[:40]
-    q_status, _, q_body = studio._evaluate_questionnaire_post(
-        {
-            "compliance_tier": tier,
-            "core_values_mode": cv_mode,
-            "disabled_core_values_sections": payload.get("disabled_core_values_sections") or [],
-            "custom_core_values_text": payload.get("custom_core_values_text", ""),
-            "covenant_confirmation": "I ACCEPT",
-            "sign_covenant": False,
-            **_questionnaire_scope(regions, surface),
-        }
-    )
-    if q_status != 200:
-        return q_status, studio._security_headers(), q_body
-    q_res = json.loads(q_body)
+    raw_tier = payload.get("compliance_tier") or payload.get("compliance_mode")
+    from bootstrap.compliance_modes import check_mode_downgrade_allowed, normalize_compliance_mode
 
-    always_on = bool(payload.get("always_on", True))
+    if raw_tier is not None and str(raw_tier).strip():
+        try:
+            tier = normalize_compliance_mode(raw_tier)
+        except ValueError as exc:
+            return studio._safe_json({"error": f"INVALID_COMPLIANCE_TIER:{exc}"}, 400)
+    else:
+        tier = _SCALE_TO_TIER.get(scale, "builder")
+    dg_err = check_mode_downgrade_allowed(ws, tier, stepup_ticket_id=str(payload.get("stepup_ticket_id") or "").strip())
+    if dg_err:
+        return studio._safe_json({"error": dg_err}, 403)
+    surface = str(payload.get("surface", "code_agents")).strip()[:40]
+    # Prepare an unsigned preview. The general questionnaire also scans the entire project.
+    disabled = payload.get("disabled_core_values_sections", [])
+    custom = payload.get("custom_core_values_text", "")
+    if not isinstance(disabled, list) or not isinstance(custom, str):
+        return studio._safe_json({"error": "INVALID_CUSTOM_CORE_VALUES"}, 400)
+    try:
+        rendered = render_project_core_values(mode=cv_mode, custom_text=custom,
+                                              disabled_sections=[str(s) for s in disabled])
+    except ValueError as exc:
+        return studio._safe_json({"error": f"INVALID_CUSTOM_CORE_VALUES:{exc}"}, 400)
+    preview = {"status": "UNSIGNED_PREVIEW", "compliance_tier": tier, "core_values_mode": cv_mode,
+               "core_values_sha256": hashlib.sha256(rendered.encode()).hexdigest(),
+               **_questionnaire_scope(regions, surface)}
+    always_on = payload.get("always_on", False)
     auto_stage_fixes = bool(payload.get("auto_stage_fixes", True))
     profile_meta = {
         "scale": scale,
@@ -170,7 +234,7 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
         "surface": surface,
         "regions": regions,
         "core_values_mode": cv_mode,
-        "core_values_sha256": q_res.get("core_values_sha256", ""),
+        "core_values_sha256": preview["core_values_sha256"],
         "always_on": always_on,
         "auto_stage_fixes": auto_stage_fixes,
         "selected_folders": selected_folders,
@@ -179,29 +243,39 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
     if always_on:
         try:  # temp/disabled paths return a REFUSED_* mode; a symlinked or missing workspace raises before any write
             svc = install_persistent_os_services(
-                ws,
-                cpu_mode=cpu_mode,
-                watch_scope=watch_scope,
-                cloud_scopes=cloud_scopes,
+                ws, cpu_mode=cpu_mode, watch_scope=watch_scope, cloud_scopes=cloud_scopes,
                 onboarding_profile=profile_meta,
                 dry_os_register=dry_os,
             )
         except PermissionError as exc:
             return studio._safe_json({"ok": False, "error": str(exc)}, 409)
-        worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=True)
+        if svc.get("os_registration_confirmed"):
+            deregister_background_worker(ws)
+        else:
+            get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=True, watch_scope=watch_scope)
     else:
-        deregister_background_worker(ws)
-        svc = uninstall_persistent_os_services(ws, dry_os_register=dry_os)
-        svc.update({"cpu_mode": cpu_mode, "watch_scope": watch_scope, "cloud_scopes": cloud_scopes, "onboarding_profile": profile_meta})
+        svc = get_autopilot_service_state(ws)
+        if svc.get("installed"):
+            # A one-time scan must not silently expand the existing background grant.
+            prior = svc.get("onboarding_profile") or {}
+            if svc.get("watch_scope") == "workspace_only" and (
+                watch_scope != "workspace_only" or not set(selected_folders) <= set(prior.get("selected_folders", []))
+            ):
+                return studio._safe_json({"error": "REVIEW_EXISTING_MONITORING_SCOPE"}, 409)
+            profile_meta = {**prior, "selected_folders": selected_folders}
+            cloud_scopes = svc.get("cloud_scopes", [])
+        else:
+            svc["cpu_mode"] = cpu_mode
+        svc.update(scope_details(ws, watch_scope, profile_meta, cloud_scopes))
+        svc["onboarding_profile"] = profile_meta
         persist_autopilot_state(ws, svc)
-        worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=False)
 
     write_regular_file_atomic(
         ws / ".nomos42_data" / "autopilot" / "CORE_VALUES_SELECTED.md",
-        str(q_res.get("rendered_core_values_md", "")),
+        rendered,
         root_boundary=ws,
     )
-    merge_and_save_onboarding_draft(ws, {"v5_setup_completed": True})
+    merge_and_save_onboarding_draft(ws, {"v5_setup_completed": True, "compliance_mode": tier, "compliance_mode_selected": True, "compliance_mode_source": "onboarding_wizard"})
     organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).build_full_audit_binder()
     return studio._safe_json(
         {
@@ -209,9 +283,9 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
             "status": "AUTOPILOT_ONBOARDED_AND_ACTIVE" if always_on else "AUTOPILOT_ONBOARDED_MANUAL_MODE",
             "host": detect_host_capabilities(ws),
             "service": svc,
-            "worker": worker.status_dict(),
+            "worker": background_worker_status(ws),
             "organizer": organizer,
-            "covenant_preview": q_res.get("covenant_preview", {}),
+            "covenant_preview": preview,
         }
     )
 
@@ -228,37 +302,75 @@ def dispatch_autopilot_post(
         return _onboard_install(studio, payload)
 
     if route == "/api/autopilot/scan-now":
-        svc = get_autopilot_service_state(ws)
-        cpu_mode = str(payload.get("cpu_mode") or svc.get("cpu_mode", "all_cores"))
-        if cpu_mode not in ALLOWED_CPU_MODES:
-            return studio._safe_json({"error": f"INVALID_CPU_MODE:{cpu_mode[:32]}"}, 400)
-        organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).build_full_audit_binder()
-        worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=bool(svc.get("installed")))
-        return studio._safe_json({"ok": True, "organizer": organizer, "worker": worker.status_dict()})
+        with binder_synthesis_lock(ws, ws / ".nomos42_data" / "autopilot"):
+            svc = get_autopilot_service_state(ws)
+            cpu_mode = str(payload.get("cpu_mode") or svc.get("cpu_mode", "all_cores"))
+            if cpu_mode not in ALLOWED_CPU_MODES:
+                return studio._safe_json({"error": f"INVALID_CPU_MODE:{cpu_mode[:32]}"}, 400)
+            settings = load_saved_autopilot_settings(ws)
+            profile = None
+            if "first_scope" in payload:
+                if settings["configured"] or svc.get("installed") or background_worker_status(ws).get("worker_running"):
+                    return studio._safe_json({"error": "SCAN_SCOPE_CHANGED"}, 409)
+                try:
+                    scope, profile = first_scan_settings(ws, payload)
+                except (OSError, ValueError):
+                    return studio._safe_json({"error": "INVALID_FIRST_SCOPE"}, 400)
+            elif "expected_scope" in payload:
+                current = AutopilotOrganizer.from_saved_state(ws).scope
+                if not settings["configured"] or payload["expected_scope"] != current:
+                    return studio._safe_json({"error": "SCAN_SCOPE_CHANGED"}, 409)
+            # Retain an explicit first manual scan's target across CPU changes and service pauses.
+            elif not settings["configured"]:
+                draft = load_onboarding_draft(ws)
+                scope = draft.get("watch_scope", "all_files")
+                if scope not in ALLOWED_WATCH_SCOPES:
+                    return studio._safe_json({"error": "INVALID_WATCH_SCOPE"}, 400)
+                try:
+                    folders = normalize_selected_folders(ws, draft.get("selected_folders"))
+                except FolderScopeError:
+                    return studio._safe_json({"error": "INVALID_SELECTED_FOLDERS"}, 400)
+                profile = {"selected_folders": folders, "always_on": False}
+            if profile is not None:
+                svc.update(scope_details(ws, scope, profile, []))
+                svc.update(cpu_mode=cpu_mode, onboarding_profile=profile)
+                persist_autopilot_state(ws, svc)
+            try:
+                organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).build_full_audit_binder()
+            except RuntimeError as error:
+                if str(error).startswith("RF-SYS-04_DISK_CIRCUIT_BREAKER"):
+                    return studio._safe_json({"error": "INSUFFICIENT_DISK_SPACE"}, 503)
+                raise
+        return studio._safe_json({"ok": True, "organizer": organizer, "worker": background_worker_status(ws)})
 
     if route == "/api/autopilot/apply-fixes":
         res = AutopilotOrganizer.from_saved_state(ws).apply_staged_autofixes()
         return studio._safe_json({"ok": True, **res})
 
     if route in ("/api/autopilot/service-toggle", "/api/autopilot/toggle-service"):
-        enable = bool(payload.get("enable", True))
+        if type(payload.get("enable")) is not bool or type(payload.get("dry_os_register", False)) is not bool:
+            return studio._safe_json({"error": "EXPLICIT_SERVICE_CHOICE_REQUIRED"}, 400)
+        enable = payload["enable"]
         dry_os = bool(payload.get("dry_os_register", False))
         svc_cur = get_autopilot_service_state(ws)
         cpu_mode = str(svc_cur.get("cpu_mode", "all_cores"))
         worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=False)
+        if dry_os and svc_cur.get("os_registration_mode") in ("MACOS_LAUNCHAGENT_LOADED", "MACOS_LAUNCHAGENT_WRITTEN"):
+            return studio._safe_json({"error": "USE_BACKGROUND_SETTINGS"}, 409)
         if enable:
             try:  # same contract as onboard-install: JSON refusal, never an unhandled PermissionError
                 svc = install_persistent_os_services(
                     ws,
                     cpu_mode=cpu_mode,
-                    watch_scope=str(svc_cur.get("watch_scope", "all_files")),
-                    cloud_scopes=list(svc_cur.get("cloud_scopes", _DEFAULT_CLOUD)),
+                    watch_scope=str(svc_cur.get("watch_scope", "workspace_only")),
+                    cloud_scopes=list(svc_cur.get("cloud_scopes", [])),
                     onboarding_profile=svc_cur.get("onboarding_profile") if isinstance(svc_cur.get("onboarding_profile"), dict) else None,
                     dry_os_register=dry_os,
                 )
             except PermissionError as exc:
                 return studio._safe_json({"ok": False, "error": str(exc)}, 409)
-            worker.start_worker()
+            if not svc.get("os_registration_confirmed"):
+                worker.start_worker()
         else:
             worker.terminate_worker()
             deregister_background_worker(ws)

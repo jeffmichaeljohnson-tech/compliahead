@@ -4,39 +4,60 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';" />
-  <title>CompliAhead Provenance Shadow</title>
+  <title>CompliAhead media receipts</title>
   <link rel="stylesheet" href="popup.css" />
-  <link rel="icon" href="icons/icon32.png" type="image/svg+xml">
+  <link rel="icon" href="icons/icon32.png" type="image/png">
 </head>
 <body>
-  <main class="popup-root" aria-label="CompliAhead Browser Provenance Shadow">
+  <main class="popup-root" aria-label="CompliAhead media receipts">
     <header class="popup-header">
       <div class="header-top">
-        <span class="status-pill" id="shadowBadge">PLANE-1 ACTIVE</span>
+        <span class="status-pill" id="shadowBadge">BROWSER ONLY</span>
         <button type="button" class="caps-toggle" id="btnPopupCaps" aria-pressed="false">ALL CAPS</button>
       </div>
-      <h1 class="popup-title">CompliAhead</h1>
-      <p class="popup-subtitle">Zero-Knowledge C2PA 2.1 &amp; ISCC Shadow</p>
+      <h1 class="popup-title"><img src="icons/icon32.png" width="24" height="24" alt="" />CompliAhead</h1>
+      <p class="popup-subtitle">Local media receipts for supported AI studios</p>
     </header>
 
+    <section class="card" id="extCompliancePrompt" hidden aria-labelledby="extComplianceHeading">
+      <h2 id="extComplianceHeading" class="section-title">Choose a browser preference</h2>
+      <p class="ext-edu-note">This choice changes receipt reminders in this browser only. Open Studio to view or change project rules.</p>
+      <div class="ext-mode-list" id="extModeList">
+        <button type="button" class="btn secondary" data-ext-mode="skip">Skip (Notify-Only)</button>
+        <button type="button" class="btn secondary" data-ext-mode="shield">Shield (Tier 1)</button>
+        <button type="button" class="btn secondary" data-ext-mode="builder">Builder (Tier 2)</button>
+        <button type="button" class="btn secondary" data-ext-mode="enterprise">Enterprise (Tier 3)</button>
+        <button type="button" class="btn secondary" data-ext-mode="emergency">Emergency (Tier 4)</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="extModeStatusHeading">
+      <div class="card-header-inline">
+        <h2 id="extModeStatusHeading" class="section-title">Browser preference</h2>
+        <span class="count-chip" id="extComplianceModeBadge">UNSET</span>
+      </div>
+      <p class="ext-edu-note" id="extComplianceNotice" hidden role="status" aria-live="polite"></p>
+      <button type="button" class="btn secondary" id="btnChangeExtMode" aria-controls="extCompliancePrompt" aria-expanded="false">Change preference</button>
+    </section>
+
     <section class="card" aria-labelledby="hostHeading">
-      <h2 id="hostHeading" class="section-title">Active Tab Studio Classification</h2>
+      <h2 id="hostHeading" class="section-title">Current tab</h2>
       <div class="kv-row">
-        <span>Detected Studio:</span>
+        <span>Studio</span>
         <strong id="detectedStudioHost">Local / Non-Studio Tab</strong>
       </div>
       <div class="kv-row">
-        <span>Zero-Pixel Guarantee:</span>
-        <strong>SHA-256 Digest Only</strong>
+        <span>Media events</span>
+        <strong>SHA-256 hashes</strong>
       </div>
     </section>
 
     <section class="card" aria-labelledby="receiptsHeading">
       <div class="card-header-inline">
-        <h2 id="receiptsHeading" class="section-title">Captured Provenance Digests</h2>
+        <h2 id="receiptsHeading" class="section-title">Media receipts</h2>
         <span class="count-chip" id="receiptCount">0</span>
       </div>
-      <p class="local-only-badge" id="localOnlyBadge">LOCAL-ONLY: receipts stay in this browser's storage.local and are never uploaded.</p>
+      <p class="local-only-badge" id="localOnlyBadge">Up to 500 receipts stay in this browser. Downloads record metadata only. A receipt cannot prove ownership.</p>
       <ul id="receiptList" class="receipt-list" aria-label="Most recent 25 provenance receipts"></ul>
       <p class="status-line" id="popupStatus" role="status" aria-live="polite"></p>
       <div class="button-row">
@@ -46,16 +67,16 @@
     </section>
 
     <section class="card" aria-labelledby="autopilotHeading">
-      <h2 id="autopilotHeading" class="section-title">Autopilot</h2>
+      <h2 id="autopilotHeading" class="section-title">Local tools · Requires Studio</h2>
       <div class="button-row">
         <a class="studio-link" id="openAutopilotBinder" href="http://localhost:8432/?view=organizer" target="_blank" rel="noopener noreferrer">Audit Binder</a>
         <a class="studio-link" id="openStagedFixes" href="http://localhost:8432/?view=organizer" target="_blank" rel="noopener noreferrer">Staged Fixes</a>
-        <a class="studio-link" id="openOsLayerGuardian" href="http://localhost:8432/os-layer" target="_blank" rel="noopener noreferrer">OS Layer V5</a>
+        <a class="studio-link" id="openOsLayerGuardian" href="http://localhost:8432/os-layer" target="_blank" rel="noopener noreferrer">OS settings</a>
       </div>
     </section>
 
     <footer class="popup-footer">
-      <a class="studio-link" id="openStudioDeepLink" href="compliahead://studio?tab=shields" target="_blank" rel="noopener noreferrer">Open Sovereign Studio</a>
+      <a class="studio-link" id="openStudioDeepLink" href="compliahead://studio?tab=shields" target="_blank" rel="noopener noreferrer">Open CompliAhead Studio</a>
       <p class="conformity-note">Conformity: NOT CLAIMED.</p>
     </footer>
   </main>

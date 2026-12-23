@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 CompliAhead v23 Reproducible `.mcpb` Bundle Builder (`scripts/build_mcpb_bundle.py`).
-Packages the full v23 sovereign runtime into `.nomos42_data/dist/compliahead-v23.0.2.mcpb`
+Packages the full v23 sovereign runtime into `.nomos42_data/dist/compliahead-v23.16.2.mcpb`
 (and legacy alias `nomos42.mcpb`) while excluding private `CORE-VALUES-MASTER.md`,
 `CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md`, local WORM databases, secrets, and symlinks.
 """
@@ -29,6 +29,7 @@ EXCLUDED_PRIVATE_RELPATHS: frozenset[str] = frozenset({
     "governance/CORE-VALUES-MASTER.md",
     "governance/CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md",
 })
+EXCLUDED_BASENAMES = frozenset(Path(p).name.casefold() for p in EXCLUDED_PRIVATE_RELPATHS) | {"agents.md"}
 EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
     {"__pycache__", ".pytest_cache", ".nomos42_data", ".compliahead_data", "target", "node_modules", ".git", "xcuserdata"}
 )
@@ -41,7 +42,7 @@ EXCLUDED_REL_PREFIXES: tuple[str, ...] = (
 SECRET_FILE_SUFFIXES: tuple[str, ...] = (".pem", ".key", ".p12", ".pfx", ".sqlite3")
 
 BUNDLE_INCLUDE_PATHS: tuple[str, ...] = (
-    "manifest.json", "pyproject.toml", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "AGENTS.md",
+    "manifest.json", "pyproject.toml", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md",
     "compliahead", "nomos", "governance/brand_tokens.json", "governance/AIMS_AND_GDPR_CHARTER.json",
     "governance/REQUIREMENTS_LOCK.json", "governance/templates", "engine", "bootstrap", "shields",
     "apps", "platforms", "readiness", "arena", "cloud", "extensions", "mcp", "scripts/hooks", "standards",
@@ -92,7 +93,7 @@ def sanitize_bundled_payload(rel_posix: str, raw_bytes: bytes) -> bytes:
 
 
 def _is_excluded_relpath(rel_posix: str) -> bool:
-    if rel_posix in EXCLUDED_PRIVATE_RELPATHS:
+    if rel_posix.rsplit("/", 1)[-1].casefold() in EXCLUDED_BASENAMES:
         return True
     if any(rel_posix == prefix or rel_posix.startswith(prefix + "/") for prefix in EXCLUDED_REL_PREFIXES):
         return True
@@ -148,7 +149,7 @@ def build_reproducible_mcpb(workspace_root: Path | None = None, output_dir: Path
     root = Path(workspace_root or ROOT).resolve()
     tokens = load_brand_tokens(root)
     slug = str(tokens.get("slug") or "compliahead").strip().lower()
-    version = str(tokens.get("version") or "23.0.2").strip()
+    version = str(tokens.get("version") or "23.16.2").strip()
     dist_dir = Path(output_dir).resolve() if output_dir is not None else (root / ".nomos42_data" / "dist")
     dist_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(dist_dir, 0o700)

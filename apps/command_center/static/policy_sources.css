@@ -1,0 +1,32 @@
+#policy-review .policy-source-sections {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+#policy-review .policy-source-section > :is(p, ul) {
+  margin-top: 8px;
+}
+
+#policy-review .policy-source-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 38rem;
+  font-size: 13px;
+}
+
+#policy-review .policy-source-field input {
+  min-width: 0;
+  width: 100%;
+  color: var(--fg-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  font: inherit;
+}
+
+#policy-review .policy-draft-preview {
+  white-space: pre-wrap;
+}

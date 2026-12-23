@@ -1,6 +1,6 @@
 {
   "name": "compliahead",
-  "version": "23.0.2",
+  "version": "23.16.2",
   "displayName": "CompliAhead — AI Compliance Check & Publish Gate",
   "description": "Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks and a publish-readiness gate for Cursor.",
   "author": {

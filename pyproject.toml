@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "compliahead"
-version = "23.0.2"
-description = "Autonomous socketless AI compliance micro-kernel, gap checker, and multi-vector publishing gate."
+version = "23.16.2"
+description = "Local project readiness, media attribution and release checks for creators and small teams."
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "Apache-2.0"}

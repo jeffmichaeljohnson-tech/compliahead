@@ -27,20 +27,30 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors  # noqa: E402
-from scripts.build_mcpb_bundle import BUNDLE_INCLUDE_PATHS, collect_clean_runtime_files, sanitize_bundled_payload  # noqa: E402
+from scripts.build_mcpb_bundle import BUNDLE_INCLUDE_PATHS, EXCLUDED_BASENAMES, collect_clean_runtime_files, sanitize_bundled_payload  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
 
 RUNTIME_DIR_NAME = "compliahead_runtime"
 OVERLAY_NAME = "tauri.bundle.overlay.json"
-REQUIRED_RUNTIME_RELS: tuple[str, ...] = ("bootstrap/cli_main.py", "apps/desktop_shell/deep_link_router.py")
-FORBIDDEN_BASENAMES: frozenset[str] = frozenset({"core-values-master.md", "continuous_improvement_red_flags_log.md"})
+# macos-app, readiness-doctor and the doctor's optional local fixture builders.
+DESKTOP_CLI_SCRIPTS = (
+    "scripts/build_macos_app_bundle.py",
+    "scripts/build_companion_store_assets.py",
+    "scripts/category_b_readiness_doctor.py",
+    "scripts/category_b_domain_and_store_preflight.py",
+    "scripts/build_mcpb_bundle.py",
+    "scripts/build_release_distributions.py",
+    "scripts/build_extension_archives.py",
+)
+REQUIRED_RUNTIME_RELS = ("compliahead", "bootstrap/cli_main.py", "apps/desktop_shell/deep_link_router.py", *DESKTOP_CLI_SCRIPTS)
 FORBIDDEN_SEGMENTS: frozenset[str] = frozenset({".nomos42_data", ".compliahead_data", ".git", "__pycache__"})
 EXECUTABLE_RELS: frozenset[str] = frozenset({"compliahead", "nomos"})
 
 
 def _staged_mode(rel: str) -> int:
-    return 0o755 if rel in EXECUTABLE_RELS or rel.startswith("scripts/hooks/") else 0o644
+    bridge = Path(rel).match("platforms/*_plugin/scripts/run_mcp_bridge.py")
+    return 0o755 if bridge or rel in EXECUTABLE_RELS or rel.startswith("scripts/hooks/") else 0o644
 
 
 def _ensure_dir_0755(path: Path) -> None:
@@ -87,9 +97,11 @@ def verify_staged_runtime(runtime_dir: Path) -> dict[str, Any]:
                 problems.append(f"SYMLINK:{rel}")
             elif name in filenames and (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1):
                 problems.append(f"NOT_SINGLE_LINK_REGULAR_FILE:{rel}")
-            if name.casefold() in FORBIDDEN_BASENAMES or FORBIDDEN_SEGMENTS.intersection(rel.split("/")):
+            if name.casefold() in EXCLUDED_BASENAMES or FORBIDDEN_SEGMENTS.intersection(rel.split("/")):
                 problems.append(f"FORBIDDEN_PATH_STAGED:{rel}")
             if name in filenames and stat.S_ISREG(st.st_mode):
+                if rel.startswith("scripts/") and not rel.startswith("scripts/hooks/") and rel not in DESKTOP_CLI_SCRIPTS:
+                    problems.append(f"UNEXPECTED_RUNTIME_SCRIPT:{rel}")
                 count += 1
                 digest.update(rel.encode("utf-8") + b"\0" + hashlib.sha256(fp.read_bytes()).digest())
     for req in REQUIRED_RUNTIME_RELS:
@@ -124,7 +136,7 @@ def stage_tauri_runtime(stage_dir: Path, workspace_root: Path | None = None, rel
         raise FileExistsError(f"STAGE_TARGET_EXISTS:{stage}")
     runtime_dir.mkdir(mode=0o755)
     os.chmod(runtime_dir, 0o755)
-    for src in collect_clean_runtime_files(ws, BUNDLE_INCLUDE_PATHS):
+    for src in collect_clean_runtime_files(ws, BUNDLE_INCLUDE_PATHS + DESKTOP_CLI_SCRIPTS):
         rel = src.relative_to(ws).as_posix()
         target = runtime_dir / rel
         _ensure_dir_0755(target.parent)

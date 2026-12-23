@@ -393,9 +393,15 @@ class TestNomos42MasterSuite(unittest.TestCase):
                 HardenedExtensionGuard.verify_extension_file(Path(tf.name), sha, owner_web3_approved=False)
 
         # Reproducible .mcpb bundle excluding private CORE-VALUES-MASTER.md
-        bundle = build_reproducible_mcpb(ROOT)
-        self.assertGreaterEqual(bundle["files_bundled"], 20)
-        self.assertTrue(bundle["excluded_private_constitutional_master"])
+        with tempfile.TemporaryDirectory() as work:
+            output = Path(work).resolve()
+            bundle = build_reproducible_mcpb(ROOT, output_dir=output)
+            self.assertGreaterEqual(bundle["files_bundled"], 20)
+            self.assertTrue(bundle["excluded_private_constitutional_master"])
+            for name in ("bundle_path", "legacy_bundle_path"):
+                artifact = Path(bundle[name])
+                self.assertEqual(artifact.parent, output)
+                self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), bundle["bundle_sha256"])
 
     def test_13_end_to_end_socketless_hooks_subprocess_execution(self) -> None:
         py_bin = PINNED_SYSTEM_BINARIES["python3"]

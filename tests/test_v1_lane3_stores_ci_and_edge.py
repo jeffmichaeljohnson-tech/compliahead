@@ -80,7 +80,7 @@ class TestBrandSyncAndPyproject(unittest.TestCase):
         for p in (GROK / "plugin.json", GROK / ".grok-plugin/plugin.json", CURSOR / ".cursor-plugin/plugin.json"):
             d = _json(p)
             self.assertEqual((d["name"], d["version"], d["displayName"], d["mcpServers"]),
-                             ("compliahead", "23.0.2", "CompliAhead — AI Compliance Check & Publish Gate", "./.mcp.json"))
+                             ("compliahead", "23.16.2", "CompliAhead — AI Compliance Check & Publish Gate", "./.mcp.json"))
         st = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]
         self.assertTrue({"platforms.grok_plugin", "platforms.cursor_plugin"}.issubset(st["packages"]))
         self.assertTrue({".grok-plugin/*.json", ".mcp.json", "hooks/*.json", "scripts/*.py", "skills/**/*"}.issubset(st["package-data"]["platforms.grok_plugin"]))

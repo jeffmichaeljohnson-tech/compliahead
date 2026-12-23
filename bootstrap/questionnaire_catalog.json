@@ -55,6 +55,10 @@
   ],
   "compliance_tiers": [
     {
+      "value": "skip",
+      "label": "Skip — Notify-Only Compliance Alerts (Shield Security/FIM/Secrets Floor Stays Active)"
+    },
+    {
       "value": "builder",
       "label": "Tier 2 — Builder (Security Floor + GDPR Policy Sync + C2PA Media)"
     },
@@ -172,6 +176,7 @@
           "question": "Which Compliance Rigor Tier should govern this project?",
           "is_multi_select": false,
           "options": [
+            {"value": "skip", "label": "Skip — Notify-Only Compliance Alerts (Shield Security/FIM/Secrets Floor Stays Active)"},
             {"value": "builder", "label": "Tier 2 — Builder (Security Floor + GDPR Policy Sync + C2PA Media)"},
             {"value": "shield", "label": "Tier 1 — Shield (Security Floor: WORM FIM, Secrets, License Guard)"},
             {"value": "enterprise", "label": "Tier 3 — Enterprise (Full ISO 42001, EU AI Act, NIST, IMDA & Brand Clearance)"},

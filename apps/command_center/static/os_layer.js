@@ -465,7 +465,7 @@
     return ({
       evaluating: 'Gate Evaluating',
       blocked: 'Release Gate Blocked',
-      ready_for_review: 'Release Gate Ready',
+      ready_for_review: 'Release review required',
       authorizing: 'Awaiting Step-Up',
       authorized: 'Authorized',
       executing: 'Recording Gate',
@@ -491,7 +491,12 @@
     $('#gate-strip-status').textContent = gateLabel(kind);
     $('#gate-strip-meta').textContent = kind === 'blocked'
       ? (snapshot.failure || 'Review blocked')
-      : snapshot.identity.project + ' ' + snapshot.identity.release + ' · ' + snapshot.identity.environment;
+      : (kind === 'ready_for_review' ? 'Awaiting authorization' : RELEASE_COPY[kind]);
+    if (!live.activeFix) {
+      $('#staged-fix-heading').textContent = live.connected ? 'No staged fixes' : 'Checking staged fixes';
+      $('#staged-fix-target').textContent = '';
+    }
+    setHidden($('#inspect-diff'), !live.activeFix);
     $('#island-status-label').textContent = 'CompliAhead · ' + mon.title;
     $('#island-status-meta').textContent = mon.meta;
     $('#island-gate-pill').textContent = kind;
@@ -561,13 +566,16 @@
     live.deliverablesByKey = map;
   }
 
+  let workspaceStatusRequest = 0;
+
   async function syncLiveWorkspace() {
+    const request = ++workspaceStatusRequest;
     try {
-      const [metaRes, statusRes, readyRes] = await Promise.all([
+      const [metaRes, statusRes] = await Promise.all([
         apiGet('/api/bootstrap-meta'),
-        apiGet('/api/autopilot/status'),
-        apiGet('/api/readiness-live?cmd=git%20push')
+        apiGet('/api/autopilot/status')
       ]);
+      if (request !== workspaceStatusRequest) return;
       if (metaRes.status === 200 && metaRes.body) {
         live.csrfToken = metaRes.body.csrf_token || live.csrfToken;
         live.rpId = metaRes.body.rp_id || live.rpId;
@@ -586,10 +594,13 @@
         $('#menu-workspace-label').textContent = live.workspaceName;
         $('#scope-workspace').textContent = wsRoot;
         const svc = st.service || {};
-        const clouds = Array.isArray(svc.cloud_scopes) && svc.cloud_scopes.length ? svc.cloud_scopes.join(', ') : 'Loopback workspace';
+        const clouds = Array.isArray(svc.cloud_scopes) && svc.cloud_scopes.length ? svc.cloud_scopes.join(', ') : 'None selected';
         $('#scope-repos').textContent = clouds;
-        $('#scope-watch').textContent = svc.watch_scope || 'Scoped workspace';
-        $('#scope-scan').textContent = org.last_scan_iso || 'Live';
+        const folders = svc.selected_folders || (svc.onboarding_profile || {}).selected_folders;
+        $('#scope-watch').textContent = svc.watch_scope === 'all_files' ? 'All project files' :
+          (Array.isArray(folders) && folders.length ? 'Selected project folders' : 'No project files selected');
+        $('#scope-scan').textContent = org.status === 'SCAN_ERROR' ? 'Last scan failed' :
+          (org.last_organized_iso || org.last_scan_iso || 'No scan recorded');
         snapshot.eco = svc.cpu_mode === 'balanced';
         if (svc.enabled === false && snapshot.monitoring === 'active') {
           snapshot.monitoring = 'paused';
@@ -602,7 +613,14 @@
         }
         live.v5SetupCompleted = Boolean(onb.v5_setup_completed);
         const prof = svc.onboarding_profile || {};
-        if (typeof prof.compliance_tier === 'string' && prof.compliance_tier) live.complianceTier = prof.compliance_tier;
+        const cmState = window.CompliAheadComplianceMode && typeof window.CompliAheadComplianceMode.getState === 'function'
+          ? window.CompliAheadComplianceMode.getState()
+          : null;
+        if (cmState && typeof cmState.compliance_mode === 'string' && cmState.compliance_mode) {
+          live.complianceTier = cmState.compliance_mode;
+        } else if (typeof prof.compliance_tier === 'string' && prof.compliance_tier) {
+          live.complianceTier = prof.compliance_tier;
+        }
         const cov = st.covenant || {};
         live.covenantSigned = Boolean(cov.signed);
         live.covenantSha256 = String(cov.covenant_payload_sha256 || '');
@@ -611,7 +629,9 @@
         if (!ui.firstRunChecked) {
           ui.firstRunChecked = true;
           const isRootEntry = (window.location.pathname || '/') === '/' && !queryParams.get('view') && !queryParams.get('tab');
-          if (isRootEntry && !live.v5SetupCompleted && !svc.installed && !live.covenantSigned && !ui.activeModal && !ui.inspectorOpen) {
+          const complianceModalOpen = !isHidden($('#compliance-launch-modal'));
+          const complianceHandled = Boolean(window.CompliAheadComplianceMode);
+          if (isRootEntry && !live.v5SetupCompleted && !svc.installed && !live.covenantSigned && !ui.activeModal && !ui.inspectorOpen && !complianceModalOpen && !complianceHandled) {
             openCeremony('onboarding', $('#open-setup'));
           }
         }
@@ -628,16 +648,21 @@
         const badge = $('#live-telemetry-badge');
         setAttr(badge, 'data-live', 'true');
         badge.textContent = 'Loopback live · ' + deliverables.length + ' artifacts';
-      }
-      if (readyRes.status === 200 && readyRes.body && typeof readyRes.body.completion_percent === 'number' &&
-          !(ui.activeModal === 'ceremony-layer' && ui.ceremonyMode === 'release')) {
-        snapshot.identity.policyRevision = 'readiness-' + readyRes.body.completion_percent + 'pct';
+        if (!(ui.activeModal === 'ceremony-layer' && ui.ceremonyMode === 'release')) {
+          if (svc.watch_scope === 'all_files' && org.status === 'SCAN_COMPLETE' &&
+              org.total_count > 0 && typeof org.completion_percent === 'number') {
+            snapshot.identity.policyRevision = 'readiness-' + org.completion_percent + 'pct';
+          } else {
+            snapshot.identity.policyRevision = 'No readiness results';
+          }
+        }
       }
       render();
       if (ui.layout === 'islands') {
         loadStagedFixPreview();
       }
     } catch (_err) {
+      if (request !== workspaceStatusRequest) return;
       const badge = $('#live-telemetry-badge');
       setAttr(badge, 'data-live', 'false');
       badge.textContent = 'Offline fallback';
@@ -1490,11 +1515,15 @@
           render();
         }
         try {
-          await apiPost('/api/autopilot/toggle-service', { enable: !paused, dry_os_register: true });
+          const result = await apiPost('/api/autopilot/toggle-service', { enable: !paused, dry_os_register: true });
+          if (result.status !== 200) throw new Error();
         } catch (_err) {
-          // Local state updated above.
+          snapshot.monitoring = paused ? 'active' : 'paused';
+          render();
+          showToast('Could not change the Studio worker. Check sign-in settings in runtime status.');
+          break;
         }
-        showToast(paused ? 'Monitoring paused; local binder preserved.' : 'Monitoring resumed.');
+        showToast(paused ? 'Studio binder worker paused.' : 'Studio binder worker resumed.');
         break;
       }
       case 'revoke':
@@ -1789,6 +1818,10 @@
   });
   $('#brand-check').addEventListener('click', runBrandCheck);
   $('#auditor-reverify').addEventListener('click', runAuditorVerify);
+  window.addEventListener('compliahead:compliance-mode-changed', (ev) => {
+    const mode = ev && ev.detail && ev.detail.compliance_mode;
+    if (typeof mode === 'string' && mode) live.complianceTier = mode;
+  });
   document.addEventListener('keydown', handleGlobalKeys);
   $$('.overlay').forEach((overlay) => overlay.addEventListener('pointerdown', (ev) => {
     if (ev.target === overlay) closeModal();

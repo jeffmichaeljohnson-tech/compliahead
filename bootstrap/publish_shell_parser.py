@@ -19,6 +19,7 @@ WRAPPER_ARG_FLAGS: dict[str, frozenset[str]] = {
     "env": frozenset({"-u", "--unset", "-C", "--chdir"}),
     "sudo": frozenset({"-u", "--user", "-g", "--group", "-C", "-D", "-R", "-T", "-h", "-p"}),
     "npx": frozenset({"-p", "--package"}),
+    "npm": frozenset({"--package"}),
     "pnpx": frozenset({"-p", "--package"}),
     "uvx": frozenset({"--from", "-p", "--python", "--with"}),
     "nice": frozenset({"-n", "--adjustment"}),

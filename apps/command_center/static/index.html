@@ -13,13 +13,72 @@
   <meta name="theme-color" content="#0F2433">
   <link rel="stylesheet" href="/static/brand-tokens.css">
   <link rel="stylesheet" href="/static/styles.css?v=23.16.0">
+  <link rel="stylesheet" href="/static/connections.css">
+  <link rel="stylesheet" href="/static/credit_review.css">
+  <link rel="stylesheet" href="/static/media_library.css">
+  <link rel="stylesheet" href="/static/launch_review.css">
+  <link rel="stylesheet" href="/static/policy_review.css">
+  <link rel="stylesheet" href="/static/live_monitor.css">
+  <link rel="stylesheet" href="/static/runtime_status.css">
+  <link rel="stylesheet" href="/static/setup_guide.css">
+  <link rel="stylesheet" href="/static/creator_overview.css">
+  <link rel="stylesheet" href="/static/creator_controls.css">
+  <link rel="stylesheet" href="/static/creator_setup.css">
+  <link rel="stylesheet" href="/static/review_actions.css">
+  <link rel="stylesheet" href="/static/policy_sources.css">
 </head>
 <body class="ca-obsidian-shell">
+  <section id="studio-start" aria-labelledby="studio-start-title">
+    <h1 id="studio-start-title">Open CompliAhead Studio</h1>
+    <p>This page needs a running local Studio session. Opening the HTML file alone does not start project checks.</p>
+    <p>If Studio is running, open the local address it printed in Terminal.</p>
+    <p>Otherwise, with CompliAhead installed, open Terminal in the project you want to check and run</p>
+    <pre><code>COMPLIAHEAD_ROOT="$PWD" compliahead ui --port 8432 --open-browser</code></pre>
+    <p>From a CompliAhead source checkout, use <code>./compliahead</code> in place of <code>compliahead</code>.</p>
+    <details>
+      <summary>First install on macOS or Linux</summary>
+      <p>Place the verified CompliAhead 23.16.2 release wheel in an empty folder outside your project. In that folder run these commands one at a time.</p>
+      <pre><code>python3 -I -m venv --copies .compliahead-runtime
+./.compliahead-runtime/bin/python -I -m pip install --no-index --no-deps ./compliahead-23.16.2-py3-none-any.whl
+./.compliahead-runtime/bin/python -I -m bootstrap.runtime_setup</code></pre>
+      <p>When the runtime reports available, run the next line in the same folder. Replace the example path with the full path to your project.</p>
+      <pre><code>COMPLIAHEAD_ROOT="/path/to/project" ./.compliahead-runtime/bin/compliahead ui --port 8432 --open-browser</code></pre>
+    </details>
+  </section>
+  <div id="studio-session" hidden>
   <header class="app-header">
     <div class="ca-header-brand">
       <svg class="ca-logo-ring-svg" width="24" height="24" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"></path><polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#10B981"></polygon></svg>
       <span class="ca-header-wordmark" id="hdr-brand-title">CompliAhead</span>
-      <span class="ca-header-tag">24/7 Autopilot</span>
+      <details id="runtime-status">
+        <summary class="ca-header-tag"><span role="status">Checking runtime…</span></summary>
+        <div class="runtime-detail">
+          <strong>Local protection status</strong>
+          <p id="runtime-summary">Waiting for Studio. If this message stays here, restart Studio and reload the page.</p>
+          <p id="runtime-guidance"></p>
+          <button type="button" id="runtime-retry" class="btn-secondary">Check again</button>
+          <h3>Editor connections</h3>
+          <div id="runtime-bridges"></div>
+          <p>Run <code>compliahead_readiness_status</code> in your editor to check this project. A response confirms the local bridge answered during this session. Publishing hooks are separate.</p>
+          <details id="runtime-connect">
+            <summary>Connect an editor</summary>
+            <p>Choose an editor to prepare a local MCP entry. It includes paths on this computer. Keep it private.</p>
+            <label>Editor <select id="runtime-host">
+              <option value="codex">Codex</option><option value="cursor">Cursor</option>
+              <option value="grok">Grok</option><option value="windsurf">Windsurf</option>
+            </select></label>
+            <button class="btn-secondary" type="button" id="runtime-prepare" disabled>Prepare settings</button>
+            <p role="status" id="runtime-message"></p>
+            <textarea id="runtime-entry" rows="8" aria-label="Local MCP entry" hidden readonly></textarea>
+          </details>
+          <details id="runtime-install">
+            <summary>Install a local runtime</summary>
+            <p id="runtime-instructions">Open Setup guide for maintenance instructions.</p>
+            <pre id="runtime-steps">Reconnect to Studio for version-specific instructions.</pre>
+            <p id="runtime-launch"></p>
+          </details>
+        </div>
+      </details>
     </div>
 
     <div class="view-switcher" role="group" aria-label="Experience Mode">
@@ -31,9 +90,17 @@
 
     <div class="header-controls">
       <button class="btn-clarity" id="btn-toggle-caps" type="button" aria-pressed="false">ALL CAPS Clarity</button>
-      <div class="badge badge-success" id="csrf-badge">CSRF Protected</div>
+      <button type="button" id="open-setup-guide" aria-haspopup="dialog">Setup guide</button>
     </div>
   </header>
+  <dialog id="setup-guide" aria-labelledby="guide-title">
+    <div class="guide-heading">
+      <h2 id="guide-title">Setup guide</h2>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </div>
+    <p role="status" id="guide-status"></p>
+    <div id="guide-content"></div>
+  </dialog>
 
   <!-- VIEW 1 (DEFAULT): COMPLIAHEAD V1.0 6-SLIDE ONBOARDING FLOW -->
   <section class="onboarding-stage" id="view-onboarding" aria-label="CompliAhead Onboarding">
@@ -128,7 +195,7 @@
         <!-- SLIDE 2: COMPLIANCE GUARD (LOCAL ALL-FILES WATCH) -->
         <div class="onboard-slide" id="onboard-slide-2" data-slide="2">
           <div class="ca-s2-hero">
-            <h1 class="ca-h1-s2">Less chasing files. More peace of mind.</h1>
+            <h1 class="ca-h1-s2">Choose what to check.</h1>
             <div class="ca-guard-col">
               <div class="ca-mini-topbar" aria-hidden="true">
                 <svg class="ca-logo-ring-svg" width="18" height="18" viewBox="0 0 1024 1024"><path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"></path><polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#10B981"></polygon></svg>
@@ -136,7 +203,7 @@
               <div class="ca-guard-window">
                 <div class="ca-guard-head">
                   <span class="ca-guard-title">Your always-on compliance guard</span>
-                  <span class="ca-live-tag">Live preview</span>
+                  <span class="ca-live-tag">Example</span>
                 </div>
                 <div class="ca-guard-row">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -175,12 +242,16 @@
           </div>
 
           <div class="ca-folder-drawer is-hidden" id="ca-custom-folders-panel" role="group" aria-label="Watched Folders">
-            <button class="ca-folder-chip selected" type="button" aria-pressed="true" data-folder-chip="src/">src/</button>
-            <button class="ca-folder-chip selected" type="button" aria-pressed="true" data-folder-chip="governance/">governance/</button>
-            <button class="ca-folder-chip selected" type="button" aria-pressed="true" data-folder-chip="models/">models/</button>
-            <button class="ca-folder-chip" type="button" aria-pressed="false" data-folder-chip="deploy/">deploy/</button>
-            <button class="ca-folder-browse-btn" id="btn-grant-files-picker" type="button">+ Add folder…</button>
+            <button class="ca-folder-chip" type="button" aria-pressed="false" data-folder-chip="src/">src/</button>
+            <button class="ca-folder-chip" type="button" aria-pressed="false" data-folder-chip="site/">site/</button>
+            <input id="ca-folder-path" aria-label="Folder relative to project" placeholder="e.g. site/images" autocomplete="off" maxlength="256">
+            <button class="ca-folder-browse-btn" id="btn-grant-files-picker" type="button">+ Add folder</button>
           </div>
+          <div id="first-scan" hidden>
+            <button type="button" id="btn-first-scan">Scan all project files locally</button>
+            <small>Saves your selection and builds an evidence binder. Originals stay unchanged. Background monitoring stays off.</small>
+          </div>
+          <div id="first-scan-status" role="status"></div>
 
           <div class="ca-trust-row">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -195,7 +266,7 @@
               <p class="ca-disclosure-text">Scans run on this machine in a tamper-evident local vault. Raw files never leave it; anything shared goes only through connections you review.</p>
               <div class="ca-disclosure-actions">
                 <a class="ca-fda-link" id="link-macos-fda" href="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles">Open macOS Full Disk Access &#8599;</a>
-                <span class="badge badge-success" id="files-grant-badge">Local Vault Ready</span>
+                <span class="badge badge-warn" id="files-grant-badge">Project scope only</span>
               </div>
             </div>
           </div>
@@ -228,9 +299,9 @@
                 <span class="ca-conn-title">GitHub / GitLab</span>
                 <span class="ca-conn-sub">Proposed fixes</span>
               </div>
-              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Connect GitHub / GitLab" data-cloud-scope="github_readonly_pr">
+              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Include GitHub / GitLab" data-cloud-scope="github_readonly_pr">
                 <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
-                <span class="toggle-pill-state">Connect</span>
+                <span class="toggle-pill-state">Include</span>
               </button>
             </div>
 
@@ -245,9 +316,9 @@
                 <span class="ca-conn-title">Cloud projects</span>
                 <span class="ca-conn-sub">Read-only checks</span>
               </div>
-              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Connect Cloud projects" data-cloud-scope="cloud_infra_readonly">
+              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Include Cloud projects" data-cloud-scope="cloud_infra_readonly">
                 <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
-                <span class="toggle-pill-state">Connect</span>
+                <span class="toggle-pill-state">Include</span>
               </button>
             </div>
 
@@ -262,9 +333,9 @@
                 <span class="ca-conn-title">ChatGPT / Codex</span>
                 <span class="ca-conn-sub">Status sync</span>
               </div>
-              <button class="ca-conn-btn selected" type="button" aria-pressed="true" aria-label="Disconnect ChatGPT / Codex" data-cloud-scope="openai_zk_sync">
+              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Include ChatGPT / Codex" data-cloud-scope="openai_zk_sync">
                 <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
-                <span class="toggle-pill-state">Connected</span>
+                <span class="toggle-pill-state">Include</span>
               </button>
             </div>
           </div>
@@ -273,7 +344,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"></path>
             </svg>
-            <span>You review every connection.</span>
+            <span>These choices save your preferences. Connecting an account is a separate step.</span>
           </div>
         </div>
 
@@ -291,41 +362,40 @@
             </div>
           </div>
 
-          <h1 class="ca-h1-s4">Audit ready in real time.</h1>
-          <p class="ca-sub">Checks and evidence keep moving.</p>
+          <h1 class="ca-h1-s4">Choose how scans run.</h1>
+          <p class="ca-sub">Run scans when needed or enable background monitoring.</p>
 
-          <button class="ca-chk-card selected" id="btn-toggle-always-on" type="button" role="checkbox" aria-checked="true">
+          <button class="ca-chk-card" id="btn-toggle-always-on" type="button" role="checkbox" aria-checked="false">
             <span class="ca-chk-box" aria-hidden="true">
               <svg class="ca-chk-tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12.5l4.5 4.5L19 7.5"></path>
               </svg>
             </span>
             <span class="ca-chk-title">Start at sign-in</span>
-            <span class="ca-rec-badge">Recommended</span>
           </button>
 
           <div class="ca-cpu-box" id="onb-cpu-cards">
             <div class="ca-cpu-top">
               <span class="ca-cpu-label" id="ca-cpu-lbl">Compute</span>
               <div class="ca-pill-group" role="radiogroup" aria-labelledby="ca-cpu-lbl">
-                <button class="choice-pill selected" type="button" role="radio" aria-checked="true" data-cpu-mode="all_cores">
+                <button class="choice-pill" type="button" role="radio" aria-checked="false" data-cpu-mode="all_cores">
                   <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
                   <span id="lbl-all-cores-title">All idle CPU cores</span>
                 </button>
-                <button class="choice-pill" type="button" role="radio" aria-checked="false" data-cpu-mode="balanced">
+                <button class="choice-pill selected" type="button" role="radio" aria-checked="true" data-cpu-mode="balanced">
                   <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
-                  <span id="lbl-balanced-cores-title">Eco (1–2 cores)</span>
+                  <span id="lbl-balanced-cores-title">Balanced</span>
                 </button>
               </div>
             </div>
-            <span class="ca-cpu-note">Fastest parallel binder indexing; yields automatically during builds.</span>
+            <span class="ca-cpu-note">Balanced uses fewer cores while preparing the binder.</span>
           </div>
 
           <div class="ca-trust-row">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"></path>
             </svg>
-            <span>Works while you’re awake. Pause anytime.</span>
+            <span>You can stop background monitoring in the organizer.</span>
           </div>
 
           <div class="ca-disclosure-wrap">
@@ -334,10 +404,10 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
             </button>
             <div class="is-hidden" id="ca-install-panel">
-              <p class="ca-disclosure-text" id="ca-install-desc">Runs from your menu bar or user session (macOS LaunchAgent, Linux systemd, or Windows Task) and starts at sign-in. Pause or quit anytime. Local footprint: &lt; 2 MB (zero external runtime dependencies).</p>
+              <p class="ca-disclosure-text" id="ca-install-desc">Enable start at sign-in to request background monitoring for this project.</p>
               <div class="ca-disclosure-actions">
-                <button class="ca-folder-browse-btn" id="btn-install-os-services" type="button">Test daemon install now</button>
-                <span class="badge badge-warn" id="os-service-install-badge">Ready to Install</span>
+                <button class="ca-folder-browse-btn" id="btn-install-os-services" type="button" disabled>Enable start at sign-in now</button>
+                <span class="badge badge-warn" id="os-service-install-badge">Checking service status</span>
               </div>
             </div>
           </div>
@@ -436,7 +506,7 @@
           <div class="ca-s6-top">
             <div class="ca-s6-left">
               <h1 class="ca-h1-s6">See your new back office.</h1>
-              <p class="ca-sub-s6" id="ca-backoffice-sub" role="status">Your compliance prep is underway.</p>
+              <p class="ca-sub-s6" id="ca-backoffice-sub" role="status">Waiting for the first scan.</p>
             </div>
             <div class="ca-s6-right">
               <div class="ca-mini-topbar" aria-hidden="true">
@@ -445,20 +515,20 @@
               <div class="ca-s6-meters">
                 <div class="ca-meter-row">
                   <span class="ca-meter-label" id="ca-meter-lbl-1">Scanning files…</span>
-                  <div class="ca-progress-track" id="ca-meter-bar-1" role="progressbar" aria-label="Scanning files" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
-                    <div class="ca-progress-fill ca-w-50" id="ca-meter-fill-1"></div>
+                  <div class="ca-progress-track" id="ca-meter-bar-1" role="progressbar" aria-label="Scanning files" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="ca-progress-fill ca-w-0" id="ca-meter-fill-1"></div>
                   </div>
                 </div>
                 <div class="ca-meter-row">
                   <span class="ca-meter-label" id="ca-meter-lbl-2">Collecting evidence…</span>
-                  <div class="ca-progress-track" id="ca-meter-bar-2" role="progressbar" aria-label="Collecting evidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30">
-                    <div class="ca-progress-fill ca-w-30" id="ca-meter-fill-2"></div>
+                  <div class="ca-progress-track" id="ca-meter-bar-2" role="progressbar" aria-label="Collecting evidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="ca-progress-fill ca-w-0" id="ca-meter-fill-2"></div>
                   </div>
                 </div>
                 <div class="ca-meter-row">
                   <span class="ca-meter-label" id="ca-meter-lbl-3">Preparing reports…</span>
-                  <div class="ca-progress-track" id="ca-meter-bar-3" role="progressbar" aria-label="Preparing reports" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20">
-                    <div class="ca-progress-fill ca-w-20" id="ca-meter-fill-3"></div>
+                  <div class="ca-progress-track" id="ca-meter-bar-3" role="progressbar" aria-label="Preparing reports" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="ca-progress-fill ca-w-0" id="ca-meter-fill-3"></div>
                   </div>
                 </div>
               </div>
@@ -519,11 +589,11 @@
 
             <div class="ca-binder-statusline">
               <span class="ca-companion-pill">
-                <span class="ca-dot-live" id="ca-companion-dot" aria-hidden="true"></span>
-                <span id="ca-companion-text">Companion active &middot; 24/7</span>
+                <span class="ca-dot-paused" id="ca-companion-dot" aria-hidden="true"></span>
+                <span id="ca-companion-text">Checking service status</span>
                 <button class="ca-disclosure-btn is-hidden" id="btn-slide6-enable-alwayson" type="button">Enable</button>
               </span>
-              <span class="ca-binder-caption" id="ca-binder-caption">Available when prep finishes.</span>
+              <span class="ca-binder-caption" id="ca-binder-caption">No reports available</span>
             </div>
 
             <div class="ca-binder-actions">
@@ -562,55 +632,116 @@
   </section>
 
   <!-- VIEW 2: LIVE 24/7 AUDIT-READY ORGANIZER -->
-  <section class="organizer-wrap is-hidden" id="view-organizer" aria-label="24/7 Audit Organizer">
+  <section class="organizer-wrap is-hidden" id="view-organizer" aria-label="Audit Organizer">
+    <section id="creator-overview" aria-label="Project overview" tabindex="-1">
+      <div class="overview-top">
+        <h2>Project overview</h2>
+        <button type="button" id="overview-refresh">Refresh status</button>
+      </div>
+      <p id="overview-stamp" role="status">Reading saved checks…</p>
+      <div id="creator-workflow" hidden>
+        <div class="overview-top">
+          <div>
+            <strong id="workflow-title"></strong>
+            <p id="workflow-guidance"></p>
+          </div>
+          <div class="workflow-actions">
+            <button type="button" id="workflow-video" hidden>Add YouTube</button>
+            <button type="button" id="workflow-site" hidden>Add website</button>
+            <button type="button" id="workflow-monitor" hidden>Set up monitoring</button>
+            <button type="button" id="workflow-check" hidden>Check enabled sources</button>
+          </div>
+        </div>
+        <p role="status" id="workflow-result"></p>
+      </div>
+      <details id="creator-pilot" hidden>
+        <summary id="pilot-title">Optional creator pilot</summary>
+        <p>Start before scanning. Only this tab keeps counts and timings. Starting the pilot never contacts providers or changes permissions. Reload to clear.</p>
+        <div class="workflow-actions">
+          <button type="button" id="pilot-toggle">Start pilot</button>
+          <button type="button" id="pilot-clear" hidden>Clear pilot</button>
+        </div>
+        <p id="pilot-state" role="status"></p>
+        <div id="pilot-report" hidden>
+          <p id="pilot-sources"></p>
+          <p id="pilot-reviews"></p>
+          <p id="pilot-effort"></p>
+          <p id="pilot-credits"></p>
+          <p>Source results describe the last explicit check in this pilot. Each review counts separately. A mixed review has both passed and held outputs. Use Session activity in Launch review to flag an unnecessary hold.</p>
+        </div>
+      </details>
+      <div id="overview-grid"></div>
+      <details id="creator-controls">
+        <summary>Creator settings &amp; coverage</summary>
+        <div class="creator-line">
+          <p id="creator-controls-status" role="status"></p>
+          <button type="button" id="creator-controls-refresh">Refresh settings</button>
+        </div>
+        <div id="creator-controls-panels"></div>
+      </details>
+      <div id="media-progress" class="overview-top" hidden>
+        <div>
+          <strong>Local media</strong>
+          <p id="media-progress-detail"></p>
+          <p id="media-progress-notice" role="status"></p>
+        </div>
+        <button id="media-progress-review" type="button" hidden>Review media</button>
+      </div>
+      <details>
+        <summary>Platform checks</summary>
+        <ul id="overview-sources"></ul>
+      </details>
+      <div class="overview-top">
+        <p>Check each output again before publishing.</p>
+        <button type="button" hidden id="overview-next"></button>
+      </div>
+    </section>
     <div class="organizer-hero">
       <div>
-        <div class="slide-eyebrow">24/7 Persistent Autopilot Active</div>
-        <h2 class="slide-headline" id="org-headline-status">Audit Binder Organized Automatically</h2>
+        <h2 class="slide-headline" id="org-headline-status">Project Audit Organizer</h2>
         <div class="status-pills-row">
-          <span class="badge badge-success" id="org-pill-daemon">LaunchAgent: Active</span>
-          <span class="badge badge-success" id="org-pill-files">Scope: All Files</span>
-          <span class="badge badge-success" id="org-pill-cloud">OpenAI + Cloud: Synced</span>
-          <span class="badge badge-success" id="org-pill-cpu">CPU: All Cores</span>
+          <span class="badge badge-warn" id="org-pill-daemon">Checking service status</span>
+          <span class="badge badge-warn" id="org-pill-files">Checking project scope</span>
+          <span class="badge badge-warn" id="org-pill-cloud">No cloud scopes selected</span>
+          <span class="badge badge-warn" id="org-pill-cpu">CPU: Balanced</span>
           <span class="badge badge-warn" id="org-pill-team">Team: Not set</span>
           <span class="badge badge-warn" id="org-pill-markets">Markets: Not set</span>
           <button class="btn-ghost" type="button" data-org-cpu-mode="all_cores">Use All Cores</button>
-          <button class="btn-ghost" type="button" data-org-cpu-mode="balanced">Use Eco Mode</button>
+          <button class="btn-ghost" type="button" data-org-cpu-mode="balanced">Use Balanced Mode</button>
           <span id="org-cpu-status" role="status"></span>
         </div>
       </div>
       <div class="flex-row-gap8 flex-wrap-pills">
-        <a class="btn-cta-lg" id="btn-download-binder-zip" href="/api/autopilot/binder.zip">Download Auditor ZIP</a>
-        <button class="btn-secondary" id="btn-organizer-scan-now" type="button">Re-Scan All Cores</button>
-        <button class="btn-ghost" id="btn-toggle-daemon-power" type="button">Pause 24/7 Service</button>
+        <a class="btn-cta-lg" id="btn-download-binder-zip" href="/api/autopilot/binder.zip" aria-disabled="true">Download Auditor ZIP</a>
+        <button class="btn-secondary" id="btn-organizer-scan-now" type="button" disabled>Select files in Setup</button>
+        <button class="btn-ghost" id="btn-toggle-daemon-power" type="button" disabled>Enable background monitoring</button>
       </div>
     </div>
 
     <div class="grid-3">
       <div class="card">
         <div class="card-title">
-          <span>Auto-Built Audit Binder</span>
-          <span class="badge badge-success" id="org-binder-count">5/5 Ready</span>
+          <span>Audit Binder</span>
+          <span class="badge badge-warn" id="org-binder-count">Checking scan status</span>
         </div>
-        <div class="card-desc">Continuously regenerated on file &amp; cloud changes:</div>
+        <div class="card-desc">Reports from the latest scan of the selected project scope.</div>
         <div class="organizer-col-list" id="org-binder-list"></div>
       </div>
 
       <div class="card">
         <div class="card-title">
-          <span>Done-For-You Auto-Fixes</span>
-          <button class="btn-primary" id="btn-apply-all-fixes" type="button">Apply All Fixes</button>
+          <span>Staged Fixes</span>
+          <button class="btn-primary" id="btn-apply-all-fixes" type="button" disabled>Apply All Fixes</button>
         </div>
-        <div class="card-desc">Drafted automatically—zero manual writing needed:</div>
+        <div class="card-desc">Review any suggested changes here before applying them.</div>
         <div class="organizer-col-list" id="org-fixes-list"></div>
       </div>
 
       <div class="card">
         <div class="card-title">
-          <span>Persistent OS Services</span>
-          <span class="badge badge-success" id="org-worker-heartbeat">Live</span>
+          <span>Background Monitoring</span>
+          <span class="badge badge-warn" id="org-worker-heartbeat">Checking service status</span>
         </div>
-        <div class="card-desc">Survives closing browsers, terminals &amp; OpenAI:</div>
         <div class="organizer-col-list" id="org-services-meta"></div>
         <div class="mt-16">
           <button class="btn-ghost" id="btn-reopen-slides" type="button">&larr; Review Onboarding Flow</button>
@@ -637,7 +768,7 @@
       </button>
       <button class="nav-item" id="nav-tab-2" role="tab" aria-selected="false" aria-controls="tab-readiness" type="button" data-tab="tab-readiness">
         <span class="nav-icon" aria-hidden="true">⚡</span>
-        <span>2. 0–100% Readiness</span>
+        <span>2. Readiness</span>
       </button>
       <button class="nav-item" id="nav-tab-3" role="tab" aria-selected="false" aria-controls="tab-shields" type="button" data-tab="tab-shields">
         <span class="nav-icon" aria-hidden="true">🛡️</span>
@@ -721,6 +852,7 @@
             <div>
               <label for="select-compliance-tier" class="form-label">Phase 3: Compliance Tier</label>
               <select id="select-compliance-tier">
+                <option value="skip">Skip — Notify-Only Compliance (Shield Security Floor Active)</option>
                 <option value="enterprise">Tier 3 — Enterprise (Full ISO 42001, EU AI Act, GDPR, C2PA)</option>
                 <option value="builder">Tier 2 — Builder (Security Floor + GDPR + C2PA)</option>
                 <option value="shield">Tier 1 — Shield (Security Floor: WORM FIM, Secrets, Licenses)</option>
@@ -776,26 +908,27 @@
             <div class="ring-container">
               <svg class="ring-svg" viewBox="0 0 160 160" aria-hidden="true">
                 <circle class="ring-bg" cx="80" cy="80" r="66" />
-                <circle class="ring-fill" id="readiness-ring-circle" cx="80" cy="80" r="66" stroke-dasharray="414.69" stroke-dashoffset="0" />
+                <circle class="ring-fill" id="readiness-ring-circle" cx="80" cy="80" r="66" stroke-dasharray="414.69" stroke-dashoffset="414.69" />
               </svg>
               <div class="ring-text">
                 <div class="ring-pct" id="readiness-pct-val">&ndash;</div>
-                <div class="ring-sub" id="readiness-verified-sub">Loading</div>
+                <div class="ring-sub" id="readiness-verified-sub">No checks run yet</div>
               </div>
             </div>
             <div>
-              <div class="card-title">Live Deterministic Readiness Oracle</div>
-              <div class="card-desc">Real-time mechanistic verification of all governance invariants and WORM integrity ledgers.</div>
-              <div class="badge badge-success" id="oracle-status-pill">Requirements Oracle</div>
+              <div class="card-title">Readiness checks</div>
+              <div class="card-desc">Refresh Oracle to evaluate requirements for the project.</div>
+              <div class="badge badge-warn" id="oracle-status-pill">Waiting for a request</div>
             </div>
           </div>
 
           <div class="card">
-            <div class="card-title">Interactive Publishing Surface Tester</div>
-            <div class="card-desc">Simulate pre-publish gate evaluation against CLI commands:</div>
+            <div class="card-title">Preview a publishing command</div>
+            <div class="card-desc">Check a command without running it.</div>
             <div class="flex-wrap-pills mb-10">
               <button class="pill-btn cmd-tester-pill" type="button" data-cmd="git push">git push</button>
               <button class="pill-btn cmd-tester-pill" type="button" data-cmd="vercel --prod">vercel --prod</button>
+              <button class="pill-btn cmd-tester-pill" type="button" data-cmd="youtube-upload clip.y4m">Video upload</button>
               <button class="pill-btn cmd-tester-pill" type="button" data-cmd="npm publish">npm publish</button>
               <button class="pill-btn cmd-tester-pill" type="button" data-cmd="gh release create v1.0.0">gh release create</button>
             </div>
@@ -804,11 +937,18 @@
               <button class="btn-secondary mt-6" id="btn-run-gate-test" type="button">Evaluate Gate</button>
             </div>
             <div class="mt-12">
-              <div id="gate-decision-badge" class="badge badge-warn">Gate Result: Evaluating...</div>
+              <div id="gate-decision-badge" class="badge badge-warn" role="status">Gate not evaluated</div>
+              <div id="gate-guidance" class="card-desc" aria-live="polite"></div>
             </div>
           </div>
         </div>
 
+        <section class="card" id="launch-review" aria-label="Launch review"></section>
+        <section class="card" id="creator-connections" aria-label="Destinations and credits"></section>
+        <section class="card" id="credit-review" aria-label="Media credits"></section>
+        <section class="card" id="project-media" aria-label="Project media"></section>
+        <section class="card" id="policy-review" aria-label="Policy review"></section>
+        <section class="card" id="live-monitor" aria-label="Live monitoring"></section>
         <div class="card">
           <div class="card-title">
             <span>Master Requirements Status</span>
@@ -969,19 +1109,46 @@
         <div class="card">
           <div class="card-title">Embedded MCP App Interactive Widget Preview</div>
           <div class="card-desc">Direct view of <code>GET /widget/mcp-app</code> mounted inline with JSON-RPC 2.0 <code>postMessage</code> &amp; Stage-2 Lock:</div>
-          <iframe class="mcp-widget-frame" id="mcp-widget-embed" src="/widget/mcp-app" loading="lazy" title="CompliAhead MCP App Widget"></iframe>
+          <div id="mcp-widget-slot"></div>
           <pre class="code-block mt-10" id="mcp-rpc-log" aria-live="polite">No JSON-RPC traffic yet.</pre>
         </div>
       </section>
     </main>
   </div>
 
+  </div>
+  <script src="/static/runtime_status.js"></script>
   <script src="/static/onboarding.js?v=23.16.0"></script>
   <script src="/static/sensor_sdk.js?v=23.16.0"></script>
   <script src="/static/cameraless.js?v=23.16.0"></script>
   <script src="/static/app.js?v=23.16.0"></script>
+  <script src="/static/connections.js"></script>
+  <script src="/static/credit_review.js"></script>
+  <script src="/static/media_corrections.js"></script>
+  <script src="/static/media_library.js"></script>
+  <script src="/static/launch_assistance.js"></script>
+  <script src="/static/launch_bundle.js"></script>
+  <script src="/static/media_changes.js"></script>
+  <script src="/static/audit_packet.js"></script>
+  <script src="/static/launch_coordinator.js"></script>
+  <script src="/static/launch_review.js"></script>
+  <script src="/static/policy_sources.js"></script>
+  <script src="/static/policy_review.js"></script>
+  <script src="/static/review_actions.js"></script>
+  <script src="/static/live_monitor.js"></script>
   <script src="/static/organizer_detail.js?v=23.16.0"></script>
   <script src="/static/studio_wiring.js?v=23.16.0"></script>
+  <script src="/static/creator_setup.js"></script>
+  <script src="/static/setup_guide.js"></script>
+  <script src="/static/creator_pilot.js"></script>
+  <script src="/static/creator_workflow.js"></script>
+  <script src="/static/media_progress.js"></script>
+  <script src="/static/creator_standards.js"></script>
+  <script src="/static/processing_modes.js"></script>
+  <script src="/static/platform_coverage.js"></script>
+  <script src="/static/policy_obligations.js"></script>
+  <script src="/static/jurisdiction_coverage.js"></script>
+  <script src="/static/creator_overview.js"></script>
   <footer class="ca-conformity-note" aria-label="Conformity disclaimer">Conformity: NOT CLAIMED.</footer>
 </body>
 </html>

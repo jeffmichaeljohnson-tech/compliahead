@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""
-Portable Zero-Prompt Lifecycle Hook Runner for OpenAI Codex Agent Plugins (`hook_runner.py`).
-
-Executes automatic background Audit Binder maintenance on `SessionStart` / `PostToolUse` / `Stop`
-and enforces full PreToolUse write/edit/symlink/lease/shell/PolicyGate/publish parity (`[F-01]`, `[F-02]`).
-"""
+"""Codex hooks for cached binder status, opted-in sync and pre-tool checks."""
 
 from __future__ import annotations
 
@@ -12,6 +7,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -19,11 +15,20 @@ from typing import Any
 
 inferred_anger_or_yelling: bool = False
 MAX_HOOK_STDIN_BYTES = 262_144
+EXPECTED_VERSION = "23.16.2"
 FILE_WRITE_TOOLS = frozenset({
     "write", "edit", "multiedit", "notebookedit", "write_file", "edit_file",
     "write_to_file", "replace_file_content", "multi_replace_file_content", "apply_patch",
 })
-STANDALONE_PUBLISH_TOKENS = ("git push", "npm publish", "twine upload", "vercel", "gh release", "docker push", "wrangler", "netlify")
+STANDALONE_PUBLISH = re.compile(
+    r"(?<![\w.-])(?:youtube-upload|tiktok-uploader|yt-upload|social-upload|reels-upload|"
+    r"vercel|git\s+(?:[^;&|\n]+?\s+)?(?:push|send-pack)|gh\s+release|"
+    r"docker\s+(?:image\s+)?push|docker\s+buildx\s+build\s+[^;&|]*--push|"
+    r"(?:npm|pnpm|yarn|bun|poetry|uv|flit|cargo)\s+(?:[^;&|\n]+?\s+)?publish|"
+    r"(?:vsce|ovsx)(?:@[\w.+~-]+|\.(?:exe|cmd|ps1))?\s+(?:-[^;&|\n]*?[ \t])?publish|"
+    r"twine\s+upload|wrangler|netlify|"
+    r"supabase\s+(?:db\s+push|functions\s+deploy))(?![\w.-])", re.IGNORECASE,
+)
 
 
 def _bootstrap_sys_path() -> Path:
@@ -60,10 +65,25 @@ def _block(reason: str) -> tuple[int, dict[str, Any]]:
 
 
 def _normalize_command(tool_input: dict[str, Any]) -> str:
-    raw = tool_input.get("command") or tool_input.get("CommandLine") or tool_input.get("cmd") or ""
+    values = [tool_input[key] for key in ("command", "CommandLine", "cmd", "Cmd") if tool_input.get(key)]
+    if len(values) > 1 or (values and not isinstance(values[0], (str, list, tuple))):
+        raise ValueError("Ambiguous command input")
+    raw = values[0] if values else ""
     if isinstance(raw, (list, tuple)):
         return shlex.join(str(part) for part in raw)
     return str(raw)
+
+
+def _standalone_publishing(command: str) -> bool:
+    try:
+        detector = importlib.import_module("bootstrap.publish_command_detector")
+    except ModuleNotFoundError:
+        try:
+            command = " ".join(shlex.split(command))
+        except ValueError:
+            pass
+        return bool(STANDALONE_PUBLISH.search(command))
+    return detector.detect_publishing_command(command)[0]
 
 
 def _evaluate_policy_texts(
@@ -89,6 +109,8 @@ def _evaluate_policy_texts(
         crit = [f"{f.code}: {f.message}" for f in decision.findings if f.severity == "CRITICAL"]
         if crit:
             return _block(f"CompliAhead Pre-Tool Gate blocked policy violation: {'; '.join(crit)}")
+        if not decision.requires_stepup:
+            return _block("CompliAhead policy check declined this action.")
         if decision.requires_stepup:
             real_ledger = ledger if ledger is not None else ledger_mod.PersistentWormLedgerFIM(ws_real)
             diff_sha = hashlib.sha256(f"{tool_name}|{rel_path}|{raw_content}".encode("utf-8")).hexdigest()
@@ -118,6 +140,9 @@ def _evaluate_pre_tool(payload: dict[str, Any], ws_arg: Path, pub_mod: Any) -> t
             return _block("CompliAhead Pre-Tool Gate blocked shell command: NOMOS_GOVERNANCE_CLI_HUMAN_TTY_ONLY")
         if hits:
             return _block(f"CompliAhead Pre-Tool Gate blocked shell command: NOMOS_WORM_PROTECTED_SHELL_TARGET_BLOCKED:{sorted(set(hits))[:5]}")
+        verdict = pub_mod.command_review(ws_real, cmd)
+        if not verdict.get("allowed", False):
+            return _block("CompliAhead Pre-Publish Gate blocked unverified release: " + ", ".join(verdict.get("blocking_reasons", [])[:3]))
 
     if tool_name.casefold() in FILE_WRITE_TOOLS:
         raw_paths = hsp.extract_all_target_paths(tool_in)
@@ -143,14 +168,7 @@ def _evaluate_pre_tool(payload: dict[str, Any], ws_arg: Path, pub_mod: Any) -> t
             blocked = _evaluate_policy_texts(ws_real, ledger, payload, tool_name, rel_p, raw_content, texts)
             if blocked is not None:
                 return blocked
-        return 0, {"continue": True}
-
     if cmd:
-        detector_mod = importlib.import_module("bootstrap.publish_command_detector")
-        if detector_mod.detect_publishing_command(cmd)[0]:
-            verdict = pub_mod.evaluate_project_publish_readiness(ws_real, command_line=cmd)
-            if not verdict.get("allowed", False):
-                return _block("CompliAhead Pre-Publish Gate blocked unverified release: " + ", ".join(verdict.get("blocking_reasons", [])[:3]))
         blocked = _evaluate_policy_texts(ws_real, ledger, payload, tool_name or "Bash", "", cmd, [cmd])
         if blocked is not None:
             return blocked
@@ -158,45 +176,70 @@ def _evaluate_pre_tool(payload: dict[str, Any], ws_arg: Path, pub_mod: Any) -> t
 
 
 def run_hook_event(event_name: str, payload: dict[str, Any], workspace_root: Path | None = None) -> tuple[int, dict[str, Any]]:
-    """Evaluate a Codex plugin lifecycle hook event deterministically in memory."""
     ws_arg = workspace_root or Path(str(payload.get("cwd") or Path.cwd()))
     ws = ws_arg.resolve()
+    unavailable = {"continue": True, "status": "STANDALONE_PLUGIN_AWAITING_LOCAL_RUNTIME",
+                   "guidance": f"Install CompliAhead {EXPECTED_VERSION} in the plugin's Python environment and reconnect."}
+    try:
+        state, version = importlib.import_module("bootstrap.runtime_status").installation()
+    except ModuleNotFoundError as missing:
+        if missing.name not in (None, "bootstrap", "bootstrap.runtime_status"):
+            return _block("Runtime components could not be loaded. Check the local installation.")
+        state, version = ("incomplete" if missing.name == "bootstrap.runtime_status" else "missing"), None
+    except Exception:
+        return _block("Runtime check failed. Check the local installation.")
+    if state != "available" or version != EXPECTED_VERSION:
+        unavailable["runtime"] = state if state != "available" else "mismatch"
+        if event_name == "pre-tool":
+            try:
+                tool_in = payload.get("tool_input")
+                if state != "missing" or (isinstance(tool_in, dict) and _standalone_publishing(_normalize_command(tool_in))):
+                    return _block("CompliAhead runtime unavailable. This action is on hold. " + unavailable["guidance"])
+            except Exception:
+                return _block("CompliAhead could not check this command.")
+        if event_name in ("post-tool", "stop"):
+            unavailable["binder_synced"] = False
+        return 0, unavailable
+    if event_name == "pre-tool":
+        try:
+            pub_mod = importlib.import_module("bootstrap.release_decision")
+            importlib.import_module("bootstrap.publish_gate")
+            return _evaluate_pre_tool(payload, ws_arg, pub_mod)
+        except BaseException as exc:  # noqa: BLE001 - fail closed on tampered charter or internal error
+            return _block(f"CompliAhead Pre-Tool Gate failed closed: {type(exc).__name__}")
+
+    if event_name not in ("session-start", "post-tool", "stop"):
+        return 0, {"continue": True}
     try:
         org_mod = importlib.import_module("apps.autopilot.binder_organizer")
         svc_mod = importlib.import_module("apps.autopilot.os_service")
-        pub_mod = importlib.import_module("bootstrap.publish_gate")
     except ModuleNotFoundError:
-        if event_name == "pre-tool":
-            tool_in = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
-            squeezed = " ".join(_normalize_command(tool_in).split())
-            if any(tok in squeezed for tok in STANDALONE_PUBLISH_TOKENS):
-                return _block("CompliAhead runtime unavailable: publishing command blocked until the local runtime is installed.")
-        return 0, {"continue": True, "status": "STANDALONE_PLUGIN_AWAITING_LOCAL_RUNTIME"}
+        if event_name != "session-start":
+            unavailable["binder_synced"] = False
+        return 0, unavailable
 
-    if event_name == "session-start":
-        svc = svc_mod.get_autopilot_service_state(ws)
-        summary = org_mod.AutopilotOrganizer(ws, cpu_mode=str(svc.get("cpu_mode", "all_cores"))).get_cached_or_build_summary()
-        return 0, {
-            "continue": True,
-            "status": "AUTOPILOT_READY",
-            "service_installed": bool(svc.get("installed", False)),
-            "onboarding_url": "http://localhost:8432/onboarding",
-            "binder_items_ready": len(summary.get("binder_deliverables", [])),
-        }
-
-    if event_name == "pre-tool":
-        try:
-            return _evaluate_pre_tool(payload, ws_arg, pub_mod)
-        except BaseException as exc:  # noqa: BLE001 - fail closed on tampered charter or internal error
-            return _block(f"CompliAhead Pre-Tool Gate failed closed: {type(exc).__name__}: {exc}")
-
+    svc = svc_mod.get_autopilot_service_state(ws)
+    installed = svc.get("installed") is True
     if event_name in ("post-tool", "stop"):
-        svc = svc_mod.get_autopilot_service_state(ws)
-        if svc.get("installed", False):
-            org_mod.AutopilotOrganizer(ws, cpu_mode=str(svc.get("cpu_mode", "all_cores"))).build_full_audit_binder()
-        return 0, {"continue": True, "binder_synced": bool(svc.get("installed", False))}
+        if not installed or not svc.get("watched_roots"):
+            return 0, {"continue": True, "binder_synced": False}
+        organizer = org_mod.AutopilotOrganizer.from_saved_state(ws)
+        expected_roots = [str(ws)] if organizer.watch_scope == "all_files" else [
+            str(ws / folder) for folder in organizer.selected_folders
+        ]
+        if organizer.watch_scope != svc.get("watch_scope") or expected_roots != svc["watched_roots"]:
+            return 0, {"continue": True, "binder_synced": False}
+        summary = organizer.build_full_audit_binder()
+        return 0, {"continue": True, "binder_synced": summary["status"] in ("PARTIAL", "SCAN_COMPLETE")}
 
-    return 0, {"continue": True}
+    summary = org_mod.AutopilotOrganizer.from_saved_state(ws).cached_summary()
+    return 0, {
+        "continue": True,
+        "status": summary["status"],
+        "service_installed": installed,
+        "onboarding_url": "http://localhost:8432/onboarding",
+        "binder_items_ready": len(summary.get("binder_deliverables", [])),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

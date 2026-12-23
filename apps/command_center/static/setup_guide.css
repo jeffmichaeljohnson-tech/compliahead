@@ -1,0 +1,40 @@
+#open-setup-guide, #setup-guide button {
+  background: #17354b;
+  color: #ecf7ff;
+  border: 1px solid #507891;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit; font-size: 14px; line-height: 1.4; font-weight: 600;
+}
+#open-setup-guide { white-space: nowrap; color: #9ae9d6; }
+#setup-guide {
+  margin: auto;
+  width: min(480px, 92vw);
+  max-height: 86dvh;
+  overflow: auto;
+  box-sizing: border-box;
+  border-radius: 18px;
+  border: 1px solid #44637d;
+  background: #102539;
+  color: #ecf7ff;
+  padding: clamp(16px, 4vw, 26px);
+  line-height: 1.5;
+  font-size: 15px;
+}
+#setup-guide::backdrop { background: #041323bb; }
+#setup-guide .guide-heading, #setup-guide .guide-actions {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+}
+#setup-guide .guide-heading { justify-content: space-between; }
+#setup-guide h2 { font-size: 22px; margin: 0; }
+#setup-guide h3 { font-size: 15px; margin: 16px 0 6px; }
+#setup-guide p { color: #c6dbee; margin: 12px 0; }
+#setup-guide .guide-next { background: #8ae3cc; color: #092439; width: 100%; padding: 12px; }
+#setup-guide dl { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin: 20px 0; font-size: 14px; }
+#setup-guide dd { text-align: right; margin: 0; color: #c6dbee; }
+#setup-guide details { border-top: 1px solid #44637d; padding-top: 15px; margin-top: 18px; }
+#setup-guide summary { cursor: pointer; color: #9ae9d6; }
+#setup-guide pre { background: #071b2a; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+#setup-guide :focus-visible, #open-setup-guide:focus-visible { outline: 2px solid #9ae9d6; outline-offset: 3px; }
+#open-setup-guide:hover, #setup-guide button:hover { border-color: #9ae9d6; }

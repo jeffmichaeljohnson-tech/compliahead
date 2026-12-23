@@ -2,7 +2,7 @@
 Workspace Folder Scope, Persisted Autopilot Settings & Recursive Change Digest (`apps/autopilot/workspace_scope.py`).
 
 Validates onboarding `selected_folders` as normalized workspace-relative directories (no `..`,
-no absolute escapes, no symlink components, never truncated), filters repository recon to the
+no absolute escapes, no symlink components, never truncated), limits repository recon to the
 selected scope, loads persisted onboarding settings from `autopilot_state.json`, and computes a
 bounded recursive file mtime digest used by the 24/7 background worker.
 """
@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
-from bootstrap.repo_recon import scan_target_project
+from bootstrap.policy_monitor import policy_location, read_policy_document
+from bootstrap.repo_recon import scan_target_project, selected_folder_parts, selected_folder_roots
 
 inferred_anger_or_yelling: bool = False
 
@@ -27,16 +28,6 @@ MAX_SELECTED_FOLDERS = 64
 MAX_FOLDER_PATH_CHARS = 512
 DEFAULT_MAX_DIGEST_FILES = 20_000
 EXCLUDED_WATCH_DIRS: frozenset[str] = frozenset({".git", "node_modules", ".venv", ".nomos42_data", "__pycache__"})
-_PATH_LIST_FIELDS: tuple[str, ...] = (
-    "source_files",
-    "detected_manifests",
-    "deployment_configs",
-    "synthetic_media_files",
-    "signed_synthetic_media",
-    "unsigned_synthetic_media",
-    "license_files",
-)
-_UNION_FIELDS: tuple[str, ...] = ("detected_ai_sdks", "detected_vector_dbs", "personal_data_handlers", "detected_licenses")
 
 
 class FolderScopeError(ValueError):
@@ -51,7 +42,7 @@ def normalize_selected_folders(workspace_root: Path, raw: Any) -> list[str]:
         raise FolderScopeError("SELECTED_FOLDERS_MUST_BE_LIST")
     if len(raw) > MAX_SELECTED_FOLDERS:
         raise FolderScopeError("TOO_MANY_SELECTED_FOLDERS")
-    ws = Path(workspace_root).resolve()
+    ws = Path(os.path.abspath(workspace_root))
     out: list[str] = []
     for item in raw:
         if not isinstance(item, str):
@@ -61,25 +52,20 @@ def normalize_selected_folders(workspace_root: Path, raw: Any) -> list[str]:
             continue
         if len(text) > MAX_FOLDER_PATH_CHARS:
             raise FolderScopeError("FOLDER_PATH_TOO_LONG")
-        if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
-            raise FolderScopeError("FOLDER_PATH_CONTROL_CHAR")
-        posix = text.replace("\\", "/")
-        if posix.startswith(("/", "~")) or (len(posix) > 1 and posix[1] == ":"):
-            raise FolderScopeError("FOLDER_PATH_MUST_BE_WORKSPACE_RELATIVE")
-        parts = [p for p in posix.split("/") if p not in ("", ".")]
-        if any(p == ".." for p in parts):
-            raise FolderScopeError("FOLDER_PATH_TRAVERSAL_REJECTED")
-        if not parts:
-            raise FolderScopeError("FOLDER_PATH_EMPTY_AFTER_NORMALIZATION")
+        try:
+            parts = selected_folder_parts(text)
+        except ValueError as exc:
+            raise FolderScopeError(str(exc)) from exc
         cand = ws.joinpath(*parts)
         try:
+            verify_no_symlink_ancestors(ws)
             verify_no_symlink_ancestors(cand, boundary=ws)
         except PermissionError as exc:
             raise FolderScopeError("FOLDER_PATH_SYMLINK_REJECTED") from exc
         if os.path.lexists(cand) and not cand.is_dir():
             raise FolderScopeError("FOLDER_PATH_NOT_A_DIRECTORY")
         try:
-            cand.resolve().relative_to(ws)
+            cand.resolve().relative_to(ws.resolve())
         except ValueError as exc:
             raise FolderScopeError("FOLDER_PATH_ESCAPES_WORKSPACE") from exc
         rel = "/".join(parts) + "/"
@@ -97,37 +83,84 @@ def normalize_regions(raw: Any) -> list[str]:
     return clean or list(ALLOWED_REGIONS)
 
 
+def validate_regions(raw: Any) -> tuple[list[str] | None, str]:
+    if raw is None or (isinstance(raw, list) and not raw):
+        return list(ALLOWED_REGIONS), ""
+    if not isinstance(raw, list):
+        return None, "INVALID_REGIONS:must_be_list"
+    picked: list[str] = []
+    for item in raw:
+        code = str(item).strip().lower()
+        if code not in ALLOWED_REGIONS:
+            return None, f"INVALID_REGION:{code[:24]}"
+        if code not in picked:
+            picked.append(code)
+    return [r for r in ALLOWED_REGIONS if r in picked], ""
+
+
+def first_scan_settings(ws: Path, payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Validate an explicit scan selection without falling back to broader access."""
+    scope = payload.get("first_scope")
+    if (set(payload) != {"cpu_mode", "first_scope"} or payload["cpu_mode"] != "balanced"
+            or not isinstance(scope, dict) or set(scope) != {"mode", "selected_folders", "regions"}
+            or scope["mode"] not in ("workspace_only", "all_files")
+            or not isinstance(scope["selected_folders"], list)
+            or not isinstance(scope["regions"], list) or not scope["regions"]
+            or any(not isinstance(code, str) or code not in ALLOWED_REGIONS for code in scope["regions"])):
+        raise ValueError("Invalid scan selection")
+    regions = normalize_regions(scope["regions"])
+    folders = normalize_selected_folders(ws, scope["selected_folders"])
+    if (len(folders) != len(scope["selected_folders"])
+            or bool(folders) != (scope["mode"] == "workspace_only")
+            or any(not (ws / folder).is_dir() for folder in folders)):
+        raise ValueError("Invalid scan folders")
+    return scope["mode"], {"selected_folders": folders, "regions": regions,
+                           "always_on": False, "auto_stage_fixes": True}
+
+
 def load_saved_autopilot_settings(workspace_root: Path) -> dict[str, Any]:
     """Load cpu_mode, watch_scope, regions, selected_folders and auto_stage_fixes from `autopilot_state.json`."""
-    ws = Path(workspace_root).resolve()
+    ws = Path(os.path.abspath(workspace_root))
     state_file = ws / ".nomos42_data" / "autopilot" / "autopilot_state.json"
     state: dict[str, Any] = {}
-    if state_file.is_file() and not state_file.is_symlink():
-        try:
-            loaded = json.loads(state_file.read_text(encoding="utf-8"))
-            state = loaded if isinstance(loaded, dict) else {}
-        except (OSError, ValueError):
-            state = {}
-    profile = state.get("onboarding_profile") if isinstance(state.get("onboarding_profile"), dict) else {}
+    state_missing = False
     try:
-        folders = normalize_selected_folders(ws, profile.get("selected_folders"))
+        verify_no_symlink_ancestors(ws)
+        verify_no_symlink_ancestors(state_file, boundary=ws)
+        state_mode = state_file.lstat().st_mode
+    except FileNotFoundError:
+        state_missing = True
+    except OSError:
+        pass
+    else:
+        if stat.S_ISREG(state_mode):
+            try:
+                loaded = json.loads(state_file.read_text(encoding="utf-8"))
+                state = loaded if isinstance(loaded, dict) else {}
+            except (OSError, ValueError):
+                pass
+    profile = state.get("onboarding_profile") if isinstance(state.get("onboarding_profile"), dict) else {}
+    configured_scope = state.get("watch_scope")
+    scope = configured_scope if isinstance(configured_scope, str) and configured_scope in ALLOWED_SCOPE_MODES else (
+        "all_files" if state_missing else "workspace_only"
+    )
+    try:
+        folders = normalize_selected_folders(ws, profile.get("selected_folders")) if scope == configured_scope else []
     except FolderScopeError:
         folders = []
     cpu_mode = str(state.get("cpu_mode", "all_cores"))
-    scope = str(state.get("watch_scope", "all_files"))
     return {
         "cpu_mode": cpu_mode if cpu_mode in ("all_cores", "balanced") else "all_cores",
-        "watch_scope": scope if scope in ALLOWED_SCOPE_MODES else "all_files",
+        "configured": not state_missing,
+        "watch_scope": scope,
         "regions": normalize_regions(profile.get("regions")),
         "selected_folders": folders,
         "auto_stage_fixes": bool(profile.get("auto_stage_fixes", True)),
     }
 
 
-def _scope_roots(ws: Path, selected_folders: list[str], watch_scope: str) -> list[Path]:
-    if watch_scope == "workspace_only" and selected_folders:
-        return [ws.joinpath(*f.strip("/").split("/")) for f in selected_folders]
-    return [ws]
+def _watch_directory_allowed(_parent: Path, name: str) -> bool:
+    return name not in EXCLUDED_WATCH_DIRS
 
 
 def compute_scope_mtime_digest(
@@ -136,73 +169,118 @@ def compute_scope_mtime_digest(
     watch_scope: str = "all_files",
     max_files: int = DEFAULT_MAX_DIGEST_FILES,
 ) -> str:
-    """SHA-256 over (relative path, mtime_ns, size) of regular files in scope, bounded by `max_files`."""
-    ws = Path(workspace_root).resolve()
+    """Bound ordinary metadata checks while still watching in-scope policy files."""
+    ws = Path(workspace_root).resolve() if watch_scope == "all_files" else Path(os.path.abspath(workspace_root))
+    roots = [ws] if watch_scope == "all_files" else selected_folder_roots(
+        ws, selected_folders or [], _watch_directory_allowed
+    )
     digest = hashlib.sha256()
     count = 0
-    for root in _scope_roots(ws, list(selected_folders or []), watch_scope):
+    limit = max(1, int(max_files))
+    for root in roots:
         if not root.is_dir() or root.is_symlink():
             digest.update(f"missing:{root}\n".encode("utf-8", "surrogateescape"))
             continue
         for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+            if watch_scope != "all_files":
+                try:
+                    verify_no_symlink_ancestors(Path(dirpath), boundary=ws)
+                except OSError:
+                    dirnames.clear()
+                    continue
             dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDED_WATCH_DIRS)
             for fname in sorted(filenames):
                 fpath = os.path.join(dirpath, fname)
+                rel = os.path.relpath(fpath, ws)
+                policy = policy_location(rel)
+                if count >= limit and policy is None:
+                    continue
                 try:
                     st = os.lstat(fpath)
                 except OSError:
                     continue
                 if not stat.S_ISREG(st.st_mode):
                     continue
-                rel = os.path.relpath(fpath, ws)
-                digest.update(f"{rel}\0{st.st_mtime_ns}\0{st.st_size}\n".encode("utf-8", "surrogateescape"))
+                digest.update(f"{rel}\0{st.st_mtime_ns}\0{st.st_ctime_ns}\0{st.st_size}\n".encode("utf-8", "surrogateescape"))
+                if policy is not None:
+                    # Windows creation time can stay fixed across same-size edits.
+                    try:
+                        raw, _ = read_policy_document(Path(fpath), ws, st)
+                    except (OSError, ValueError):
+                        digest.update(b"unreadable\0")
+                    else:
+                        digest.update(b"policy\0" + hashlib.sha256(raw).digest())
                 count += 1
-                if count >= max(1, int(max_files)):
+                if count == limit:
                     digest.update(b"BOUNDED_FILE_COUNT_REACHED\n")
-                    return digest.hexdigest()
     return digest.hexdigest()
 
 
-def _in_scope(rel_path: str, prefixes: tuple[str, ...]) -> bool:
-    norm = str(rel_path).replace("\\", "/")
-    while norm.startswith("./"):
-        norm = norm[2:]
-    return norm.startswith(prefixes)
-
-
-def apply_folder_scope(workspace_root: Path, recon: dict[str, Any], selected_folders: list[str]) -> dict[str, Any]:
-    """Restrict recon file lists to selected folders and recompute SDK/vector/PII detections per folder."""
-    if not selected_folders:
+def apply_folder_scope(
+    workspace_root: Path, recon: dict[str, Any], selected_folders: list[str] | None,
+) -> dict[str, Any]:
+    """Return a scoped scan, or annotate the supplied whole-project result when scope is None."""
+    if selected_folders is None:
         return {**recon, "scan_scope": {"mode": "all_files", "selected_folders": []}}
-    ws = Path(workspace_root).resolve()
-    prefixes = tuple(f.rstrip("/") + "/" for f in selected_folders)
-    scoped: dict[str, Any] = dict(recon)
-    for field in _PATH_LIST_FIELDS:
-        vals = recon.get(field)
-        if isinstance(vals, list):
-            scoped[field] = [v for v in vals if isinstance(v, str) and _in_scope(v, prefixes)]
-    exposures = recon.get("secret_exposures")
-    if isinstance(exposures, list):
-        scoped["secret_exposures"] = [
-            e for e in exposures
-            if isinstance(e, dict) and _in_scope(str(e.get("file") or e.get("path") or ""), prefixes)
-        ]
-    unions: dict[str, set[str]] = {field: set() for field in _UNION_FIELDS}
-    for folder in selected_folders:
-        sub = ws.joinpath(*folder.strip("/").split("/"))
-        if not sub.is_dir() or sub.is_symlink():
-            continue
-        sub_recon = scan_target_project(sub)
-        for field in _UNION_FIELDS:
-            unions[field].update(str(x) for x in (sub_recon.get(field) or []))
-    for field in _UNION_FIELDS:
-        scoped[field] = sorted(unions[field])
-    scoped["source_file_count"] = len(scoped.get("source_files") or [])
-    scoped["scan_scope"] = {"mode": "workspace_only", "selected_folders": list(selected_folders)}
-    return scoped
+    return scan_target_project(workspace_root, selected_folders=selected_folders)
 
+
+def check_grant(ws: Path, scope: dict[str, Any]) -> None:
+    saved = load_saved_autopilot_settings(ws)
+    if saved["watch_scope"] == "workspace_only" and (
+        scope["mode"] != "workspace_only" or not set(scope["selected_folders"]) <= set(saved["selected_folders"])
+    ):
+        raise PermissionError("SCAN_SCOPE_CHANGED")
+
+
+def worker_settings(ws: Path, requested: str | None, was_configured: bool) -> dict[str, Any]:
+    """Losing saved settings must not turn a configured worker into a whole-project scanner."""
+    state = load_saved_autopilot_settings(ws)
+    if was_configured and not state["configured"]:
+        raise PermissionError("MONITORING_SETTINGS_UNAVAILABLE")
+    if requested == "workspace_only":
+        state["watch_scope"] = "workspace_only"
+    return state
+
+
+def scope_details(ws: Path, watch_scope: str, profile: dict[str, Any], cloud: list[str]) -> dict[str, Any]:
+    roots = [str(ws)] if watch_scope == "all_files" else [
+        str(ws / p) for p in normalize_selected_folders(ws, profile.get("selected_folders"))
+    ]
+    return {"watch_scope": watch_scope, "watched_roots": roots,
+            "cloud_scopes": cloud, "openai_plugin_bridge_ready": False,
+            "connections": {name: "selected" for name in cloud}}
+
+
+def scan_limited_scope(ws: Path, scope: dict[str, Any]) -> tuple[dict, dict, dict, dict, dict]:
+    recon = scan_target_project(ws, selected_folders=scope["selected_folders"])
+    # The publication gate, ledger exporters and readiness oracle require whole-project access.
+    deferred = {"status": "NOT_EVALUATED", "reason": "LIMITED_SCOPE"}
+    detail = {
+        "spdx": ("detected_manifests", "detected_licenses"),
+        "gdpr-ropa": ("personal_data_handlers",),
+        "eu-annex4": ("detected_ai_sdks", "detected_vector_dbs"),
+        "oscal": ("source_file_count", "ci_workflows"),
+    }
+    exports = {kind: {**deferred, "scan_scope": scope, "observations": {k: recon[k] for k in fields}}
+               for kind, fields in detail.items()}
+    return recon, {**deferred, "allowed": False}, exports, deferred, deferred
+
+
+def read_matching_summary(root: Path, summary_path: Path, cache_key: str) -> dict[str, Any] | None:
+    verify_no_symlink_ancestors(summary_path.parent, boundary=root)
+    if summary_path.is_file() and not summary_path.is_symlink():
+        try:
+            data = json.loads(summary_path.read_text(encoding="utf-8"))
+            if (isinstance(data, dict) and data.get("cache_key") == cache_key and data.get("binder_deliverables")
+                    and data.get("status") in ("SCAN_COMPLETE", "PARTIAL")):
+                return data
+        except (OSError, ValueError):
+            pass
+    return None
 
 __all__ = [
+    "check_grant", "read_matching_summary", "scan_limited_scope", "scope_details", "worker_settings",
     "ALLOWED_REGIONS",
     "EXCLUDED_WATCH_DIRS",
     "FolderScopeError",
@@ -211,4 +289,6 @@ __all__ = [
     "load_saved_autopilot_settings",
     "normalize_regions",
     "normalize_selected_folders",
+    "validate_regions",
+    "first_scan_settings",
 ]

@@ -27,6 +27,13 @@ if str(NOMOS_ROOT) not in sys.path:
     sys.path.insert(0, str(NOMOS_ROOT))
 
 from bootstrap.brand_loader import resolve_workspace_data_dir  # noqa: E402
+from bootstrap.compliance_modes import (  # noqa: E402
+    build_educational_guidance,
+    is_shield_floor_reason,
+    COMPLIANCE_MODE_RANKS, normalize_compliance_mode, workspace_selection,
+)
+from bootstrap.release_decision import scope_reason  # noqa: E402
+from bootstrap.policy_review import review_reason  # noqa: E402
 from bootstrap.publish_command_detector import (  # noqa: E402
     FORBIDDEN_COMMERCIAL_LICENSES,
     PUBLISHING_COMMAND_PATTERNS,
@@ -35,13 +42,12 @@ from bootstrap.publish_command_detector import (  # noqa: E402
     detect_publishing_command,
 )
 from bootstrap.publish_gate_evidence import (  # noqa: E402
-    _check_policy_disclosures,
     _is_regular_non_symlink,
     _scan_forbidden_licenses,
     _verify_charter_structure,
 )
 from bootstrap.questionnaire_wizard import verify_human_ai_covenant  # noqa: E402
-from bootstrap.repo_recon import has_media_provenance, scan_target_project  # noqa: E402
+from bootstrap.repo_recon import scan_target_project  # noqa: E402
 from engine.integrity_ledger import PersistentWormLedgerFIM, derive_fim_hmac_key  # noqa: E402
 
 inferred_anger_or_yelling: bool = False
@@ -53,7 +59,9 @@ def _resolve_active_data_dir(root: Path) -> Path:
     return root / ".nomos42_data"
 
 
-def evaluate_project_publish_readiness_typed(project_root: Path, command_line: str = "") -> PublishReadinessContract:
+def evaluate_project_publish_readiness_typed(
+    project_root: Path, command_line: str = "", *, tier_override: str | None = None, destination: str = "", media_selection=None
+) -> PublishReadinessContract:
     """Evaluate all 7 mandatory compliance gates and return a frozen typed PublishReadinessContract."""
     root = Path(project_root).resolve()
     is_pub, matched_surface = detect_publishing_command(command_line) if command_line else (False, "")
@@ -61,7 +69,32 @@ def evaluate_project_publish_readiness_typed(project_root: Path, command_line: s
     remediations: list[str] = []
     gates_passed = 0
 
+    limited = scope_reason(root)
+    if limited:
+        advice = "Review the saved project folders before a whole-project release."
+        return PublishReadinessContract(False, is_pub, matched_surface, "unavailable", 0.0, (limited,), (advice,),
+                                        educational_guidance=(build_educational_guidance(limited, advice),))
+    active = workspace_selection(root)["compliance_mode"]
+    requested = normalize_compliance_mode(tier_override) if tier_override is not None else active
+    tier = max((active, requested), key=COMPLIANCE_MODE_RANKS.__getitem__)
     recon = scan_target_project(root)
+    try:
+        reason = review_reason(root, recon, destination)
+    except (OSError, ValueError):
+        reason = "CHECK_POLICY_UNAVAILABLE"
+    if reason:
+        blocking_reasons.append(reason)
+        if reason.startswith("CHECK_WEBSITE_"):
+            remediations.append("Open Studio → Readiness → Live monitoring and check the website policy versions.")
+        else:
+            remediations.append("Open Studio → Readiness → Policy review and check the current local copies.")
+    if matched_surface == "social_video_platforms":
+        # A command string alone cannot establish which bytes and account an uploader will use.
+        blocking_reasons.append("CHECK_DESTINATION_REQUIRED: Upload needs an export and destination review.")
+        remediations.append("Prepare a reviewed export with its account, audience and visibility.")
+    if recon.get("unreadable_count", 0):
+        blocking_reasons.append("SCAN_INCOMPLETE: Some project files could not be read.")
+        remediations.append("Restore access and repeat the check before releasing.")
     data_dir = _resolve_active_data_dir(root)
     charter_path = root / "governance" / "AIMS_AND_GDPR_CHARTER.json"
     covenant_path = root / "governance" / "HUMAN_AI_COMPLIANCE_COVENANT.json"
@@ -97,12 +130,8 @@ def evaluate_project_publish_readiness_typed(project_root: Path, command_line: s
         blocking_reasons.append(f"GATE_1_GOVERNANCE_ARTIFACTS: {charter_msg if not charter_ok else cov_msg}")
         remediations.append("Run bootstrap_project() to generate signed HUMAN_AI_COMPLIANCE_COVENANT.json and Charter.")
 
-    tier = str(
-        covenant_data.get("compliance_tier")
-        or charter_data.get("compliance_rigor_tier")
-        or charter_data.get("active_governance_profile")
-        or "builder"
-    ).lower()
+    is_skip_mode = tier == "skip"
+    eval_tier = "enterprise" if is_skip_mode else tier
     packs = set(covenant_data.get("regional_industry_packs", []))
     commercial = bool(covenant_data.get("commercial_publishing", True))
 
@@ -134,30 +163,44 @@ def evaluate_project_publish_readiness_typed(project_root: Path, command_line: s
             blocking_reasons.append(f"GATE_3_FORBIDDEN_LICENSE: Restricted commercial licenses found ({', '.join(bad_licenses)}).")
             remediations.append("Migrate away from AGPL-3.0/GPL-3.0/CC-BY-NC/non-commercial licenses before commercial release.")
 
-    # Gate 4: Synthetic media provenance check
-    enforce_media = tier in ("builder", "enterprise", "emergency") or "creator_c2pa_shield" in packs
-    unsigned_scoped = [
-        rel
-        for rel in recon["unsigned_synthetic_media"]
-        if rel.startswith(("public/", "assets/", "media/", "static/"))
-        or Path(rel).suffix.lower() in (".mp4", ".mov", ".wav", ".mp3")
-        if not has_media_provenance(root / rel)
-    ] if enforce_media else []
-    if not unsigned_scoped:
-        gates_passed += 1
+    # Gate 4. A command never establishes which media will be released.
+    enforce_media = eval_tier in ("builder", "enterprise", "emergency") or "creator_c2pa_shield" in packs
+    scoped = (media_selection is not None and not command_line and destination and tier == "builder"
+              and charter_ok and covenant_ok and charter_data.get("actor_role") == "creator"
+              and covenant_data.get("actor_role") == "creator"
+              and covenant_data.get("core_values_mode") in ("statutory_floor_only", "founder_default"))
+    reason = ""
+    if scoped:
+        from bootstrap.media_provenance import check_selection
+        try:
+            reason = check_selection(root, destination, media_selection)
+        except Exception:
+            reason = "GATE_4_MEDIA_RECHECK"
+    elif enforce_media:
+        unsigned = [p for p in recon["unsigned_synthetic_media"]
+                    if p.startswith(("public/", "assets/", "media/", "static/"))
+                    or Path(p).suffix.lower() in (".mp4", ".mov", ".wav", ".mp3")]
+        if unsigned:
+            reason = "GATE_4_UNSIGNED_SYNTHETIC_MEDIA: No recognized C2PA/ISCC marker detected for " + ", ".join(unsigned)
+    if reason:
+        blocking_reasons.append(reason)
+        remediations.append("Review the source records and project requirements in Project media.")
     else:
-        blocking_reasons.append(f"GATE_4_UNSIGNED_SYNTHETIC_MEDIA: Missing C2PA/ISCC provenance on {', '.join(unsigned_scoped)}.")
-        remediations.append("Create companion <asset>.c2pa.json provenance manifest or embed C2PA 2.1 / ISCC: metadata.")
+        gates_passed += 1
 
     # Gate 5: Legal-policy sync check (PRIVACY.md & TERMS.md)
     ai_or_data = bool(recon["detected_ai_sdks"] or recon["personal_data_handlers"] or recon["detected_vector_dbs"])
-    enforce_legal = tier in ("builder", "enterprise", "emergency") and ai_or_data
+    enforce_legal = eval_tier in ("builder", "enterprise", "emergency") and ai_or_data
     if not enforce_legal:
         gates_passed += 1
     else:
         need_ai = bool(recon["detected_ai_sdks"])
-        priv_ok = _check_policy_disclosures(root, recon["legal_policy_files"]["privacy"], need_ai, True)
-        terms_ok = _check_policy_disclosures(root, recon["legal_policy_files"]["terms"], need_ai, False)
+        # Use only the scanned project bytes. Platform copies and script text
+        # cannot supply evidence for a project's published notices.
+        candidates = [doc for doc in recon.get("policy_documents", ())
+                      if not doc["provider"] and doc["has_text"] and (not need_ai or doc["ai_mentioned"])]
+        priv_ok = any(doc["kind"] == "privacy" and doc["data_mentioned"] for doc in candidates)
+        terms_ok = any(doc["kind"] == "terms" for doc in candidates)
         if priv_ok and terms_ok:
             gates_passed += 1
         else:
@@ -166,7 +209,7 @@ def evaluate_project_publish_readiness_typed(project_root: Path, command_line: s
             remediations.append("Add PRIVACY.md and TERMS.md (or /privacy and /terms routes) disclosing AI SDK & data usage.")
 
     # Gate 6: Brand/trademark clearance receipt check (enterprise/emergency)
-    if tier not in ("enterprise", "emergency"):
+    if eval_tier not in ("enterprise", "emergency"):
         gates_passed += 1
     else:
         tm_path = root / "governance" / "BRAND_TRADEMARK_CLEARANCE.json"
@@ -215,23 +258,42 @@ def evaluate_project_publish_readiness_typed(project_root: Path, command_line: s
                 blocking_reasons.append(f"GATE_7_EMERGENCY_RELEASE_TICKET_MISSING: No approved PUBLISH_RELEASE ticket for tree {tree_hash[:16]}.")
                 remediations.append(f"Spool and approve a PUBLISH_RELEASE step-up ticket bound to tree SHA-256 {tree_hash}.")
 
+    notifications: list[dict[str, Any]] = []
+    if is_skip_mode:
+        kept_blocks, kept_rems = [], []
+        for idx, reason in enumerate(blocking_reasons):
+            rem = remediations[idx] if idx < len(remediations) else ""
+            if is_shield_floor_reason(reason):
+                kept_blocks.append(reason)
+                kept_rems.append(rem)
+            else:
+                edu = build_educational_guidance(reason, rem)
+                notifications.append({"severity": "NOTIFY_ONLY", "reason": reason, **edu})
+        blocking_reasons, remediations = kept_blocks, kept_rems
+        if notifications and ledger is not None and tier_override is None:
+            try:
+                ledger.append_audit_event("compliance_guardian", "NOTIFY_ONLY_COMPLIANCE_VIOLATION", {"compliance_mode": "skip", "rule_ids": [n["rule_id"] for n in notifications], "count": len(notifications)})
+            except Exception:
+                blocking_reasons.append("CHECK_LOG_UNAVAILABLE: Could not record the decision.")
+                remediations.append("Restore the local decision log and retry.")
     score_pct = round((gates_passed / 7.0) * 100.0, 1)
+    if scope_reason(root) or workspace_selection(root)["compliance_mode"] != active:
+        blocking_reasons.append("SCAN_SCOPE_CHANGED: Project selection or settings changed.")
+        remediations.append("Review the current settings and repeat the check.")
+    edu_guidance = tuple(build_educational_guidance(r, remediations[i]) for i, r in enumerate(blocking_reasons))
     ready = len(blocking_reasons) == 0
     allowed = ready if (not command_line or is_pub) else True
     return PublishReadinessContract(
-        allowed=allowed,
-        is_publishing_command=is_pub,
-        matched_publishing_surface=matched_surface,
-        compliance_tier=tier,
-        readiness_score_pct=score_pct,
-        blocking_reasons=tuple(blocking_reasons),
-        remediations=tuple(remediations),
+        allowed=allowed, is_publishing_command=is_pub, matched_publishing_surface=matched_surface,
+        compliance_tier=tier, readiness_score_pct=score_pct, blocking_reasons=tuple(blocking_reasons),
+        remediations=tuple(remediations), notifications=tuple(notifications), educational_guidance=edu_guidance,
     )
 
 
-def evaluate_project_publish_readiness(project_root: Path, command_line: str = "") -> dict[str, Any]:
+def evaluate_project_publish_readiness(project_root: Path, command_line: str = "", *, destination: str = "", media_selection=None) -> dict[str, Any]:
     """Evaluate all 7 mandatory compliance gates on project_root prior to release/deployment."""
-    return evaluate_project_publish_readiness_typed(project_root, command_line).to_dict()
+    return evaluate_project_publish_readiness_typed(project_root, command_line, destination=destination,
+                                                    media_selection=media_selection).to_dict()
 
 
 def _run_hook_stdin(project_root: Path) -> int:
@@ -252,7 +314,7 @@ def _run_hook_stdin(project_root: Path) -> int:
     inp = (tool_call.get("args") if isinstance(tool_call, dict) else {}) if is_agy else payload.get("tool_input", payload)
     if not isinstance(inp, dict):
         inp = {}
-    raw_cmd = inp.get("CommandLine") or inp.get("command") or ""
+    raw_cmd = inp.get("CommandLine") or inp.get("command") or inp.get("cmd") or ""
     cmd = shlex.join(str(part) for part in raw_cmd) if isinstance(raw_cmd, (list, tuple)) else str(raw_cmd)
     if not cmd:
         if is_agy:
