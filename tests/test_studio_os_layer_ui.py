@@ -78,6 +78,12 @@ window.addEventListener('load',async()=>{
     check(!rows.rows.length && !id('island-artifact-well').textContent,'old report retained');
     await click(id('auditor-reverify'));
     check(rows.rows.length===4,'reverification failed');
+    report.worm_chain={reason:'EMPTY_LEDGER'};
+    report.project_review_draft=true;
+    await click(id('auditor-reverify'));
+    check(summary.textContent.includes('No ledger checkpoints') &&
+      summary.textContent.includes('Frameworks have not been assessed') &&
+      rows.textContent.includes('Draft sections present'),'draft verification wording');
     verify=409;
     await click(id('auditor-reverify'));
     check(!rows.rows.length && !summary.textContent.includes('hashes match'),'old verification after refusal');

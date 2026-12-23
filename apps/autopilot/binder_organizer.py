@@ -6,11 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Iterator
 
+from apps.autopilot.project_evidence import FORMAT, project_reports, requirement_counts
 from apps.autopilot.background_status import observed, scope_id
 from apps.autopilot.live_monitor import tick as monitor_tick
 from apps.autopilot.binder_templates import (
     build_deliverable_specs, checked_files, draft_autofixes, package_auditor_zip,
-    remove_stale_deliverables, required_export_kinds,
+    remove_stale_deliverables,
 )
 from apps.autopilot.workspace_scope import (
     cached_scan, check_grant, check_scan_folders, require_exportable, scan_attempt, scan_evidence,
@@ -20,7 +21,7 @@ from apps.autopilot.workspace_scope import (
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.fs_file_lock import exclusive_file_lock
 from bootstrap.publish_gate import evaluate_project_publish_readiness
-from apps.autopilot.draft_updates import build_binder_manifest, ensure_fresh_worm_genesis
+from apps.autopilot.draft_updates import build_binder_manifest
 from bootstrap.repo_recon import scan_target_project
 from bootstrap.scan_findings import project_review
 from bootstrap.policy_review import observe_cycle, policy_inventory, watch_signature
@@ -92,7 +93,7 @@ class AutopilotOrganizer:
         self.watch_scope = watch_scope
         self.base_dir = self.workspace_root / ".nomos42_data" / "autopilot"
         self.scope = {"mode": self.watch_scope, "selected_folders": self.selected_folders}
-        signature = json.dumps([str(self.workspace_root), self.scope, self.regions, self.auto_stage_fixes], sort_keys=True)
+        signature = json.dumps([FORMAT, str(self.workspace_root), self.scope, self.regions, self.auto_stage_fixes], sort_keys=True)
         self.cache_key = hashlib.sha256(signature.encode()).hexdigest()
         output = self.base_dir if watch_scope == "all_files" else self.base_dir / "scoped" / self.cache_key
         self.binder_dir = output / "audit_binder"
@@ -111,17 +112,17 @@ class AutopilotOrganizer:
         return {"status": status, "scan_scope": self.scope, "binder_deliverables": [],
                 "staged_fixes": [], "total_count": 0, "completion_percent": None}
 
-    def _scan(self) -> tuple[dict, dict, dict, dict, dict]:
+    def _scan(self) -> tuple[dict, dict, dict, dict]:
         if self.watch_scope == "workspace_only":
-            return scan_limited_scope(self.workspace_root, self.scope)
+            recon, pub, _, ready, binding = scan_limited_scope(self.workspace_root, self.scope)
+            return recon, pub, ready, binding
         exporter = EvidenceExporter(self.workspace_root)
         has_lock = (self.workspace_root / "governance" / "REQUIREMENTS_LOCK.json").is_file()
-        with ThreadPoolExecutor(max_workers=min(7, self.worker_threads)) as pool:
+        with ThreadPoolExecutor(max_workers=min(3, self.worker_threads)) as pool:
             scan = pool.submit(scan_target_project, self.workspace_root)
             publish = pool.submit(evaluate_project_publish_readiness, self.workspace_root, "git push")
-            jobs = {k: pool.submit(exporter.export_artifact, k) for k in required_export_kinds(self.regions)}
             ready = pool.submit(ReadinessOracle(self.workspace_root).verify_all, run_tests=False) if has_lock else None
-            return (scan.result(), publish.result(), {k: job.result() for k, job in jobs.items()},
+            return (scan.result(), publish.result(),
                     ready.result() if ready else {"mode": "target_project"}, exporter.get_worm_anchor_binding())
 
     def _binder_synthesis_lock(self) -> contextlib.AbstractContextManager[None]:
@@ -141,36 +142,19 @@ class AutopilotOrganizer:
                 return self._assemble_binder(t0, stamp)
 
     def _assemble_binder(self, t0: float, stamp: str | None) -> dict[str, Any]:
-        if self.watch_scope != "workspace_only":
-            ensure_fresh_worm_genesis(self.workspace_root)
-        recon, pub, exports, ready_summary, binding = self._scan()
+        recon, pub, ready_summary, binding = self._scan()
         check_scan_folders(self.workspace_root, self.selected_folders)
         check_grant(self.workspace_root, self.scope)
         observe_cycle(self.workspace_root, self.scope, recon)
-        total = ready_summary.get("total_count", 0)
-        verified = ready_summary.get("verified_count", 0)
-        if type(total) is not int or type(verified) is not int or not 0 <= verified <= total:
-            raise ValueError("Invalid scan counts")
+        total, verified = requirement_counts(ready_summary)
         percent = round(verified * 100 / total, 2) if total else None
         limited = self.watch_scope == "workspace_only"
         checks, locations = project_review(recon, limited)
         recon.pop("review_signals", None)
         evidence = scan_evidence(recon, limited, total, verified, checks)
         now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        soa_doc = {
-            "generated_at": now_iso,
-            "scan_evidence": evidence,
-            "publish_gate_readiness": pub,
-            "iso_42001_controls_oracle": {
-                "all_verified": bool(total and verified == total and ready_summary.get("all_verified") is True),
-                "verified_count": ready_summary.get("verified_count", 0),
-                "total_count": ready_summary.get("total_count", 0),
-                "completion_percent": percent,
-            },
-            "worm_binding": binding,
-            "scan_scope": self.scope,
-        }
-        deliverables, excluded = build_deliverable_specs(now_iso, recon, exports, soa_doc, self.regions)
+        exports, soa_doc = project_reports(now_iso, recon, self.scope, evidence, pub, ready_summary, binding)
+        deliverables, excluded = build_deliverable_specs(exports, soa_doc, self.regions)
         remove_stale_deliverables(self.binder_dir, excluded)
 
         binder_items: list[dict[str, Any]] = []
@@ -184,16 +168,18 @@ class AutopilotOrganizer:
 
         fixes = [] if limited else draft_autofixes(
             self.workspace_root, self.fixes_dir, self.applied_dir, recon,
-            regions=self.regions, auto_stage_fixes=self.auto_stage_fixes, pub=pub,
+            regions=self.regions, auto_stage_fixes=self.auto_stage_fixes,
         )
         prior_summary = read_matching_summary(self.workspace_root, self.summary_path, self.cache_key) or self._empty("WAITING_FOR_SCAN")
         inventory = policy_inventory(recon, prior_summary)
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        local_history_only = limited or load_saved_autopilot_settings(self.workspace_root)["configured"]
         manifest = build_binder_manifest(
             cache_key=self.cache_key, inventory=inventory, pub=pub, evidence=evidence, total=total, percent=percent,
             now_iso=now_iso, elapsed_ms=elapsed_ms, worker_threads=self.worker_threads, recon=recon, regions=self.regions,
             scope=self.scope, limited=limited, auto_stage_fixes=self.auto_stage_fixes, binder_items=binder_items,
             excluded=excluded, fixes=fixes, local_review_sources=locations,
+            report_format=FORMAT, local_history_only=local_history_only,
         )
         local_summary = {**manifest, "_folder_stamp": stamp}
         write_regular_file_atomic(self.summary_path, json.dumps(local_summary, indent=2, sort_keys=True) + "\n",
@@ -221,7 +207,12 @@ class AutopilotOrganizer:
 
     def cached_summary(self) -> dict[str, Any]:
         """Read only a matching summary. Polling must never start a scan."""
-        return cached_scan(self)
+        summary = cached_scan(self)
+        if summary.get("binder_deliverables") and summary.get("report_format") != FORMAT:
+            return self._empty("WAITING_FOR_SCAN")
+        if summary.get("binder_deliverables") and load_saved_autopilot_settings(self.workspace_root)["configured"]:
+            summary["local_history_only"] = True
+        return summary
 
     def get_cached_or_build_summary(self) -> dict[str, Any]:
         cached = self.cached_summary()

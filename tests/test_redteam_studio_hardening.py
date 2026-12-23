@@ -131,8 +131,10 @@ console.log(JSON.stringify({
         self.assertIn("if (live.mintState === 'refused') return null;", os_js)
         self.assertIn("'SECTIONS_PRESENT'", os_js)
         self.assertIn("sectionLabels.get(clause?.status)", os_js)
-        self.assertIn("!sigTampered && noWormChainYet", aud_js)
+        self.assertIn("project_review_draft", aud_js)
+        self.assertIn("NO_EMBEDDED_SNAPSHOT", aud_js)
         self.assertIn("EMPTY_LEDGER", aud_js)
+        self.assertIn("sigTampered", aud_js)
         self.assertIn("function updateFirstScanDisabled()", onb_js)
         self.assertNotIn("[data-watch-scope]", onb_js)
 

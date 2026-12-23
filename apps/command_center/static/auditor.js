@@ -30,23 +30,26 @@
   }
 
   function verdict(report) {
-    if (report.integrity_ok === true) return "Digests and chain binding checked";
+    const draft = report.project_review_draft ? " Project draft. Frameworks have not been assessed." : "";
+    if (report.integrity_ok === true) return "File hashes and ledger history verified." + draft;
     if (report.error === "SCAN_REQUIRED") return "Run a scan in Studio before verifying this binder.";
     if (report.error === "FOLDER_UNAVAILABLE") return "Restore the selected folders and scan again.";
     if (report.error === "BINDER_CHANGED") return "Binder files changed or are missing. Scan again before verifying.";
     if (report.error === "SCAN_UNCONFIRMED") return "The last scan did not finish. Scan again.";
     if (report.digests_ok === false) return "Files could not be matched to the manifest. Review the file details.";
     if (report.digests_ok !== true) return "Verification unavailable. Check the ZIP and try again.";
-    const wormReason = report.worm_chain ? report.worm_chain.reason : "";
-    const noWormChainYet = wormReason === "NO_LOCAL_LEDGER" || wormReason === "EMPTY_LEDGER";
-    const sigTampered = Boolean(report.manifest_signature && report.manifest_signature.present === true && report.manifest_signature.valid === false);
-    const partialScoped = report.integrity_ok !== true && report.digests_ok === true && report.chain_binding_ok === false && !sigTampered && noWormChainYet;
-    if (partialScoped) return "Integrity check did not pass — partial folder-scope binder (digests matched; run a full-project scan for WORM chain binding)";
     const gaps = [];
-    if (report.chain_binding_ok !== true) gaps.push("ledger history could not be verified");
+    if (report.worm_chain?.reason === "EMPTY_LEDGER") gaps.push("no ledger checkpoints to verify");
+    else if (report.worm_chain?.reason === "NO_EMBEDDED_SNAPSHOT") gaps.push("ledger history is unavailable in this ZIP");
+    else if (report.chain_binding_ok !== true) gaps.push("ledger history could not be verified");
     if (report.clauses_ok === false) gaps.push("some report sections are missing");
-    if (report.manifest_signature?.present && !report.manifest_authenticated) gaps.push("signature unconfirmed");
-    return "File hashes match. " + (gaps.length ? gaps.join(" · ") : "Review the remaining verification details.");
+    const sigTampered = Boolean(report.manifest_signature && report.manifest_signature.present === true && report.manifest_signature.valid === false);
+    if (sigTampered) gaps.push("signature invalid");
+    else if (report.manifest_signature?.present && !report.manifest_authenticated) gaps.push("signature unconfirmed");
+    const detail = gaps.length
+      ? gaps[0][0].toUpperCase() + gaps[0].slice(1) + (gaps.length > 1 ? " · " + gaps.slice(1).join(" · ") : "") + "."
+      : "Review the remaining verification details.";
+    return "File hashes match. " + detail + draft;
   }
 
   async function submit(payload, token) {

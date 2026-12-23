@@ -157,7 +157,8 @@ class ScopeTests(unittest.TestCase):
             data = new.build_auditor_pack_zip_bytes()
         with ZipFile(BytesIO(data)) as archive:
             body = b"".join(archive.read(name) for name in archive.namelist())
-            self.assertIn(b"site/file.py", body)
+            self.assertNotIn(b"site/file.py", body)
+            self.assertEqual(new.cached_summary()["scan_evidence"]["source_file_count"], 2)
             self.assertNotIn(b"site-other", body)
             evidence = json.loads(archive.read("MANIFEST_SHA256.json"))
             self.assertEqual(evidence["status"], "PARTIAL")

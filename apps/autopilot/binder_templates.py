@@ -30,6 +30,7 @@ from apps.autopilot.draft_updates import (
     EU_REGION_CODES, US_REGION_CODES, draft_autofixes, find_workspace_html_sample,
     regions_cover_eu, regions_cover_us, reported_scan_counts,
 )
+from apps.autopilot.project_evidence import HTML_DRAFT, public_manifest
 from apps.autopilot.workspace_scope import ScanUnavailable
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
 
@@ -57,24 +58,17 @@ def deliverable_enabled(filename: str, regions: list[str]) -> bool:
 
 
 def build_deliverable_specs(
-    now_iso: str,
-    recon: dict[str, Any],
     exports: dict[str, Any],
     soa_doc: dict[str, Any],
     regions: list[str],
 ) -> tuple[list[tuple[str, str, str, Any]], list[str]]:
     """Return (included deliverables, excluded filenames) for the selected regions."""
     candidates: list[tuple[str, str, str, Any]] = [
-        (
-            "01_AI_SYSTEM_INVENTORY_AND_GDPR_ROPA.json",
-            "AI System Inventory & GDPR Art. 30 RoPA",
-            "GDPR Art. 30 / ISO 27701",
-            {"generated_at": now_iso, "auto_discovered_stack": recon, "gdpr_ropa": exports.get("gdpr-ropa")},
-        ),
-        ("02_AI_SBOM_SPDX3.json", "SPDX 3.0.1 Software & AI Bill of Materials", "SPDX 3.0.1 / NTIA SBOM", exports.get("spdx")),
-        ("03_ISO_42001_SOA_AND_READINESS.json", "ISO/IEC 42001 Statement of Applicability & Gate Proof", "ISO/IEC 42001:2023", soa_doc),
-        ("04_EU_AI_ACT_ANNEX_IV_DOSSIER.json", "EU AI Act Art. 11 & Annex IV Technical File", "EU AI Act (2024/1689)", exports.get("eu-annex4")),
-        ("05_NIST_OSCAL_CONTINUOUS_ASSESSMENT.json", "NIST AI RMF / OSCAL v1.1.2 Assessment Results", "NIST AI RMF 1.0 / OSCAL", exports.get("oscal")),
+        ("01_AI_SYSTEM_INVENTORY_AND_GDPR_ROPA.json", "Processing inventory draft", "GDPR Art. 30 / ISO 27701", exports["gdpr-ropa"]),
+        ("02_AI_SBOM_SPDX3.json", "Software inventory draft", "SPDX preparation", exports["spdx"]),
+        ("03_ISO_42001_SOA_AND_READINESS.json", "Project readiness review", "ISO/IEC 42001 preparation", soa_doc),
+        ("04_EU_AI_ACT_ANNEX_IV_DOSSIER.json", "System documentation draft", "EU AI Act Annex IV", exports["eu-annex4"]),
+        ("05_NIST_OSCAL_CONTINUOUS_ASSESSMENT.json", "Assessment planning draft", "NIST AI RMF / OSCAL", exports["oscal"]),
     ]
     included = [c for c in candidates if deliverable_enabled(c[0], regions)]
     excluded = [c[0] for c in candidates if not deliverable_enabled(c[0], regions)]
@@ -198,9 +192,12 @@ def package_auditor_zip(
             verify_no_symlink_ancestors(folder_path)
     buf = io.BytesIO()
     fixed_dt = (2026, 10, 29, 0, 0, 0)
-    manifest_doc = {k: v for k, v in summary.items() if k not in (
-        "local_review_sources", "worm_snapshot_sha256", "worm_snapshot_omitted_reason")}
-    snapshot = read_worm_chain_snapshot(binder_dir)
+    manifest_doc = public_manifest(summary)
+    if summary.get("local_history_only", True):
+        snapshot = None
+        manifest_doc["worm_snapshot_omitted_reason"] = "LOCAL_HISTORY_ONLY"
+    else:
+        snapshot = read_worm_chain_snapshot(binder_dir)
     if snapshot is not None and len(snapshot) > MAX_WORM_SNAPSHOT_BYTES:
         manifest_doc["worm_snapshot_omitted_reason"] = "WORM_SNAPSHOT_EXCEEDS_24_MIB"
         snapshot = None
@@ -218,6 +215,8 @@ def package_auditor_zip(
         for folder, directory, key, width in (("audit_binder", binder_dir, "binder_deliverables", 64),
                                                ("auto_fixes", fixes_dir, "staged_fixes", 16)):
             for name, payload in checked_files(directory, summary.get(key), width):
+                if folder == "auto_fixes" and name == HTML_DRAFT:
+                    continue
                 _put(zf, f"{folder}/{name}", payload)
         if snapshot is not None:
             _put(zf, WORM_SNAPSHOT_NAME, snapshot)

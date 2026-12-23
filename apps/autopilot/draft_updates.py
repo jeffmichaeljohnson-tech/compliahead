@@ -11,6 +11,7 @@ import sqlite3
 import time
 from typing import Any
 
+from apps.autopilot.project_evidence import FORMAT
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.launch_review import review_launch
 from bootstrap.media_credits import compose
@@ -181,6 +182,7 @@ def build_binder_manifest(
     now_iso: str, elapsed_ms: float, worker_threads: int, recon: dict[str, Any], regions: list[str],
     scope: dict[str, Any], limited: bool, auto_stage_fixes: bool, binder_items: list[dict[str, Any]],
     excluded: list[str], fixes: list[dict[str, Any]], local_review_sources: dict[str, Any] | None = None,
+    report_format: str = FORMAT, local_history_only: bool = True,
 ) -> dict[str, Any]:
     """Assemble fail-closed publish readiness summary and organizer manifest."""
     pub_doc = pub if isinstance(pub, dict) else {}
@@ -192,6 +194,7 @@ def build_binder_manifest(
         "status": str(pub_doc.get("status", "")), "blocking_reasons": reasons, "remediations": rems,
     }
     return {
+        "report_format": report_format, "local_history_only": bool(local_history_only),
         "status": "PARTIAL" if limited else "SCAN_COMPLETE", "cache_key": cache_key,
         "policy_inventory": inventory, "local_review_sources": {} if local_review_sources is None else local_review_sources,
         "publish_readiness_summary": pub_summary, "scan_evidence": evidence,

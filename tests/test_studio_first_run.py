@@ -199,11 +199,17 @@ class FirstRun(unittest.TestCase):
         self.request("scan-now", {"first_scope": self.scope, "cpu_mode": "balanced"})
         manifest = self.binder_zip(200)
         self.assertNotIn("_folder_stamp", manifest)
+        local_scope = self.request("status")["organizer"]["scan_scope"]
         site.rename(self.root / "previous")
         site.mkdir()
         self.assertEqual(self.request("status")["organizer"]["status"], "SCAN_ERROR")
         self.check_no_implicit_scan()
-        self.request("scan-now", {"expected_scope": manifest["scan_scope"]})
+        # A public scope summary cannot identify the folders to rescan.
+        self.assertEqual(manifest["scan_scope"], {"mode": "workspace_only", "folder_count": 1})
+        denied = self.request("scan-now", {"expected_scope": manifest["scan_scope"]}, 409)
+        self.assertEqual(denied["error"], "SCAN_SCOPE_CHANGED")
+        self.assertEqual(self.request("status")["organizer"]["scan_scope"], local_scope)
+        self.request("scan-now", {"expected_scope": local_scope})
         self.assertEqual(self.binder_zip(200)["scan_evidence"]["source_file_count"], 0)
 
     def test_duplicate_manifest_entry_is_refused_before_signing(self):

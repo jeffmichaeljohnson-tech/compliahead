@@ -506,6 +506,7 @@
       setText("setup-error", "Select at least one market.");
       return;
     }
+    if (target !== currentSlide) setText("setup-error", "");
     currentSlide = target;
     if (target === 6) showBinderPreview();
     switchTopView("onboarding");

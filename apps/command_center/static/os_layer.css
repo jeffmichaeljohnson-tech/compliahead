@@ -244,10 +244,14 @@ body[data-host="tauri-native"] .toast{box-shadow:none;bottom:14px}
 .ceremony-cta .accent-icon { color: inherit; }
 .quartz-preview :focus-visible { outline-color: #1d5f88; }
 @media (max-width: 1050px) {
-  .os-menu-left, .os-menu-right { min-width: 0; overflow-x: auto; }
-  .os-menu-right { flex-shrink: 0; max-width: 65%; }
+  .menu-bar { gap: 8px; padding: 0 12px; }
+  .os-menu-left { flex: 1 1 auto; min-width: 0; gap: 10px; overflow-x: auto; }
+  .os-menu-right { flex: 0 1 auto; min-width: 0; max-width: 48%; overflow: visible; gap: 8px; }
   .os-menu-right > * { flex: none; }
-  .menu-bar { gap: 8px; }
+  .live-badge { flex: 0 1 auto; min-width: 0; max-width: 18ch; }
+}
+@media (max-width: 920px) {
+  .os-status, .menu-pill kbd { display: none; }
 }
 @media (max-width: 680px) {
   .os-menu-left .os-nav-link, .os-status { display: none; }

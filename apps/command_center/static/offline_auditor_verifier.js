@@ -614,13 +614,32 @@
 
       var chain = entries[SNAPSHOT] ? await verifySnapshot(entries[SNAPSHOT]) : { status: "UNKNOWN", reason: "NO_EMBEDDED_SNAPSHOT", checkpoints: 0, chain_hashes: [] };
       var tips = {}, clauses = [];
-      CLAUSE_CHECKS.forEach(function (c) {
+      var draftFormat = "studio-project-review-v1";
+      res.project_review_draft = manifest.report_format === draftFormat;
+      var checks = CLAUSE_CHECKS;
+      if (res.project_review_draft) {
+        var fields = ["iso_42001_controls_oracle", "observations.media_files", "observations.policy_documents",
+                      "observations.mapped_framework_controls", "observations.manifest_count"];
+        checks = checks.concat([["Software inventory", "02_AI_SBOM_SPDX3.json", []]]).map(function (c, i) {
+          var shared = ["subject", "generated_at", "scan_scope.mode", "scan_evidence.result", "next_step", "worm_binding", fields[i]];
+          return [c[0], c[1], i === 0 ? shared.concat(c[2]) : shared];
+        });
+      }
+      checks.forEach(function (c) {
         var fn = c[1], raw = entries["audit_binder/" + fn], row = { framework: c[0], filename: fn, missing_sections: [] };
-        if (!raw) { clauses.push(Object.assign(row, { status: "NOT_IN_BINDER" })); return; }
+        if (!raw) {
+          var excluded = Array.isArray(manifest.excluded_deliverables) && manifest.excluded_deliverables.indexOf(fn) >= 0;
+          row.status = res.project_review_draft && !excluded ? "SECTIONS_MISSING" : "NOT_IN_BINDER";
+          clauses.push(row);
+          return;
+        }
         var doc = decodeJson(raw), b = bindingOf(doc);
         tips[fn] = !!b && typeof b.chain_tip_hash === "string" && chain.chain_hashes.indexOf(b.chain_tip_hash) >= 0;
         if (doc === undefined) { clauses.push(Object.assign(row, { status: "UNPARSEABLE" })); return; }
         row.missing_sections = c[2].filter(function (pth) { return !hasPath(doc, pth); });
+        if (res.project_review_draft && (!isObj(doc) || doc.report_format !== draftFormat || doc.status !== "NOT_EVALUATED")) {
+          row.missing_sections.push("draft_metadata");
+        }
         clauses.push(Object.assign(row, { status: row.missing_sections.length ? "SECTIONS_MISSING" : "SECTIONS_PRESENT" }));
       });
       var tipVals = Object.keys(tips).map(function (k) { return tips[k]; });
@@ -651,6 +670,11 @@
       if (!res.integrity_ok) els.integrity.textContent = STATUS_FAIL + ": integrity check did not pass" + (res.error ? ": " + res.error : "");
       else if (unsigned) els.integrity.textContent = STATUS_UNSIGNED + ": digests, WORM chain, Merkle roots and clause sections agree, but no authenticated manifest signature establishes origin";
       else els.integrity.textContent = STATUS_SIGNED + ": digests, WORM chain, Merkle roots, clause sections and the P-256 manifest signature verified";
+      if (res.digests_ok && res.worm_chain && res.worm_chain.reason === "EMPTY_LEDGER")
+        els.integrity.textContent += ". No ledger checkpoints to verify.";
+      if (res.digests_ok && res.worm_chain && res.worm_chain.reason === "NO_EMBEDDED_SNAPSHOT")
+        els.integrity.textContent += ". Ledger history is unavailable in this ZIP.";
+      if (res.project_review_draft) els.integrity.textContent += " Project draft. Frameworks have not been assessed.";
       els.integrity.className = !res.integrity_ok ? els.failClass : unsigned ? (els.warnClass || els.failClass) : els.okClass;
     }
     if (els.conformity) els.conformity.textContent = res.conformity;

@@ -1171,6 +1171,7 @@
       const rawUrl = String((res.body && res.body.pairing_url) || '');
       if (joinLink && isSafeCompanionPairingUrl(rawUrl)) {
         setAttr(joinLink, 'href', rawUrl);
+        joinLink.href = rawUrl;
         setHidden(joinLink, false);
       } else {
         clearPairingLink(); // no earlier accepted target survives a refused pairing URL
@@ -1584,10 +1585,12 @@
       $('#auditor-conformity-label').textContent = out.conformity || 'Conformity: NOT CLAIMED';
       const checks = [
         out.digests_ok ? 'File hashes match the manifest.' : 'File hashes do not match the manifest.',
-        out.chain_binding_ok === true ? 'Ledger history verified.' : 'Ledger history unverified.',
+        out.worm_chain?.reason === 'EMPTY_LEDGER' ? 'No ledger checkpoints to verify.' :
+          out.chain_binding_ok === true ? 'Ledger history verified.' : 'Ledger history unverified.',
         out.integrity_ok === true && out.digests_ok && out.chain_binding_ok === true
           ? 'Binder integrity verified.' : 'Binder integrity unconfirmed.'
       ];
+      if (out.project_review_draft) checks.push('Project draft. Frameworks have not been assessed.');
       $('#auditor-summary-copy').textContent = checks.join(' ');
       const tbody = $('#auditor-table-body');
       for (const clause of out.clauses) {
@@ -1595,7 +1598,8 @@
         const name = document.createElement('td');
         const result = document.createElement('td');
         name.textContent = clause?.framework || clause?.filename || 'Unknown report';
-        result.textContent = sectionLabels.get(clause?.status) || 'Section check unavailable';
+        result.textContent = out.project_review_draft && clause?.status === 'SECTIONS_PRESENT'
+          ? 'Draft sections present' : sectionLabels.get(clause?.status) || 'Section check unavailable';
         tr.appendChild(name);
         tr.appendChild(result);
         tbody.appendChild(tr);

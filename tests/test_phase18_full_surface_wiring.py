@@ -1213,9 +1213,10 @@ class TestDomExecution(_StudioCase):
         self.assertIn("ARTIFACT_OR_POLICY_CHANGED", r["mutateMsg"])
         self.assertIn("NOT_CLAIMED", r["receiptJson"])
         self.assertIn("File hashes match the manifest.", r["auditorSummary"])
+        self.assertIn("Frameworks have not been assessed", r["auditorSummary"])
         self.assertEqual(dict(r["sectionRows"]), {
-            name: "Expected sections present" for name in
-            ("ISO/IEC 42001", "EU AI Act Annex IV", "GDPR Art. 30 RoPA", "NIST OSCAL Assessment Results")
+            name: "Draft sections present" for name in
+            ("ISO/IEC 42001", "EU AI Act Annex IV", "GDPR Art. 30 RoPA", "NIST OSCAL Assessment Results", "Software inventory")
         })
         self.assertIn("Soundex", r["brandIpa"])
 

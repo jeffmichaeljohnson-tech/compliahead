@@ -10,6 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from apps.autopilot.project_evidence import FORMAT, compare_history, section_checks
 from apps.autopilot.binder_templates import reported_scan_counts, MANIFEST_SIGNATURE_DOMAIN, MANIFEST_SIGNATURE_NAME, MAX_WORM_SNAPSHOT_BYTES, RFC3161_TOKEN_NAME, WORM_SNAPSHOT_FORMAT, WORM_SNAPSHOT_NAME
 from arena.jcs_and_tsa import DerError, der_children, der_decode_int, der_read_tlv, verify_rfc3161_timestamp_response_der
 from engine.ledger_verify import compute_rfc6962_merkle_root, load_authority_pub
@@ -310,20 +311,19 @@ def _verify_into(out: dict[str, Any], zip_bytes: bytes, workspace_root: Path, ex
 
     local_chain = recompute_worm_chain(workspace_root)
     snap_chain = verify_worm_snapshot(snap_raw) if snap_raw is not None else None
-    chain = local_chain if local_chain.get("reason") != "NO_LOCAL_LEDGER" or snap_chain is None else snap_chain
-    if snap_chain is not None and chain is local_chain:
-        n = len(snap_chain["chain_hashes"])
-        prefix_ok = snap_chain["status"] == "INTACT" and snap_chain["chain_hashes"] == local_chain["chain_hashes"][:n]
-        out["snapshot_matches_local_chain_prefix"] = prefix_ok
-        if not prefix_ok:
-            chain = {**local_chain, "status": "BROKEN", "reason": "SNAPSHOT_DIVERGES_FROM_LOCAL_LEDGER"}
+    chain, prefix = compare_history(local_chain, snap_chain)
+    if prefix is not None:
+        out["snapshot_matches_local_chain_prefix"] = prefix
+    draft = manifest.get("report_format") == FORMAT
+    out["project_review_draft"] = draft
     bound_tips: dict[str, bool] = {}
     clauses: list[dict[str, Any]] = []
-    for check in CLAUSE_CHECKS:
+    for check in section_checks(manifest, CLAUSE_CHECKS):
         raw = entries.get(f"audit_binder/{check['filename']}")
         row = {"framework": check["framework"], "filename": check["filename"], "missing_sections": []}
         if raw is None:
-            clauses.append({**row, "status": "NOT_IN_BINDER"})
+            required = draft and check["filename"] not in manifest.get("excluded_deliverables", [])
+            clauses.append({**row, "status": "SECTIONS_MISSING" if required else "NOT_IN_BINDER"})
             continue
         bound_tips[check["filename"]] = False  # every present clause deliverable must carry a tip found in the chain
         try:
@@ -332,6 +332,8 @@ def _verify_into(out: dict[str, Any], zip_bytes: bytes, workspace_root: Path, ex
             clauses.append({**row, "status": "UNPARSEABLE"})
             continue
         missing = [p for p in check["required_paths"] if not _has_path(doc, p)]
+        if draft and (not isinstance(doc, dict) or doc.get("report_format") != FORMAT or doc.get("status") != "NOT_EVALUATED"):
+            missing.append("draft_metadata")
         clauses.append({**row, "status": "SECTIONS_PRESENT" if not missing else "SECTIONS_MISSING", "missing_sections": missing})
         binding = next((doc[k] for k in ("worm_anchor_binding", "worm_binding") if isinstance(doc, dict) and isinstance(doc.get(k), dict)), None)
         if binding is None and isinstance(doc, dict) and isinstance(doc.get("gdpr_ropa"), dict):
@@ -344,6 +346,5 @@ def _verify_into(out: dict[str, Any], zip_bytes: bytes, workspace_root: Path, ex
     out.update({"clauses": clauses, "clauses_ok": clauses_ok, "clause_check_scope": "Section presence only; not an assessment of content adequacy.", "integrity_ok": digests_ok and chain_bound and signature_ok and clauses_ok})
 
 
-__all__ = [
-    "ALLOWLISTED_EXTRA_ENTRIES", "CLAUSE_CHECKS", "CONFORMITY_BANNER", "pinned_signer_key_id", "recompute_worm_chain", "verify_binder_zip", "verify_chain_rows", "verify_manifest_signature", "verify_worm_snapshot",
+__all__ = ["ALLOWLISTED_EXTRA_ENTRIES", "CLAUSE_CHECKS", "CONFORMITY_BANNER", "pinned_signer_key_id", "recompute_worm_chain", "verify_binder_zip", "verify_chain_rows", "verify_manifest_signature", "verify_worm_snapshot",
 ]
