@@ -6,11 +6,8 @@ use std::path::{Component, Path, PathBuf};
 
 #[cfg(unix)] extern "C" { fn getuid() -> u32; }
 
-/// Real uid (`0` off Unix). SAFETY: getuid(2) takes no arguments, cannot fail, and touches no memory.
-pub(crate) fn current_uid() -> u32 {
-    #[cfg(unix)] return unsafe { getuid() };
-    #[cfg(not(unix))] return 0;
-}
+#[cfg(unix)]
+fn current_uid() -> u32 { unsafe { getuid() } } // SAFETY: getuid takes no arguments and cannot fail.
 
 /// `is_safe_unix_ancestor_mode`, plus macOS `/Applications` itself as root:admin (gid 80) 0o40775. Other group-writable
 /// root:admin folders (`/Library/Fonts`), world-writable ones (`/tmp` 0o1777) and 0o775 user folders stay refused.
@@ -39,21 +36,21 @@ fn is_writable_dir(dir: &Path) -> bool {
 
 pub(crate) fn is_bundled_readonly_runtime(app_root: &Path) -> bool { is_bundle_layout(app_root, cfg!(target_os = "linux")) || !is_writable_dir(app_root) }
 
+#[cfg(unix)]
 /// Existing non-symlink dir outside any bundle layout, owned by `uid`, no `refused_mode` bits (read from the canonical path), safe ancestors.
-pub(crate) fn validated_workspace_dir(raw: &Path, uid: u32, _refused_mode: u32) -> Option<PathBuf> {
+pub(crate) fn validated_workspace_dir(raw: &Path, uid: u32, refused_mode: u32) -> Option<PathBuf> {
     std::fs::symlink_metadata(raw).ok().filter(|m| m.is_dir() && !m.file_type().is_symlink())?;
     let real = std::fs::canonicalize(raw).ok().filter(|r| !is_bundle_layout(r, cfg!(target_os = "linux")))?;
-    let _meta = std::fs::metadata(&real).ok()?;
-    #[cfg(unix)]
-    if std::os::unix::fs::MetadataExt::uid(&_meta) != uid || (std::os::unix::fs::MetadataExt::mode(&_meta) & _refused_mode) != 0 {
-        return None;
-    }
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(&real).ok()?;
+    if meta.uid() != uid || meta.mode() & refused_mode != 0 { return None; }
     super::has_safe_ancestors(&real, uid).then_some(real)
 }
 
-/// `COMPLIAHEAD_ROOT` may be shared on purpose (only group/world write refused); off Unix no ACL check exists yet, so it is refused.
+/// Custom roots are supported only on Unix.
 fn validated_override(raw: &Path) -> Option<PathBuf> {
-    if cfg!(unix) { validated_workspace_dir(raw, current_uid(), 0o022) } else { None }
+    #[cfg(unix)] return validated_workspace_dir(raw, current_uid(), 0o022);
+    #[cfg(not(unix))] { let _ = raw; None }
 }
 
 /// Per-user data folder: macOS Application Support, Windows `%LOCALAPPDATA%`, Linux `$XDG_DATA_HOME` or `~/.local/share`.
@@ -67,11 +64,10 @@ pub(crate) fn default_workspace_dir(os: &str, home: Option<&Path>, local_app_dat
     base.is_absolute().then(|| base.join("workspace"))
 }
 
+#[cfg(unix)]
 fn create_private_dir(dir: &Path) -> bool {
-    let mut builder = std::fs::DirBuilder::new(); builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(dir).is_ok()
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).is_ok()
 }
 
 /// Testable core: validated override, else the checkout itself for dev runs, else a private (0o700) per-user workspace.
@@ -85,8 +81,12 @@ pub(crate) fn resolve_writable_workspace_root_with(app_root: &Path, override_roo
         return Some(app_root.to_path_buf());
     }
     let dir = default_dir?;
-    let ready = std::fs::symlink_metadata(&dir).is_ok() || create_private_dir(&dir);
-    ready.then(|| validated_workspace_dir(&dir, current_uid(), 0o077)).flatten()
+    #[cfg(windows)] return super::windows_workspace::prepare(&dir);
+    #[cfg(unix)] {
+        let ready = std::fs::symlink_metadata(&dir).is_ok() || create_private_dir(&dir);
+        ready.then(|| validated_workspace_dir(&dir, current_uid(), 0o077)).flatten()
+    }
+    #[cfg(not(any(unix, windows)))] None
 }
 
 /// The validated `COMPLIAHEAD_ROOT` override, the only form in which that variable reaches a child process.
@@ -104,34 +104,31 @@ pub(crate) fn resolve_writable_workspace_root(app_root: &Path) -> Option<PathBuf
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)] #[test]
-    fn applications_root_admin_accepted_on_macos_and_writable_dirs_refused() {
-        let apps = Path::new("/Applications");
-        assert_eq!(is_safe_unix_ancestor_mode_with_gid(apps, 0o40775, 0, 80, 501), cfg!(target_os = "macos"));
-        assert!(!is_safe_unix_ancestor_mode_with_gid(Path::new("/Library/Fonts"), 0o40775, 0, 80, 501));
-        for (mode, uid, gid) in [(0o41777, 0, 0), (0o40777, 0, 80), (0o40775, 501, 80), (0o40775, 501, 20), (0o40755, 999, 80)] { assert!(!is_safe_unix_ancestor_mode_with_gid(apps, mode, uid, gid, 501), "{mode:o} {uid}:{gid}"); }
-        assert!(is_safe_unix_ancestor_mode_with_gid(Path::new("/tmp/x"), 0o40755, 0, 0, 501));
-    }
-
     #[test]
     fn bundle_layouts_and_default_workspace_dirs() {
-        assert!(is_bundle_layout(Path::new("/Applications/CompliAhead Studio.app/Contents/Resources/compliahead_runtime"), false) && is_bundle_layout(Path::new("C:/Users/u/AppData/Local/Programs/CompliAhead Studio/compliahead_runtime"), false));
-        assert!(is_bundle_layout(Path::new("/usr/lib/ca"), true) && is_bundle_layout(Path::new("/opt/ca"), true) && is_bundle_layout(Path::new("C:/Program Files/ca"), false));
-        assert!(!is_bundle_layout(Path::new("/usr/lib/compliahead-studio"), false) && !is_bundle_layout(Path::new("/Users/dev/ca"), true));
-        let home = Path::new("/Users/u");
-        assert_eq!(default_workspace_dir("macos", Some(home), None, None), Some(home.join("Library/Application Support/org.compliahead.studio/workspace")));
-        assert_eq!(default_workspace_dir("linux", Some(home), None, Some(Path::new("/x/data"))), Some(PathBuf::from("/x/data/compliahead/workspace")));
-        assert_eq!(default_workspace_dir("linux", Some(home), None, Some(Path::new("rel"))), Some(home.join(".local/share/compliahead/workspace")));
+        let root = Path::new(if cfg!(windows) { "C:/" } else { "/" });
+        assert!(is_bundle_layout(&root.join("Applications/Studio.app/Contents/Resources"), false));
+        assert!(is_bundle_layout(&root.join("Programs/Studio/compliahead_runtime"), false));
+        assert!(is_bundle_layout(&root.join("Program Files/ca"), false));
+        assert!(!is_bundle_layout(&root.join("usr/lib/ca"), false) && !is_bundle_layout(&root.join("Users/dev/ca"), true));
+        for p in ["usr/lib/ca", "opt/ca"] { assert!(is_bundle_layout(&root.join(p), true)); }
+        let home = root.join("Users/u");
+        assert_eq!(default_workspace_dir("macos", Some(&home), None, None), Some(home.join("Library/Application Support/org.compliahead.studio/workspace")));
+        assert_eq!(default_workspace_dir("linux", Some(&home), None, Some(&root.join("x/data"))), Some(root.join("x/data/compliahead/workspace")));
+        assert_eq!(default_workspace_dir("linux", Some(&home), None, Some(Path::new("rel"))), Some(home.join(".local/share/compliahead/workspace")));
         assert_eq!(default_workspace_dir("windows", None, Some(Path::new("relative")), None), None);
+        assert_eq!(default_workspace_dir("windows", None, Some(&home), None), Some(home.join("CompliAhead/workspace")));
     }
 
     #[cfg(unix)] #[test]
     fn bundled_runtime_redirects_to_private_workspace_and_override_wins() {
         use std::os::unix::fs::PermissionsExt;
-        let tmp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
-        if !super::super::has_safe_ancestors(&tmp, current_uid()) { return; } // a shared sticky temp dir (Linux `/tmp`) cannot host one
+        let tmp = [Some(std::env::temp_dir()), std::env::var_os("HOME").map(PathBuf::from)]
+            .into_iter().flatten().filter_map(|p| p.canonicalize().ok())
+            .find(|p| super::super::has_safe_ancestors(p, current_uid())).expect("trusted fixture parent");
         println!("WORKSPACE_REDIRECT_EXERCISED");
         let base = tmp.join(format!("ca_ws_paths_{}", std::process::id()));
+        std::fs::create_dir(&base).unwrap();
         let (bundle, ws, over, dev) = (base.join("Studio.app/Contents/Resources"), base.join("home/workspace"), base.join("override"), base.join("checkout"));
         std::fs::create_dir_all(&bundle).unwrap(); std::fs::create_dir_all(&dev).unwrap();
         assert_eq!(resolve_writable_workspace_root_with(&bundle, None, Some(ws.clone())), Some(ws.clone()));

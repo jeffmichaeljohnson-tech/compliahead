@@ -56,14 +56,14 @@ _PASS_TYPE_RE = re.compile(r"pass(?:\.[A-Za-z0-9-]+)+")
 _PASS_CSS = (
     ".wallet-pass-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
     "background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif}"
-    ".wallet-pass-card{max-width:28rem;padding:1.5rem;border:1px solid #34d399;border-radius:1rem;background:#1e293b}"
+    ".wallet-pass-card{max-width:28rem;padding:1.5rem;border:1px solid #BFF160;border-radius:1rem;background:#1e293b}"
     ".card-title{margin:0 0 .75rem;font-size:1.25rem}"
     ".qr-stage-box{margin-top:1rem;padding:.75rem;background:#fff;border-radius:.5rem}"
     ".qr-stage-box svg{display:block;width:100%;height:auto}"
 )
 
 
-def _make_minimal_png(width: int = 29, height: int = 29, rgb: tuple[int, int, int] = (16, 185, 129)) -> bytes:
+def _make_minimal_png(width: int = 29, height: int = 29, rgb: tuple[int, int, int] = (191, 241, 96)) -> bytes:
     """Synthesize a valid RFC 2083 PNG binary image using pure stdlib `struct` + `zlib`."""
     raw_rows = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
 
@@ -222,7 +222,7 @@ def generate_compliance_wallet_pass(
         "description": f"{display} {compliance_tier.upper()} Compliance Attestation",
         "backgroundColor": "rgb(15, 23, 42)",
         "foregroundColor": "rgb(248, 250, 252)",
-        "labelColor": "rgb(52, 211, 153)",
+        "labelColor": "rgb(191, 241, 96)",
         "barcode": {
             "format": "PKBarcodeFormatQR",
             "message": verify_url,

@@ -8,6 +8,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 #[path = "workspace_paths.rs"] pub(crate) mod workspace_paths;
+#[cfg(windows)]
+#[path = "windows_workspace.rs"] mod windows_workspace;
 
 const SAFE_ENV_KEYS: &[&str] = &[
     "PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "SystemRoot", "USERPROFILE", "TEMP", "COMPLIAHEAD_ROOT", "LOCALAPPDATA", "XDG_DATA_HOME",
@@ -42,6 +44,8 @@ pub(crate) fn has_safe_ancestors(candidate_root: &Path, trusted_uid: u32) -> boo
     let _ = trusted_uid;
     for dir in candidate_root.ancestors() {
         let Ok(meta) = std::fs::symlink_metadata(dir) else { return false };
+        #[cfg(windows)]
+        if windows_workspace::is_reparse_point(&meta) { return false; }
         if !meta.file_type().is_dir() || meta.file_type().is_symlink() {
             return false;
         }
@@ -309,7 +313,7 @@ pub(crate) fn run_bounded_router_command(cmd: &mut Command, capture_stdout: bool
     None
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -327,7 +331,7 @@ mod tests {
     #[test]
     fn graceful_stop_child_terminates_via_sigterm_before_sigkill() {
         use std::os::unix::process::ExitStatusExt;
-        let Ok(mut child) = Command::new("/bin/sleep").arg("30").spawn() else { return };
+        let mut child = Command::new("/bin/sleep").arg("30").spawn().unwrap();
         graceful_stop_child(&mut child);
         assert_eq!(child.wait().unwrap().signal(), Some(15));
         assert!(run_bounded_router_command(Command::new("/bin/sleep").arg("30"), true, Duration::from_millis(120)).is_none());

@@ -21,7 +21,7 @@
 * **Usage:** Use as a signature UI motif for loading animations, progress tracks, and the 3-stage workflow diagram:
   1. **Midnight Navy (`#0F2433`):** Context / Detected
   2. **Signal Cobalt (`#1D5CFF`):** Gate / Active Check
-  3. **Forward Emerald (`#10B981`):** Ahead / Verified & Cleared
+  3. **Forward Emerald (`#BFF160`):** Ahead / Verified & Cleared
 
 ---
 
@@ -31,11 +31,11 @@
 | :--- | :--- | :--- | :--- |
 | **Primary Dark** | Midnight Navy | `#0F2433` | Headlines, body copy, dark-mode app tile, footers, baseline states |
 | **Primary Brand** | Signal Cobalt | `#1D5CFF` | Primary CTA buttons, active links, pre-decision gate indicators, C-mark |
-| **Accent / Signal** | Forward Emerald | `#10B981` | **Strictly reserved for verified/ready signals** (cleared gates, clean IP, chevron) |
+| **Accent / Signal** | Forward Emerald | `#BFF160` | **Strictly reserved for verified/ready signals** (cleared gates, clean IP, chevron) |
 | **UI Surface** | Slate Mist | `#F4F7FA` | Cards, sidebar panels, subtle dividers, code/status pills |
 | **Canvas** | Pure White | `#FFFFFF` | Primary page background, generous negative space |
 
-> **Accessibility Guardrail:** Never use neon lime green or light emerald for small body copy on white backgrounds. Always pair `#10B981` with `#0F2433` text or white pill labels at bold/medium weights.
+> **Accessibility Guardrail:** Never use neon lime green or light emerald for small body copy on white backgrounds. Always pair `#BFF160` with `#0F2433` text or white pill labels at bold/medium weights.
 
 ---
 

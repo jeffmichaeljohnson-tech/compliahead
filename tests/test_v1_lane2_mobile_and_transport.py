@@ -310,7 +310,8 @@ class TestMobileScaffolds(unittest.TestCase):
         self.assertEqual(cleartext, {"localhost", "127.0.0.1"})
         gradle = self._text(f"{VA}/wearos/build.gradle.kts")
         self.assertIn('layout.buildDirectory.dir("generated/manifests")', gradle)
-        self.assertIn("compileSdk = 34", gradle)
+        self.assertIn("compileSdk = 35", gradle)
+        self.assertIn("targetSdk = 35", gradle)
 
     def test_zero_s15_plaintext_transport_and_zero_lan_listeners(self) -> None:
         for rel in OWNED_FILES:

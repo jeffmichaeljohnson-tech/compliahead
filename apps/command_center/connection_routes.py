@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
 import re
+import subprocess
 
 from bootstrap.attribution_library import AttributionLibrary
 from bootstrap.connector_check import connector_check
@@ -12,6 +16,59 @@ from bootstrap.release_assets import EvidenceStatus, RightsEvidence
 
 class InputError(ValueError):
     pass
+
+
+def _github_cli():
+    # Desktop sessions often have no shell PATH. Never search the project for executables.
+    candidates = (Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "GitHub CLI/gh.exe",) if os.name == "nt" else (
+        Path("/opt/homebrew/bin/gh"), Path("/usr/local/bin/gh"), Path("/usr/bin/gh"))
+    return next((path for path in candidates if path.is_absolute() and path.is_file()), None)
+
+
+def _github_read(cli, endpoint, projection):
+    # Use the local CLI account only. Do not inherit CI tokens, debug logging or host overrides.
+    env = {k: os.environ[k] for k in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot",
+                                      "XDG_CONFIG_HOME", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
+           if k in os.environ}
+    env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_NO_EXTENSION_UPDATE_NOTIFIER="1",
+               GH_PAGER="cat", PATH=os.defpath)
+    result = subprocess.run(
+        [str(cli), "api", "--hostname", "github.com", "--method", "GET", endpoint, "--jq", projection],
+        cwd=cli.parent, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        timeout=8, check=False)
+    if result.returncode or len(result.stdout) > 512:
+        return None
+    return json.loads(result.stdout)
+
+
+def _github_check(data):
+    repo = data.get("repository")
+    if (set(data) != {"action", "repository", "authorized"} or data["authorized"] is not True
+            or type(repo) is not str or not re.fullmatch(
+                r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?/[A-Za-z0-9_.-]{1,100}", repo)
+            or repo.split("/")[1] in (".", "..")
+            or re.search(r"(?i)(?:gh[pousr]_|github_pat_)", repo)):
+        raise InputError("Enter owner/repository and confirm the read check. Never enter a token.")
+    try:
+        cli = _github_cli()
+        if not cli:
+            return {"status": "cli_missing"}
+        actor = _github_read(cli, "user", ".id")
+        if type(actor) is not int or actor <= 0:
+            return {"status": "sign_in_unconfirmed"}
+        endpoint = "repos/" + repo
+        info = _github_read(cli, endpoint, "{full_name, private}")
+        if (not isinstance(info, dict) or type(info.get("private")) is not bool
+                or not isinstance(info.get("full_name"), str) or info["full_name"].lower() != repo.lower()):
+            return {"status": "repository_unconfirmed"}
+        # Metadata access alone does not establish permission to read a private repository.
+        allowed = _github_read(cli, endpoint + "/branches?per_page=1", 'type == "array"')
+        if allowed is not True:
+            return {"status": "read_unconfirmed"}
+        return {"status": "private_read" if info["private"] else "public_read",
+                "checked_at": datetime.now(timezone.utc).isoformat()}
+    except (OSError, subprocess.SubprocessError, ValueError, RecursionError):
+        return {"status": "unavailable"}
 
 
 def _record(connections, library: AttributionLibrary, data: dict) -> None:
@@ -79,6 +136,9 @@ def connection_response(studio, data: dict | None = None, *, health_only=False):
     try:
         if health_only and data is not None:
             raise InputError("Use a read-only permission check.")
+        if data is not None and data.get("action") == "github_check":
+            code, headers, body = studio._safe_json(_github_check(data))
+            return code, {**headers, "Cache-Control": "no-store"}, body
         if data is not None and data.get("action") == "connector_check":
             if (set(data) != {"action", "target", "authorized"} or data["authorized"] is not True
                     or data["target"] not in ("local", "youtube")):

@@ -8,13 +8,13 @@
   flex-wrap: wrap;
   gap: 6px 12px;
   padding-block: 8px;
-  border-block: 1px solid var(--ca-row-border, var(--border));
-  font-size: 13px;
+  border-block: 1px solid var(--border);
+  font-size: var(--type-body);
 }
 
 #live-monitor :is(.monitor-more, .monitor-manual) {
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--type-body);
 }
 
 #live-monitor summary {

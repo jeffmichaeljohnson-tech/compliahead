@@ -17,6 +17,43 @@ env:
   PYTHONFAULTHANDLER: "1"
 
 jobs:
+  desktop-compatibility:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    steps:
+      - name: Checkout desktop sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev build-essential
+
+      - name: Test desktop shell with locked dependencies
+        working-directory: apps/desktop_shell/src-tauri
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/desktop-target
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: cargo test --locked
+
+      - name: Launch staged Studio in a temporary workspace
+        shell: bash
+        run: |
+          python -I -B scripts/stage_tauri_runtime.py --stage-dir "${RUNNER_TEMP}/tauri_stage" --relative-to apps/desktop_shell/src-tauri
+          python -I -B scripts/check_desktop_launch.py "${RUNNER_TEMP}/tauri_stage/compliahead_runtime"
+
   sovereign-posix-cleanroom-matrix:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

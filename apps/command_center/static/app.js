@@ -17,6 +17,8 @@
   let lastOrbTrack = null;
   let handoffTimer = null;
   let readinessRequest = 0;
+  let brandRequest = 0;
+  let quorumRequest = 0;
 
   function setSafeText(id, text) {
     const el = document.getElementById(id);
@@ -270,7 +272,7 @@
       badge.textContent = "No publication detected";
       return;
     }
-    if (data.is_publishing_command !== true) return;
+    if (data.is_publishing_command !== true && data.allowed) return;
     const reasons = data.blocking_reasons;
     if (!Array.isArray(reasons) || data.allowed !== (reasons.length === 0)) return;
     badge.className = data.allowed ? "badge badge-success" : "badge badge-warn";
@@ -323,6 +325,7 @@
       const pct = window.CompliAheadSensorSDK.readinessScore(data);
       if (pct === null) {
         clearReadiness(data.status === "NO_CHECKS" ? "No checks ran" : "Readiness unavailable");
+        if (data.publish_readiness) showGatePreview(data.publish_readiness);
         return;
       }
 
@@ -372,12 +375,14 @@
           tableBody.appendChild(row);
         });
       }
+      if (data.publish_readiness) showGatePreview(data.publish_readiness);
     } catch (_) {
       if (request === readinessRequest) clearReadiness("Readiness unavailable");
     }
   }
 
   async function vetCandidateBrand(brandName) {
+    const req = ++brandRequest;
     const brand = brandName || document.getElementById("input-candidate-brand").value || "CompliAhead";
     const htmlSnippet = document.getElementById("wcag-html-input").value;
     const resultsContainer = document.getElementById("brand-phonetic-results");
@@ -401,6 +406,10 @@
         body: JSON.stringify({ candidate_brand: brand, html_snippet: htmlSnippet })
       });
       const data = await res.json();
+      if (req !== brandRequest) return;
+      if (!res.ok || !data || !data.phonetics) {
+        throw new Error((data && data.error) || ("HTTP " + res.status));
+      }
 
       if (resultsContainer) {
         clearElement(resultsContainer);
@@ -524,11 +533,16 @@
   }
 
   async function loadQuorumChallenge() {
+    const req = ++quorumRequest;
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const ticketParam = urlParams.get("ticket_id") || "";
       const res = await fetch("/api/quorum-challenge?semantic_target=PUBLISH_RELEASE" + (ticketParam ? "&ticket_id=" + encodeURIComponent(ticketParam) : ""));
       const data = await res.json();
+      if (req !== quorumRequest) return;
+      if (!res.ok || !data || !data.challenge) {
+        throw new Error((data && (data.error || data.reason)) || ("HTTP " + res.status));
+      }
       activeChallenge = data.challenge;
       challengeMintedAt = performance.now();
       lastWebAuthnAssertion = null;
@@ -542,30 +556,19 @@
       setSafeText("quorum-challenge-log", JSON.stringify(activeChallenge, null, 2));
 
       const qrContainer = document.getElementById("qr-svg-container");
-      if (qrContainer && data.pairing_qr_svg) {
+      if (qrContainer) {
         clearElement(qrContainer);
-        const parser = new DOMParser();
-        const svgDoc = parser.parseFromString(String(data.pairing_qr_svg), "image/svg+xml");
-        const svgElem = svgDoc.documentElement;
-        if (svgElem && svgElem.localName === "svg" && !svgDoc.querySelector("parsererror")) {
-          svgElem.querySelectorAll("script, foreignObject, iframe, object, embed, style, animate, set, use").forEach(function (bad) {
-            bad.remove();
-          });
-          [svgElem].concat(Array.from(svgElem.querySelectorAll("*"))).forEach(function (node) {
-            Array.from(node.attributes).forEach(function (attr) {
-              const nm = attr.name.toLowerCase();
-              if (nm.startsWith("on") || nm === "href" || nm === "xlink:href") {
-                node.removeAttribute(attr.name);
-              }
-            });
-          });
-          svgElem.setAttribute("width", "180");
-          svgElem.setAttribute("height", "180");
-          qrContainer.appendChild(document.importNode(svgElem, true));
+        if (data.pairing_qr_svg && window.CompliAheadSensorSDK && typeof window.CompliAheadSensorSDK.sanitizeQrSvg === "function") {
+          const safeSvg = window.CompliAheadSensorSDK.sanitizeQrSvg(data.pairing_qr_svg);
+          if (safeSvg && !safeSvg.querySelector("script,foreignObject")) {
+            safeSvg.setAttribute("width", "180");
+            safeSvg.setAttribute("height", "180");
+            qrContainer.appendChild(safeSvg);
+          }
         }
       }
     } catch (err) {
-      setSafeText("quorum-challenge-log", "Error minting challenge: " + String(err));
+      if (req === quorumRequest) setSafeText("quorum-challenge-log", "Error minting challenge: " + String(err));
     }
   }
 
@@ -767,6 +770,9 @@
         body: JSON.stringify({ chat_prompt: text })
       });
       const data = await res.json();
+      if (!res.ok || !data || !data.openai_apps_sdk) {
+        throw new Error((data && data.error) || ("HTTP " + res.status));
+      }
 
       const assistBubble = document.createElement("div");
       assistBubble.className = "chat-bubble assistant";
@@ -918,6 +924,7 @@
     advancedLoaded = true;
     await loadBootstrapMeta();
   }
+  window.CompliAheadStudio = { ensureLoaded: ensureAdvancedStudioLoaded };
 
   function initStudioShell() {
     initAccessibilityToggle();

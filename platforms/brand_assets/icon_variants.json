@@ -21,7 +21,7 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_dark_squircle_1024.png",
-      "sha256": "1af61113d31931dcc233c7420ec13ee7a2a44ae3c9a5214329c377bee5860431"
+      "sha256": "a4a4f29db4abc8a308c4c17ef8e7c44b9933c4c1b632eeb2e65fd94cd6601fcd"
     },
     "default": {
       "background": "midnight_navy_squircle",
@@ -33,7 +33,7 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_1024.png",
-      "sha256": "1af61113d31931dcc233c7420ec13ee7a2a44ae3c9a5214329c377bee5860431"
+      "sha256": "a4a4f29db4abc8a308c4c17ef8e7c44b9933c4c1b632eeb2e65fd94cd6601fcd"
     },
     "light_squircle": {
       "background": "slate_mist_squircle",
@@ -42,7 +42,7 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_light_squircle_1024.png",
-      "sha256": "94fc2a01b482a58853c81671daf57d8141030ec86d5cc02f9364f5604c842c43"
+      "sha256": "a814fe6506427b66993272a610b620dc8e03c0a7e18ea0ce7d4fb57afaf836d6"
     },
     "mark_full": {
       "background": "transparent_full_bleed",
@@ -59,7 +59,7 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_mark_full_1024.png",
-      "sha256": "99459cb93dfdeb8b78004565b23b63dd968066311df8037abdb37524282af783"
+      "sha256": "ee40dfa07d35ac3ce9399f71cdce2021947b6ed02e6930a7cc4e32365756bb13"
     },
     "mark_padded": {
       "background": "transparent_padded",
@@ -69,7 +69,7 @@
       ],
       "dimensions": "1024x1024",
       "file": "compliahead_icon_mark_padded_1024.png",
-      "sha256": "2ebf097eb285c11d94cff1713377c107a37c2695fa43c2292cd3454be1579ef2"
+      "sha256": "091d0d5d285cf1c24b7ecd1bc6f4fa7d0b8cc4bbb778c0fe3b2d4814a35e9ce2"
     }
   }
 }

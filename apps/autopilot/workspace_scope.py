@@ -9,6 +9,7 @@ bounded recursive file mtime digest used by the 24/7 background worker.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -16,9 +17,9 @@ import stat
 from pathlib import Path
 from typing import Any
 
-from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
+from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.policy_monitor import policy_location, read_policy_document
-from bootstrap.repo_recon import scan_target_project, selected_folder_parts, selected_folder_roots
+from bootstrap.repo_recon import _scan_directory_allowed, scan_target_project, selected_folder_parts, selected_folder_roots
 
 inferred_anger_or_yelling: bool = False
 
@@ -74,6 +75,67 @@ def normalize_selected_folders(workspace_root: Path, raw: Any) -> list[str]:
     return out
 
 
+class ScanUnavailable(ValueError):
+    """A current binder cannot be supplied for the selected scope."""
+
+
+def check_scan_folders(root: Path, folders: list[str]) -> None:
+    """Validate each selection without reading files or creating directories."""
+    for folder in folders:
+        if not selected_folder_roots(root, [folder], _scan_directory_allowed):
+            raise ScanUnavailable("FOLDER_UNAVAILABLE")
+
+
+def _folder_ids(root, folders):
+    check_scan_folders(root, folders)
+    try:
+        ids = [(st.st_dev, st.st_ino) for st in ((root / folder).lstat() for folder in folders)]
+        return hashlib.sha256(json.dumps(ids).encode()).hexdigest() if ids else None
+    except OSError as exc:
+        raise ScanUnavailable("FOLDER_UNAVAILABLE") from exc
+
+
+@contextmanager
+def scan_attempt(root, summary_path, folders):
+    """Under the binder lock, keep the last reports unavailable until a full write succeeds."""
+    pending = summary_path.with_name(".scan_pending")
+    write_regular_file_atomic(pending, "pending\n", root_boundary=root)
+    original = _folder_ids(root, folders)
+    yield original
+    if _folder_ids(root, folders) != original:
+        raise ScanUnavailable("FOLDER_UNAVAILABLE")
+    pending.unlink()
+
+
+def cached_scan(organizer):
+    root, scope = organizer.workspace_root, organizer.scope
+    check_grant(root, scope)
+    if scope["mode"] == "workspace_only" and not organizer.selected_folders:
+        missing = load_saved_autopilot_settings(root)["folders_unavailable"]
+        return organizer._empty("FOLDER_UNAVAILABLE" if missing else "NO_FOLDERS")
+    try:
+        current = _folder_ids(root, organizer.selected_folders)
+    except ScanUnavailable:
+        return organizer._empty("FOLDER_UNAVAILABLE")
+    path = organizer.summary_path
+    verify_no_symlink_ancestors(path.parent, boundary=root)
+    if os.path.lexists(path.with_name(".scan_pending")):
+        return organizer._empty("SCAN_ERROR")
+    summary = read_matching_summary(root, path, organizer.cache_key)
+    if summary and (summary.pop("_folder_stamp", None) != current or summary.get("scan_scope") != scope):
+        return organizer._empty("SCAN_ERROR")
+    return summary or organizer._empty("WAITING_FOR_SCAN")
+
+
+def require_exportable(summary):
+    if summary["status"] == "WAITING_FOR_SCAN":
+        raise ScanUnavailable("SCAN_REQUIRED")
+    if summary["status"] == "FOLDER_UNAVAILABLE":
+        raise ScanUnavailable("FOLDER_UNAVAILABLE")
+    if summary["status"] not in ("SCAN_COMPLETE", "PARTIAL", "NO_FOLDERS"):
+        raise ScanUnavailable("SCAN_UNCONFIRMED")
+
+
 def normalize_regions(raw: Any) -> list[str]:
     """Return allowlisted region codes in canonical order (empty or missing input selects all regions)."""
     if not isinstance(raw, (list, tuple)) or not raw:
@@ -114,6 +176,7 @@ def first_scan_settings(ws: Path, payload: dict[str, Any]) -> tuple[str, dict[st
             or bool(folders) != (scope["mode"] == "workspace_only")
             or any(not (ws / folder).is_dir() for folder in folders)):
         raise ValueError("Invalid scan folders")
+    check_scan_folders(ws, folders)
     return scope["mode"], {"selected_folders": folders, "regions": regions,
                            "always_on": False, "auto_stage_fixes": True}
 
@@ -144,14 +207,15 @@ def load_saved_autopilot_settings(workspace_root: Path) -> dict[str, Any]:
     scope = configured_scope if isinstance(configured_scope, str) and configured_scope in ALLOWED_SCOPE_MODES else (
         "all_files" if state_missing else "workspace_only"
     )
+    unavailable = False
     try:
         folders = normalize_selected_folders(ws, profile.get("selected_folders")) if scope == configured_scope else []
     except FolderScopeError:
-        folders = []
+        folders, unavailable = [], True
     cpu_mode = str(state.get("cpu_mode", "all_cores"))
     return {
         "cpu_mode": cpu_mode if cpu_mode in ("all_cores", "balanced") else "all_cores",
-        "configured": not state_missing,
+        "configured": not state_missing, "folders_unavailable": unavailable,
         "watch_scope": scope,
         "regions": normalize_regions(profile.get("regions")),
         "selected_folders": folders,
@@ -252,6 +316,33 @@ def scope_details(ws: Path, watch_scope: str, profile: dict[str, Any], cloud: li
             "connections": {name: "selected" for name in cloud}}
 
 
+def scan_evidence(recon, limited, total, verified, checks=()):
+    evidence = {
+        "files_seen": recon.get("files_seen"),
+        "project_checks": list(checks),
+        "text_files_read": recon.get("text_files_read"),
+        "source_file_count": recon.get("source_file_count"),
+        "media_count": len(recon.get("synthetic_media_files", [])),
+        "policy_count": len(recon.get("policy_documents", [])),
+        "unreadable_count": recon.get("unreadable_count"),
+        "oversized_count": recon.get("oversized_count"),
+        "verified_count": verified,
+        "control_count": total,
+    }
+    if evidence["unreadable_count"] or evidence["oversized_count"]:
+        result = "INCOMPLETE"
+    elif evidence["files_seen"] == 0:
+        result = "EMPTY"
+    elif limited:
+        result = "SELECTED_FOLDERS"
+    elif not total:
+        result = "PROJECT_CHECKS" if checks else "INVENTORY_ONLY"
+    else:
+        result = "CONTROLS_CHECKED"
+    evidence["result"] = result
+    return evidence
+
+
 def scan_limited_scope(ws: Path, scope: dict[str, Any]) -> tuple[dict, dict, dict, dict, dict]:
     recon = scan_target_project(ws, selected_folders=scope["selected_folders"])
     # The publication gate, ledger exporters and readiness oracle require whole-project access.
@@ -280,15 +371,9 @@ def read_matching_summary(root: Path, summary_path: Path, cache_key: str) -> dic
     return None
 
 __all__ = [
-    "check_grant", "read_matching_summary", "scan_limited_scope", "scope_details", "worker_settings",
-    "ALLOWED_REGIONS",
-    "EXCLUDED_WATCH_DIRS",
-    "FolderScopeError",
-    "apply_folder_scope",
-    "compute_scope_mtime_digest",
-    "load_saved_autopilot_settings",
-    "normalize_regions",
-    "normalize_selected_folders",
-    "validate_regions",
+    "check_grant", "read_matching_summary", "scan_limited_scope", "scan_evidence", "scope_details", "worker_settings",
+    "ALLOWED_REGIONS", "EXCLUDED_WATCH_DIRS", "FolderScopeError", "apply_folder_scope",
+    "compute_scope_mtime_digest", "load_saved_autopilot_settings", "normalize_regions",
+    "normalize_selected_folders", "validate_regions",
     "first_scan_settings",
 ]

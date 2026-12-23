@@ -33,10 +33,33 @@
 
   function renderOptionSelection(mode) {
     selectedMode = mode;
-    $$('#compliance-mode-options [data-compliance-mode]').forEach((btn) => {
-      const active = btn.getAttribute('data-compliance-mode') === mode;
-      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    const label = $('#compliance-apply-label');
+    $$('#compliance-mode-options [data-compliance-mode]').forEach((input) => {
+      input.checked = input.value === mode;
+      if (input.checked && label) {
+        const name = input.closest('label').querySelector('strong').textContent;
+        label.textContent = 'Apply ' + name;
+      }
     });
+  }
+
+  function openChooser() {
+    const modal = $('#compliance-launch-modal');
+    if (!modal || modal.open) return;
+    renderOptionSelection(activeState?.compliance_mode || selectedMode);
+    setHidden($('#compliance-launch-error'), true);
+    setHidden($('#cancel-compliance-mode'), activeState?.first_launch_required === true);
+    setHidden(modal, false);
+    const selected = modal.querySelector('input:checked');
+    if (selected) selected.autofocus = true;
+    modal.showModal();
+    if (selected) selected.autofocus = false;
+  }
+
+  function closeChooser() {
+    const modal = $('#compliance-launch-modal');
+    if (modal?.open) modal.close();
+    setHidden(modal, true);
   }
 
   function clearNode(node) {
@@ -75,7 +98,10 @@
     const readout = $('#compliance-mode-readout');
     const spec = data.mode_spec || {};
     if (readout) {
-      readout.textContent = String(spec.short_label || data.compliance_mode);
+      const row = $('#compliance-mode-options input[value="' + data.compliance_mode + '"]')?.closest('label');
+      const tier = row?.querySelector('.ca-tier')?.textContent;
+      const name = row?.querySelector('strong')?.textContent;
+      readout.textContent = tier && name ? tier + ' · ' + name : String(spec.short_label || data.compliance_mode);
     }
     const alertsBox = $('#compliance-live-alerts');
     if (alertsBox) {
@@ -115,12 +141,7 @@
       const data = await resp.json();
       if (request !== modeRequest) return;
       renderState(data);
-      const modal = $('#compliance-launch-modal');
-      if (data.first_launch_required && modal) {
-        setHidden(modal, false);
-        const firstBtn = $('#compliance-mode-options [data-compliance-mode="shield"]');
-        if (firstBtn && typeof firstBtn.focus === 'function') firstBtn.focus();
-      }
+      if (data.first_launch_required) openChooser();
     } catch (_err) {
       if (request !== modeRequest) return;
       activeState = null;
@@ -148,9 +169,10 @@
       });
       const data = await resp.json();
       if (request !== modeRequest) return;
-      if (!resp.ok) throw new Error('Save failed');
+      if (!resp.ok || data?.selected !== true || data.first_launch_required !== false ||
+          data.compliance_mode !== mode) throw new Error('Level not confirmed');
       renderState(data);
-      setHidden($('#compliance-launch-modal'), true);
+      closeChooser();
       window.dispatchEvent(new CustomEvent('compliahead:compliance-mode-changed', { detail: data }));
       return true;
     } catch {
@@ -209,7 +231,7 @@
     const blockCount = (data.blocking_reasons || []).length;
     appendAlertCard(
       box,
-      verdict + ' · mode=' + data.compliance_mode,
+      verdict + ' · ' + $('#compliance-mode-readout').textContent,
       'Blocking findings: ' + blockCount + ' · Notify-only alerts: ' + noteCount + ' · WORM seq: ' + (data.worm_seq_no || 0),
       data.conformity_note || 'Conformity: NOT CLAIMED'
     );
@@ -226,15 +248,37 @@
       const input = $(selector);
       if (input) input.addEventListener('input', resetCheck);
     }
-    $$('#compliance-mode-options [data-compliance-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => renderOptionSelection(btn.getAttribute('data-compliance-mode') || 'shield'));
-    });
-    const confirmBtn = $('#confirm-compliance-mode');
-    if (confirmBtn) confirmBtn.addEventListener('click', () => { saveComplianceMode(selectedMode); });
-    const skipBtn = $('#skip-compliance-mode');
-    if (skipBtn) skipBtn.addEventListener('click', () => { saveComplianceMode('skip'); });
+    const modal = $('#compliance-launch-modal');
+    if (modal) {
+      modal.addEventListener('keydown', event => event.stopPropagation());
+      modal.addEventListener('cancel', event => {
+        event.preventDefault();
+        if (!activeState?.first_launch_required && !$('#confirm-compliance-mode').disabled) {
+          closeChooser();
+        }
+      });
+      $('#cancel-compliance-mode').addEventListener('click', closeChooser);
+      const options = $$('#compliance-mode-options [data-compliance-mode]');
+      options.forEach(input => input.addEventListener('change', () => {
+        if (input.checked) renderOptionSelection(input.value);
+      }));
+      const apply = $('#confirm-compliance-mode');
+      apply.addEventListener('click', async () => {
+        if (apply.disabled) return;
+        const controls = [...options, apply, $('#cancel-compliance-mode')];
+        controls.forEach(el => { el.disabled = true; });
+        $('#compliance-apply-label').textContent = 'Applying…';
+        try {
+          await saveComplianceMode(selectedMode);
+        } finally {
+          controls.forEach(el => { el.disabled = false; });
+          renderOptionSelection(selectedMode);
+          if (modal.open) modal.querySelector('input:checked')?.focus();
+        }
+      });
+    }
     const openBtn = $('#open-compliance-level');
-    if (openBtn) openBtn.addEventListener('click', () => setHidden($('#compliance-launch-modal'), false));
+    if (openBtn) openBtn.addEventListener('click', openChooser);
     const toggleGateBtn = $('#toggle-gate-check');
     if (toggleGateBtn) {
       toggleGateBtn.addEventListener('click', () => {
@@ -244,18 +288,12 @@
     }
     const runGateBtn = $('#run-gate-check');
     if (runGateBtn) runGateBtn.addEventListener('click', () => { runActionGateCheck(); });
-    document.addEventListener('keydown', (ev) => {
-      const modal = $('#compliance-launch-modal');
-      if (ev.key === 'Escape' && modal && !modal.hidden && activeState && !activeState.first_launch_required) {
-        setHidden(modal, true);
-      }
-    });
   }
 
   window.CompliAheadComplianceMode = Object.freeze({
     reload: loadComplianceMode,
     getState: () => activeState,
-    openChooser: () => setHidden($('#compliance-launch-modal'), false),
+    openChooser,
   });
 
   if (document.readyState === 'loading') {

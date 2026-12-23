@@ -6,11 +6,11 @@
 #studio-start pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #runtime-status > summary {
   cursor: pointer;
-  white-space: nowrap;
-  color: #9ae9d6;
+  white-space: normal;
+  color: var(--accent-sky);
   padding: 5px 9px;
 }
-#runtime-status[data-attention="true"] > summary { color: #ffda9c; border-color: #bb9255; }
+#runtime-status[data-attention="true"] > summary { color: var(--warn); }
 #runtime-status .runtime-detail {
   position: absolute;
   top: calc(100% + 6px);
@@ -21,29 +21,28 @@
   box-sizing: border-box;
   overflow-wrap: anywhere;
   padding: 18px;
-  border: 1px solid #44637d;
+  border: 1px solid var(--border);
   border-radius: 14px;
-  background: #102539;
-  color: #edf6ff;
+  background: var(--bg-surface);
+  color: var(--fg-primary);
   box-shadow: 0 14px 32px #06122288;
-  font-size: 14px;
+  font-size: var(--type-body);
   line-height: 1.5;
 }
-#runtime-status p { margin: 10px 0; color: #c6dbee; }
-#runtime-status code { color: #9ae9d6; }
-#runtime-status h3 { margin: 16px 0 8px; font-size: 15px; }
+#runtime-status p { margin: 10px 0; color: var(--fg-muted); }
+#runtime-status code { color: var(--accent-sky); }
+#runtime-status h3 { margin: 16px 0 8px; font-size: var(--type-body); }
 #runtime-bridges div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
-#runtime-bridges span { color: #c6dbee; }
-#runtime-status details { border-top: 1px solid #44637d; padding: 9px 0; }
-#runtime-status details summary { cursor: pointer; font-weight: 600; color: #9ae9d6; }
+#runtime-bridges span { color: var(--fg-muted); }
+#runtime-status details { border-top: 1px solid var(--border); padding: 9px 0; }
+#runtime-status details summary { cursor: pointer; font-weight: 600; color: var(--accent-sky); }
 #runtime-status :is(select, textarea, pre) {
-  color: inherit; background: #0b1b2b; padding: 8px; border-radius: 6px; border: 1px solid #53728c;
+  color: inherit; background: var(--bg-primary); padding: 8px; border-radius: 6px; border: 1px solid var(--field-edge);
   max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 #runtime-status textarea { width: 100%; }
 #runtime-status #runtime-prepare { margin: 6px 0; }
-#runtime-status :focus-visible { outline: 2px solid #9ae9d6; outline-offset: 3px; }
+#runtime-status :focus-visible { outline: 2px solid var(--accent-sky); outline-offset: 3px; }
 @media (max-width: 1100px) {
   body.ca-obsidian-shell header.app-header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
-  .app-header .view-switcher { max-width: 100%; overflow-x: auto; }
 }

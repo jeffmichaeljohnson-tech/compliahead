@@ -4,7 +4,7 @@
   min-width: 0;
   gap: 8px;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--type-body);
 }
 
 #credit-review[hidden],
@@ -29,18 +29,16 @@
 }
 
 #credit-review .credit-muted {
-  color: var(--ca-fg-sub, var(--fg-muted));
+  color: var(--fg-muted);
 }
 
 #credit-review .credit-row {
-  padding: 12px;
-  border: 1px solid var(--ca-row-border, var(--border));
-  border-radius: var(--radius-sm);
-  background: var(--ca-row-bg, var(--bg-surface));
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
 }
 
 #credit-review h3 {
-  font-size: 14px;
+  font-size: var(--type-body);
   min-width: 0;
 }
 
@@ -49,7 +47,7 @@
 }
 
 #credit-review .credit-review-needed {
-  color: var(--ca-warn, var(--warn));
+  color: var(--warn);
 }
 
 #credit-review .credit-wording {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CompliAhead — 24/7 Autonomous Compliance Onboarding &amp; Organizer</title>
+  <title>CompliAhead Studio</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="/static/compliahead-icon-transparent.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
@@ -29,7 +29,7 @@
 </head>
 <body class="ca-obsidian-shell">
   <section id="studio-start" aria-labelledby="studio-start-title">
-    <h1 id="studio-start-title">Open CompliAhead Studio</h1>
+    <h1 id="studio-start-title">Open Studio</h1>
     <p>This page needs a running local Studio session. Opening the HTML file alone does not start project checks.</p>
     <p>If Studio is running, open the local address it printed in Terminal.</p>
     <p>Otherwise, with CompliAhead installed, open Terminal in the project you want to check and run</p>
@@ -48,7 +48,7 @@
   <div id="studio-session" hidden>
   <header class="app-header">
     <div class="ca-header-brand">
-      <svg class="ca-logo-ring-svg" width="24" height="24" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"></path><polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#10B981"></polygon></svg>
+      <svg class="ca-logo-ring-svg" width="24" height="24" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"></path><polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#BFF160"></polygon></svg>
       <span class="ca-header-wordmark" id="hdr-brand-title">CompliAhead</span>
       <details id="runtime-status">
         <summary class="ca-header-tag"><span role="status">Checking runtime…</span></summary>
@@ -83,7 +83,7 @@
 
     <div class="view-switcher" role="group" aria-label="Experience Mode">
       <button class="view-switch-btn active" id="btn-view-onboarding" type="button">Onboarding</button>
-      <button class="view-switch-btn" id="btn-view-organizer" type="button">24/7 Organizer</button>
+      <button class="view-switch-btn" id="btn-view-organizer" type="button">Organizer</button>
       <button class="view-switch-btn" id="btn-view-advanced" type="button">Advanced Studio</button>
       <a class="view-switch-btn" id="btn-view-os-layer" href="/os-layer">OS Layer (V5)</a>
     </div>
@@ -108,7 +108,7 @@
       <!-- Shared Card Header -->
       <div class="ca-card-header">
         <div class="ca-card-brand">
-          <svg class="ca-logo-ring-svg" width="26" height="26" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"></path><polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#10B981"></polygon></svg>
+          <svg class="ca-logo-ring-svg" width="26" height="26" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"></path><polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#BFF160"></polygon></svg>
           <span class="ca-card-brand-name">CompliAhead</span>
         </div>
         <div class="ca-card-nav-meta">
@@ -137,10 +137,8 @@
             </div>
           </div>
 
-          <h1 class="ca-h1-s1">
-            <span class="ca-h1-s1-lead">You build.</span>We handle compliance prep.
-          </h1>
-          <p class="ca-sub">Checks, fixes, evidence. Kept up to date.</p>
+          <h1 class="ca-h1-s1">Project setup</h1>
+          <p class="ca-sub">Choose your team and markets.</p>
 
           <div class="ca-stack-10">
             <div class="ca-row-box">
@@ -170,23 +168,28 @@
               </div>
               <div class="ca-pill-group" role="group" aria-labelledby="ca-markets-lbl" id="onb-regions-group">
                 <button class="choice-pill selected" type="button" aria-pressed="true" data-region="us">
-                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
                   <span class="ca-ind-circle ca-ind-open" aria-hidden="true"></span>
                   <span>US</span>
                 </button>
                 <button class="choice-pill selected" type="button" aria-pressed="true" data-region="eu">
-                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
                   <span class="ca-ind-circle ca-ind-open" aria-hidden="true"></span>
                   <span>EU</span>
                 </button>
                 <button class="choice-pill" type="button" aria-pressed="false" data-region="global">
-                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                  <svg class="ca-ind-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
                   <span class="ca-ind-circle ca-ind-open" aria-hidden="true"></span>
                   <span>Global</span>
                 </button>
               </div>
             </div>
 
+            <details id="state-markets">
+              <summary id="state-summary">U.S. states and D.C.</summary>
+              <p>Choose where you work. Each state covers selected topics. Your scan saves these choices to Policy review.</p>
+              <div class="policy-state-options" id="state-options" role="group" aria-label="U.S. markets">Loading markets…</div>
+            </details>
             <p class="ca-warn-msg is-hidden" id="ca-no-markets" role="status">Pick at least one market so we know which rules to prep for.</p>
             <span class="sr-only" id="slide1-selection-summary">Selected: Solo / Indie &bull; AI Code &amp; Agents &bull; US, EU</span>
           </div>
@@ -195,42 +198,10 @@
         <!-- SLIDE 2: COMPLIANCE GUARD (LOCAL ALL-FILES WATCH) -->
         <div class="onboard-slide" id="onboard-slide-2" data-slide="2">
           <div class="ca-s2-hero">
-            <h1 class="ca-h1-s2">Choose what to check.</h1>
-            <div class="ca-guard-col">
-              <div class="ca-mini-topbar" aria-hidden="true">
-                <svg class="ca-logo-ring-svg" width="18" height="18" viewBox="0 0 1024 1024"><path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"></path><polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#10B981"></polygon></svg>
-              </div>
-              <div class="ca-guard-window">
-                <div class="ca-guard-head">
-                  <span class="ca-guard-title">Your always-on compliance guard</span>
-                  <span class="ca-live-tag">Example</span>
-                </div>
-                <div class="ca-guard-row">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path>
-                    <path d="M14 3v5h5M9 13h6M9 17h6"></path>
-                  </svg>
-                  <span class="ca-guard-row-text">Updating policy files</span>
-                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
-                </div>
-                <div class="ca-guard-row">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <ellipse cx="12" cy="5.5" rx="7" ry="2.5"></ellipse>
-                    <path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"></path>
-                  </svg>
-                  <span class="ca-guard-row-text">Retrieving license records</span>
-                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
-                </div>
-                <div class="ca-guard-row">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"></path>
-                  </svg>
-                  <span class="ca-guard-row-text">Checking OWASP risks</span>
-                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
-                </div>
-              </div>
-            </div>
+            <h1 class="ca-h1-s2">Scan scope</h1>
           </div>
+          <p class="ca-sub">Project <strong id="project-name"></strong></p>
+          <p>Choose existing folders inside this project. Studio creates reports separately and leaves your folders unchanged.</p>
 
           <div class="ca-scope-bar">
             <span class="ca-active-radio" aria-hidden="true"><span class="ca-active-radio-core"></span></span>
@@ -242,10 +213,8 @@
           </div>
 
           <div class="ca-folder-drawer is-hidden" id="ca-custom-folders-panel" role="group" aria-label="Watched Folders">
-            <button class="ca-folder-chip" type="button" aria-pressed="false" data-folder-chip="src/">src/</button>
-            <button class="ca-folder-chip" type="button" aria-pressed="false" data-folder-chip="site/">site/</button>
-            <input id="ca-folder-path" aria-label="Folder relative to project" placeholder="e.g. site/images" autocomplete="off" maxlength="256">
-            <button class="ca-folder-browse-btn" id="btn-grant-files-picker" type="button">+ Add folder</button>
+            <input id="ca-folder-path" aria-label="Folder relative to project" placeholder="Folder path, e.g. site/images" autocomplete="off" maxlength="256">
+            <button class="ca-folder-browse-btn" id="btn-grant-files-picker" type="button">Check and add</button>
           </div>
           <div id="first-scan" hidden>
             <button type="button" id="btn-first-scan">Scan all project files locally</button>
@@ -263,7 +232,7 @@
           <div class="ca-disclosure-wrap">
             <button class="ca-disclosure-btn" id="btn-toggle-access" type="button" aria-expanded="false">Review access</button>
             <div class="is-hidden" id="ca-access-panel">
-              <p class="ca-disclosure-text">Scans run on this machine in a tamper-evident local vault. Raw files never leave it; anything shared goes only through connections you review.</p>
+              <p class="ca-disclosure-text">Select existing folders inside this project. Scan reports may include file names and project details. Review them before sharing.</p>
               <div class="ca-disclosure-actions">
                 <a class="ca-fda-link" id="link-macos-fda" href="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles">Open macOS Full Disk Access &#8599;</a>
                 <span class="badge badge-warn" id="files-grant-badge">Project scope only</span>
@@ -285,66 +254,36 @@
             </div>
           </div>
 
-          <h1 class="ca-h1-s3">Proactive record keeping while you build.</h1>
-          <p class="ca-sub">Evidence stays organized as work happens.</p>
-
+          <h1 class="ca-h1-s3">Connections</h1>
+          <p class="ca-sub">Local scans need no sign-in.</p>
           <div class="ca-conn-stack" id="onb-cloud-toggles">
-            <div class="ca-conn-card">
-              <span class="ca-conn-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"></path>
-                </svg>
-              </span>
-              <div class="ca-conn-copy">
-                <span class="ca-conn-title">GitHub / GitLab</span>
-                <span class="ca-conn-sub">Proposed fixes</span>
-              </div>
-              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Include GitHub / GitLab" data-cloud-scope="github_readonly_pr">
-                <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
-                <span class="toggle-pill-state">Include</span>
-              </button>
+            <div class="ca-conn-copy">
+              <strong>GitHub</strong>
+              <p>Use your GitHub CLI sign-in to check one repository. Studio requests account, repository and branch metadata once. No code is downloaded.</p>
+              <label for="github-repo">Owner and repository</label>
+              <input id="github-repo" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="140" placeholder="owner/repository">
+              <button type="button" class="btn-secondary" id="github-check">Check read access</button>
+              <p id="github-result" role="status" aria-live="polite"></p>
             </div>
-
-            <div class="ca-conn-card">
-              <span class="ca-conn-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <ellipse cx="12" cy="5.5" rx="7" ry="2.5"></ellipse>
-                  <path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"></path>
-                </svg>
-              </span>
-              <div class="ca-conn-copy">
-                <span class="ca-conn-title">Cloud projects</span>
-                <span class="ca-conn-sub">Read-only checks</span>
-              </div>
-              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Include Cloud projects" data-cloud-scope="cloud_infra_readonly">
-                <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
-                <span class="toggle-pill-state">Include</span>
-              </button>
+            <div class="ca-conn-copy">
+              <strong>Local GitHub and GitLab folders</strong>
+              <p>Choose a local checkout in Scan scope. Checking GitHub access does not add files to a scan or connect GitLab.</p>
+              <button type="button" class="btn-secondary" data-slide-prev="2">Review folders</button>
             </div>
-
-            <div class="ca-conn-card">
-              <span class="ca-conn-icon" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"></path>
-                  <path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"></path>
-                </svg>
-              </span>
-              <div class="ca-conn-copy">
-                <span class="ca-conn-title">ChatGPT / Codex</span>
-                <span class="ca-conn-sub">Status sync</span>
-              </div>
-              <button class="ca-conn-btn" type="button" aria-pressed="false" aria-label="Include ChatGPT / Codex" data-cloud-scope="openai_zk_sync">
-                <svg class="ca-conn-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
-                <span class="toggle-pill-state">Include</span>
-              </button>
+            <div class="ca-conn-copy">
+              <strong>Cloud projects and ChatGPT</strong>
+              <p>Studio cannot authorize these accounts here. Saving a reference gives Studio no account access.</p>
             </div>
-          </div>
-
-          <div class="ca-trust-row">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 3l7 3v5.5c0 4.5-3 8-7 9.5-4-1.5-7-5-7-9.5V6z"></path>
-            </svg>
-            <span>These choices save your preferences. Connecting an account is a separate step.</span>
+            <div class="ca-conn-copy">
+              <strong>Codex</strong>
+              <p>Set up the local editor integration separately. This does not sign you into ChatGPT.</p>
+              <button type="button" class="btn-secondary" id="setup-editors">Set up an editor</button>
+            </div>
+            <div class="ca-conn-copy">
+              <strong>Website and YouTube</strong>
+              <p>Review permissions and verify a source in Destinations.</p>
+              <button type="button" class="btn-secondary" id="setup-destinations">Open destinations</button>
+            </div>
           </div>
         </div>
 
@@ -362,12 +301,12 @@
             </div>
           </div>
 
-          <h1 class="ca-h1-s4">Choose how scans run.</h1>
+          <h1 class="ca-h1-s4">Scan schedule</h1>
           <p class="ca-sub">Run scans when needed or enable background monitoring.</p>
 
           <button class="ca-chk-card" id="btn-toggle-always-on" type="button" role="checkbox" aria-checked="false">
             <span class="ca-chk-box" aria-hidden="true">
-              <svg class="ca-chk-tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+              <svg class="ca-chk-tick" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12.5l4.5 4.5L19 7.5"></path>
               </svg>
             </span>
@@ -426,15 +365,15 @@
             </div>
           </div>
 
-          <h1 class="ca-h1-s5">Enhanced human in the loop.</h1>
-          <p class="ca-sub">AI prepares. You approve what ships.</p>
+          <h1 class="ca-h1-s5">Review settings</h1>
+          <p class="ca-sub">Review drafts before using them.</p>
 
           <div class="ca-s5-stack">
             <button class="ca-switch-card ca-switch-on" id="btn-toggle-autostage" type="button" role="switch" aria-checked="true">
               <span class="ca-switch-track" aria-hidden="true"><span class="ca-switch-thumb"></span></span>
               <span class="ca-switch-copy">
-                <span class="ca-switch-title">Auto-stage reversible fixes</span>
-                <span class="ca-switch-sub">PRs and policy drafts</span>
+                <span class="ca-switch-title">Prepare local drafts</span>
+                <span class="ca-switch-sub">Review examples and proposed edits separately.</span>
               </span>
             </button>
 
@@ -505,35 +444,11 @@
         <div class="onboard-slide" id="onboard-slide-6" data-slide="6">
           <div class="ca-s6-top">
             <div class="ca-s6-left">
-              <h1 class="ca-h1-s6">See your new back office.</h1>
+              <h1 class="ca-h1-s6">Scan results</h1>
               <p class="ca-sub-s6" id="ca-backoffice-sub" role="status">Waiting for the first scan.</p>
             </div>
-            <div class="ca-s6-right">
-              <div class="ca-mini-topbar" aria-hidden="true">
-                <svg class="ca-logo-ring-svg" width="18" height="18" viewBox="0 0 1024 1024"><path d="M 677.35 278.65 A 330.00 330.00 0 1 0 677.35 745.35 L 578.35 646.35 A 190.00 190.00 0 1 1 578.35 377.65 Z" fill="#1D5CFF"></path><polygon points="714.11,315.42 910.69,512.00 714.11,708.58 615.12,609.58 712.70,512.00 615.12,414.42" fill="#10B981"></polygon></svg>
-              </div>
-              <div class="ca-s6-meters">
-                <div class="ca-meter-row">
-                  <span class="ca-meter-label" id="ca-meter-lbl-1">Scanning files…</span>
-                  <div class="ca-progress-track" id="ca-meter-bar-1" role="progressbar" aria-label="Scanning files" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                    <div class="ca-progress-fill ca-w-0" id="ca-meter-fill-1"></div>
-                  </div>
-                </div>
-                <div class="ca-meter-row">
-                  <span class="ca-meter-label" id="ca-meter-lbl-2">Collecting evidence…</span>
-                  <div class="ca-progress-track" id="ca-meter-bar-2" role="progressbar" aria-label="Collecting evidence" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                    <div class="ca-progress-fill ca-w-0" id="ca-meter-fill-2"></div>
-                  </div>
-                </div>
-                <div class="ca-meter-row">
-                  <span class="ca-meter-label" id="ca-meter-lbl-3">Preparing reports…</span>
-                  <div class="ca-progress-track" id="ca-meter-bar-3" role="progressbar" aria-label="Preparing reports" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                    <div class="ca-progress-fill ca-w-0" id="ca-meter-fill-3"></div>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
+          <div id="preview-evidence" role="status"></div>
 
           <div class="ca-binder-card">
             <div class="ca-binder-head">
@@ -550,7 +465,7 @@
                 <span class="ca-binder-docname">GDPR RoPA</span>
                 <svg class="ca-ico-building" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
                 <svg class="ca-ico-queued is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
-                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BFF160" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
                 <span class="ca-binder-state is-building">Building</span>
               </li>
               <li class="ca-binder-li" data-binder-doc="sbom">
@@ -558,7 +473,7 @@
                 <span class="ca-binder-docname">SPDX 3.0 AI-SBOM</span>
                 <svg class="ca-ico-building" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
                 <svg class="ca-ico-queued is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
-                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BFF160" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
                 <span class="ca-binder-state is-building">Building</span>
               </li>
               <li class="ca-binder-li" data-binder-doc="iso">
@@ -566,7 +481,7 @@
                 <span class="ca-binder-docname">ISO 42001 SoA</span>
                 <svg class="ca-ico-building is-hidden" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
                 <svg class="ca-ico-queued" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
-                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BFF160" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
                 <span class="ca-binder-state">Queued</span>
               </li>
               <li class="ca-binder-li" data-binder-doc="euai">
@@ -574,7 +489,7 @@
                 <span class="ca-binder-docname">EU AI Act Annex IV</span>
                 <svg class="ca-ico-building is-hidden" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
                 <svg class="ca-ico-queued" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
-                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BFF160" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
                 <span class="ca-binder-state">Queued</span>
               </li>
               <li class="ca-binder-li" data-binder-doc="oscal">
@@ -582,7 +497,7 @@
                 <span class="ca-binder-docname">NIST OSCAL</span>
                 <svg class="ca-ico-building is-hidden" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 4.4" aria-hidden="true"><circle cx="9" cy="9" r="7"></circle></svg>
                 <svg class="ca-ico-queued" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg>
-                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
+                <svg class="ca-ico-ready is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BFF160" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>
                 <span class="ca-binder-state">Queued</span>
               </li>
             </ul>
@@ -601,7 +516,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"></rect><path d="M9 3v18"></path></svg>
                 <span>Open audit binder</span>
               </button>
-              <a class="ca-binder-btn is-locked" id="btn-slide6-download-zip" href="/api/autopilot/binder.zip" aria-disabled="true">
+              <a class="ca-binder-btn is-locked" id="btn-slide6-download-zip" aria-disabled="true">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>
                 <span>Download auditor ZIP</span>
               </a>
@@ -610,6 +525,7 @@
         </div>
       </div>
 
+      <div id="setup-error" role="alert"></div>
       <!-- Shared Card Footer -->
       <div class="ca-card-footer">
         <div class="ca-segments" id="ca-progress-segments" role="group" aria-label="Onboarding progress">
@@ -638,6 +554,7 @@
         <h2>Project overview</h2>
         <button type="button" id="overview-refresh">Refresh status</button>
       </div>
+      <div id="scan-evidence" role="status" tabindex="-1"></div>
       <p id="overview-stamp" role="status">Reading saved checks…</p>
       <div id="creator-workflow" hidden>
         <div class="overview-top">
@@ -698,11 +615,11 @@
     </section>
     <div class="organizer-hero">
       <div>
-        <h2 class="slide-headline" id="org-headline-status">Project Audit Organizer</h2>
+        <h2 class="slide-headline" id="org-headline-status">Scan settings</h2>
         <div class="status-pills-row">
           <span class="badge badge-warn" id="org-pill-daemon">Checking service status</span>
           <span class="badge badge-warn" id="org-pill-files">Checking project scope</span>
-          <span class="badge badge-warn" id="org-pill-cloud">No cloud scopes selected</span>
+          <span class="badge badge-warn" id="org-pill-cloud">Local scan only</span>
           <span class="badge badge-warn" id="org-pill-cpu">CPU: Balanced</span>
           <span class="badge badge-warn" id="org-pill-team">Team: Not set</span>
           <span class="badge badge-warn" id="org-pill-markets">Markets: Not set</span>
@@ -712,7 +629,8 @@
         </div>
       </div>
       <div class="flex-row-gap8 flex-wrap-pills">
-        <a class="btn-cta-lg" id="btn-download-binder-zip" href="/api/autopilot/binder.zip" aria-disabled="true">Download Auditor ZIP</a>
+        <a class="btn-cta-lg" id="btn-download-binder-zip" aria-disabled="true">Download Auditor ZIP</a>
+        <a class="btn-secondary" href="/auditor">Verify a binder</a>
         <button class="btn-secondary" id="btn-organizer-scan-now" type="button" disabled>Select files in Setup</button>
         <button class="btn-ghost" id="btn-toggle-daemon-power" type="button" disabled>Enable background monitoring</button>
       </div>
@@ -721,25 +639,25 @@
     <div class="grid-3">
       <div class="card">
         <div class="card-title">
-          <span>Audit Binder</span>
+          <span>Audit binder</span>
           <span class="badge badge-warn" id="org-binder-count">Checking scan status</span>
         </div>
-        <div class="card-desc">Reports from the latest scan of the selected project scope.</div>
+        <div class="card-desc">Inspect a report to compare its hash. A match confirms file consistency only.</div>
         <div class="organizer-col-list" id="org-binder-list"></div>
       </div>
 
       <div class="card">
         <div class="card-title">
-          <span>Staged Fixes</span>
-          <button class="btn-primary" id="btn-apply-all-fixes" type="button" disabled>Apply All Fixes</button>
+          <span>Drafts</span>
+          <button class="btn-primary" id="btn-apply-all-fixes" type="button" disabled>Save all copies</button>
         </div>
-        <div class="card-desc">Review any suggested changes here before applying them.</div>
+        <div class="card-desc">These are templates. Saving copies leaves source files unchanged and runs no migrations.</div>
         <div class="organizer-col-list" id="org-fixes-list"></div>
       </div>
 
       <div class="card">
         <div class="card-title">
-          <span>Background Monitoring</span>
+          <span>Monitoring</span>
           <span class="badge badge-warn" id="org-worker-heartbeat">Checking service status</span>
         </div>
         <div class="organizer-col-list" id="org-services-meta"></div>
@@ -748,14 +666,14 @@
         </div>
       </div>
     </div>
-    <div class="card mt-12 is-hidden" id="org-detail-panel">
+    <div class="card mt-12 is-hidden" id="org-detail-panel" tabindex="-1">
       <div class="card-title">
         <span id="org-detail-title"></span>
         <button class="btn-ghost" id="btn-org-detail-close" type="button">Close</button>
       </div>
       <pre class="code-block" id="org-detail-meta"></pre>
       <pre class="code-block mt-10" id="org-detail-body"></pre>
-      <button class="btn-primary mt-8 is-hidden" id="btn-org-apply-fix" type="button">Apply This Fix</button>
+      <button class="btn-primary mt-8 is-hidden" id="btn-org-apply-fix" type="button">Save draft copy</button>
     </div>
   </section>
 
@@ -852,11 +770,11 @@
             <div>
               <label for="select-compliance-tier" class="form-label">Phase 3: Compliance Tier</label>
               <select id="select-compliance-tier">
-                <option value="skip">Skip — Notify-Only Compliance (Shield Security Floor Active)</option>
-                <option value="enterprise">Tier 3 — Enterprise (Full ISO 42001, EU AI Act, GDPR, C2PA)</option>
-                <option value="builder">Tier 2 — Builder (Security Floor + GDPR + C2PA)</option>
-                <option value="shield">Tier 1 — Shield (Security Floor: WORM FIM, Secrets, Licenses)</option>
-                <option value="emergency">Tier 4 [EMERGENCY] — Zero-Drift Lockdown</option>
+                <option value="emergency">Tier 4 · Release Control</option>
+                <option value="enterprise">Tier 3 · Enterprise</option>
+                <option value="builder" selected>Tier 2 · Builder</option>
+                <option value="shield">Tier 1 · Shield</option>
+                <option value="skip">Notify Only</option>
               </select>
             </div>
             <div>
@@ -944,7 +862,7 @@
         </div>
 
         <section class="card" id="launch-review" aria-label="Launch review"></section>
-        <section class="card" id="creator-connections" aria-label="Destinations and credits"></section>
+        <section class="card" id="creator-connections" tabindex="-1" aria-label="Destinations and credits"></section>
         <section class="card" id="credit-review" aria-label="Media credits"></section>
         <section class="card" id="project-media" aria-label="Project media"></section>
         <section class="card" id="policy-review" aria-label="Policy review"></section>

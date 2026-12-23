@@ -37,7 +37,7 @@ _SEMVER_RE = re.compile(
 )
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _SIG_RE = re.compile(r"^[0-9a-f]{1,64}:[0-9a-f]{1,64}$")
-_PLATFORM_RE = re.compile(r"^(darwin|linux|windows)-(aarch64|x86_64|i686|armv7)$")
+SUPPORTED_PLATFORMS = ("darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64")
 _HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$")
 _ISO_UTC_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 _BLOCKED_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home.arpa", ".corp", ".intranet", ".private")
@@ -140,7 +140,7 @@ signed_message = _signed_message  # the exact transcript `verify_update_manifest
 
 
 def _require_platform(platform: object) -> str:
-    if not isinstance(platform, str) or not _PLATFORM_RE.fullmatch(platform):
+    if not isinstance(platform, str) or platform not in SUPPORTED_PLATFORMS:
         raise UpdaterVerificationError(f"UPDATER_PLATFORM_INVALID:{platform!r}")
     return platform
 
@@ -161,9 +161,10 @@ def build_latest_json(
     if not artifacts:
         raise UpdaterVerificationError("UPDATER_NO_ARTIFACTS")
     platforms: dict[str, dict[str, str]] = {}
+    for target in artifacts:
+        _require_platform(target)
     for platform in sorted(artifacts):
         url, blob = artifacts[platform]
-        _require_platform(platform)
         require_https_url(url)
         digest = hashlib.sha256(blob).hexdigest()
         sig = signer(_signed_message(platform, version, url, digest, expires_at))
@@ -206,6 +207,8 @@ def verify_update_manifest(
         now = _parse_iso_utc(now_iso, "UPDATER_NOW_INVALID") if now_iso is not None else datetime.now(timezone.utc)
         if now >= expiry:
             raise UpdaterVerificationError(f"UPDATER_MANIFEST_EXPIRED:{expires_at}")
+    for target in doc["platforms"]:
+        _require_platform(target)
     entry = doc["platforms"].get(_require_platform(platform))
     if not isinstance(entry, dict):
         raise UpdaterVerificationError(f"UPDATER_PLATFORM_MISSING:{platform}")
@@ -252,6 +255,7 @@ def verify_update(
 
 
 __all__ = [
+    "SUPPORTED_PLATFORMS",
     "UPDATER_DOMAIN",
     "UpdaterVerificationError",
     "build_latest_json",

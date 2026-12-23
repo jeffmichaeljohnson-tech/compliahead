@@ -1,10 +1,4 @@
-"""
-Nomos-42 Phase 4 Automated Repository Reconnaissance (Greenfield & Brownfield).
-
-Scans target directories using pure Python 3 standard library to classify
-project stage, manifests, deployment configs, AI SDKs, vector databases,
-synthetic media provenance, legal policies, licenses, git state, and secret risks.
-"""
+"""Scan a project for source, dependency, policy and media observations."""
 
 from __future__ import annotations
 
@@ -21,6 +15,7 @@ inferred_anger_or_yelling: bool = False
 
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
 from bootstrap.policy_monitor import POLICY_LIMIT, policy_location, policy_snapshot, read_policy_document
+from bootstrap.scan_findings import collect_signals
 from bootstrap.recon_signatures import (
     AI_SDK_SIGNATURES,
     DEPLOYMENT_CONFIG_PATHS,
@@ -73,6 +68,8 @@ def media_signals(media_path: Path, *, boundary: Path | None = None) -> tuple[bo
             fh.seek(max(65536, info.st_size - 65536))
             tail = fh.read(65536)
         raw = head + tail
+        if not raw or len(raw) != min(info.st_size, 131072):
+            raise ValueError("Incomplete media sample")
         sample = raw.lower()
         jumbf = b"jumb" in sample and (C2PA_JUMBF_UUID_BYTES in raw or b"urn:c2pa:" in sample
                                       or b"c2pa.claim" in sample)
@@ -85,10 +82,10 @@ def _extract_manifest_licenses(rel_path: str, text: str) -> list[str]:
     if name == "package.json":
         try:
             pkg = json.loads(text)
-            lic = pkg.get("license")
+            lic = pkg.get("license") if isinstance(pkg, dict) else None
             if isinstance(lic, str) and lic.strip():
                 found.append(lic.strip())
-        except ValueError:
+        except (ValueError, RecursionError):
             pass
     elif name in ("pyproject.toml", "Cargo.toml"):
         for match in re.finditer(r'^\s*license\s*=\s*(?:\{\s*text\s*=\s*)?["\']([^"\']+)["\']', text, re.M):
@@ -209,6 +206,7 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
     scan_roots = [root] if selected_folders is None else selected_folder_roots(
         root, selected_folders, _scan_directory_allowed
     )
+    review_signals, media_errors = {}, []
     source_files: list[str] = []
     detected_manifests: list[str] = []
     deployment_configs: list[str] = []
@@ -229,12 +227,14 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
     has_git_repo = not restricted and (root / ".git").exists()
 
     unreadable = 0
+    files_seen = text_read = oversized = 0
 
     def count_error(_error: OSError) -> None:
         nonlocal unreadable
         unreadable += 1
 
     for full_p, st in iter_scan_files(root, scan_roots, restricted=restricted, on_error=count_error):
+        files_seen += 1
         fname = full_p.name
         rel_posix = full_p.relative_to(root).as_posix()
         ext = full_p.suffix.lower()
@@ -254,11 +254,13 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
 
         if ext in SYNTHETIC_MEDIA_EXTENSIONS:
             synthetic_media_files.append(rel_posix)
-            signed = has_media_provenance(full_p, boundary=root) if restricted else has_media_provenance(full_p)
-            if signed:
-                signed_synthetic_media.append(rel_posix)
-            else:
-                unsigned_synthetic_media.append(rel_posix)
+            try:
+                signed = media_signals(full_p, boundary=root)[0]
+            except (OSError, ValueError, RecursionError):
+                unreadable += 1
+                media_errors.append(rel_posix)
+                signed = False
+            (signed_synthetic_media if signed else unsigned_synthetic_media).append(rel_posix)
             continue
 
         if ext in SOURCE_CODE_EXTENSIONS:
@@ -269,6 +271,7 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
         if location:
             try:
                 raw, text = read_policy_document(full_p, root, st)
+                text_read += 1
                 policy_documents.append(policy_snapshot(rel_posix, location, raw, text))
             except (OSError, ValueError, AssertionError):
                 unreadable += 1
@@ -286,15 +289,19 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
                 continue
         else:
             if st.st_size > POLICY_LIMIT:
+                oversized += 1
                 continue
             try:
                 if restricted:
                     verify_no_symlink_ancestors(full_p, boundary=root)
                 text = full_p.read_text(encoding="utf-8", errors="ignore")
+                text_read += 1
             except OSError as error:
                 count_error(error)
                 continue
 
+        if not location and (ext in SOURCE_CODE_EXTENSIONS or fname == "package.json"):
+            collect_signals(review_signals, rel_posix, text)
         for lic in _extract_manifest_licenses(rel_posix, text):
             detected_licenses.add(lic)
 
@@ -337,7 +344,12 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
 
     recon = {
         "target_dir": str(root),
+        "review_signals": review_signals,
+        "media_read_errors": media_errors,
         "project_mode": project_mode,
+        "files_seen": files_seen,
+        "text_files_read": text_read,
+        "oversized_count": oversized,
         "source_file_count": len(source_files),
         "unreadable_count": unreadable,
         "source_files": source_files,

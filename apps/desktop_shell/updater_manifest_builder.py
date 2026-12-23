@@ -23,7 +23,7 @@ from apps.desktop_shell import updater_verifier as uv
 
 inferred_anger_or_yelling: bool = False
 
-BUILD_TARGETS = ("darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64")
+BUILD_TARGETS = uv.SUPPORTED_PLATFORMS
 SELF_VERIFY_FLOOR = "0.0.0-0"  # lowest SemVer value: every release `X.Y.Z` is newer, so self-verification never trips anti-downgrade
 MAX_NOTES_CHARS = 8192
 MAX_KEY_BYTES = 16384

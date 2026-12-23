@@ -1,0 +1,36 @@
+{
+  "name": "compliahead",
+  "version": "23.16.2",
+  "description": "Check a local project before release, review media credits, and verify audit evidence.",
+  "author": {
+    "name": "Jeffrey Michael Johnson",
+    "url": "https://compliahead.org"
+  },
+  "homepage": "https://compliahead.org",
+  "license": "Apache-2.0",
+  "skills": "./platforms/codex_creator/skills",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "CompliAhead",
+    "shortDescription": "Launch checks for creators",
+    "longDescription": "Before you publish, see how many media credits are prepared and how many still need review. Check a draft for possible issues, review your local project’s readiness, or verify an audit binder. CompliAhead works with a configured local project and Python 3.11 or later. Checks run on request and cannot certify compliance or grant permission to use an asset.",
+    "developerName": "Jeffrey Michael Johnson",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://compliahead.org",
+    "supportURL": "https://compliahead.org/support",
+    "privacyPolicyURL": "https://compliahead.org/privacy",
+    "termsOfServiceURL": "https://compliahead.org/terms",
+    "brandColor": "#1D5CFF",
+    "logo": "./platforms/brand_assets/compliahead_icon_dark_squircle_1024.png",
+    "composerIcon": "./platforms/brand_assets/compliahead_icon_mark_full_1024.png",
+    "defaultPrompt": [
+      "How many media credits are ready, and how many still need review?",
+      "Check my local project’s readiness and tell me what to do first.",
+      "Verify my audit binder and summarize the results."
+    ]
+  }
+}

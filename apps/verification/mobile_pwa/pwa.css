@@ -44,7 +44,7 @@ p.lead {
   color: #f59e0b;
 }
 .status-badge.dwell-ready {
-  color: #10B981;
+  color: #BFF160;
 }
 .chroma-stage {
   height: 110px;
@@ -75,7 +75,7 @@ p.lead {
 }
 .chroma-stage.chroma-done {
   background: #153044;
-  color: #10b981;
+  color: #BFF160;
 }
 .btn-row {
   display: flex;

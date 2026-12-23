@@ -13,46 +13,99 @@
     badge.textContent = text;
   }
 
+  const confEl = byId("auditor-conformity");
+  const initialConformity = confEl ? confEl.textContent : "";
+
+  function beginRun(message) {
+    const token = ++runSeq;
+    const covEl = byId("auditor-coverage");
+    if (covEl) covEl.textContent = "";
+    if (confEl) confEl.textContent = initialConformity;
+    for (const prefix of ["auditor-", "auditor-offline-"]) {
+      const outEl = byId(prefix + "output");
+      if (outEl) outEl.textContent = "";
+      setBadge(byId(prefix + "integrity"), false, message, prefix === "auditor-" ? "mt-12" : "mt-8");
+    }
+    return token;
+  }
+
+  function verdict(report) {
+    if (report.integrity_ok === true) return "Digests and chain binding checked";
+    if (report.error === "SCAN_REQUIRED") return "Run a scan in Studio before verifying this binder.";
+    if (report.error === "FOLDER_UNAVAILABLE") return "Restore the selected folders and scan again.";
+    if (report.error === "BINDER_CHANGED") return "Binder files changed or are missing. Scan again before verifying.";
+    if (report.error === "SCAN_UNCONFIRMED") return "The last scan did not finish. Scan again.";
+    if (report.digests_ok === false) return "Files could not be matched to the manifest. Review the file details.";
+    if (report.digests_ok !== true) return "Verification unavailable. Check the ZIP and try again.";
+    const wormReason = report.worm_chain ? report.worm_chain.reason : "";
+    const noWormChainYet = wormReason === "NO_LOCAL_LEDGER" || wormReason === "EMPTY_LEDGER";
+    const sigTampered = Boolean(report.manifest_signature && report.manifest_signature.present === true && report.manifest_signature.valid === false);
+    const partialScoped = report.integrity_ok !== true && report.digests_ok === true && report.chain_binding_ok === false && !sigTampered && noWormChainYet;
+    if (partialScoped) return "Integrity check did not pass — partial folder-scope binder (digests matched; run a full-project scan for WORM chain binding)";
+    const gaps = [];
+    if (report.chain_binding_ok !== true) gaps.push("ledger history could not be verified");
+    if (report.clauses_ok === false) gaps.push("some report sections are missing");
+    if (report.manifest_signature?.present && !report.manifest_authenticated) gaps.push("signature unconfirmed");
+    return "File hashes match. " + (gaps.length ? gaps.join(" · ") : "Review the remaining verification details.");
+  }
+
   async function submit(payload, token) {
     const output = byId("auditor-output");
     const badge = byId("auditor-integrity");
-    output.textContent = "Verifying...";
+    if (output) output.textContent = "Verifying...";
     setBadge(badge, false, "Verifying...", "mt-12");
     let data;
     try {
       const meta = await (await fetch("/api/bootstrap-meta")).json();
+      if (token !== runSeq) return;
       const res = await fetch("/api/auditor/verify-binder", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CompliAhead-CSRF": meta.csrf_token, "X-Nomos-CSRF": meta.csrf_token },
         body: JSON.stringify(payload)
       });
       data = await res.json();
+      if (!res.ok || !data || typeof data !== "object") data = { error: data?.error || "VERIFY_UNAVAILABLE" };
     } catch (e) {
       data = { integrity_ok: false, error: "SERVER_VERIFY_FAILED:" + String(e && e.name || "Error") };
     }
     if (token !== runSeq) return;
-    output.textContent = JSON.stringify(data, null, 2);
-    setBadge(badge, data.integrity_ok === true, data.integrity_ok === true ? "Digests and chain binding checked" : "Integrity check did not pass", "mt-12");
-    if (data.conformity) byId("auditor-conformity").textContent = data.conformity;
+    const coverage = byId("auditor-coverage");
+    if (coverage) {
+      const e = data.reported_scan;
+      const label = data.manifest_authenticated ? "Signed manifest" : "Unconfirmed manifest";
+      coverage.textContent = e ? label + " · Files seen " + e.files_seen + " · Text files read " + e.text_files_read +
+        " · Source files " + e.source_file_count + " · Media " + e.media_count + " · Policy documents " + e.policy_count +
+        " · Read errors " + e.unreadable_count + " · Over size limit " + e.oversized_count + " · " +
+        (e.control_count ? e.verified_count + " of " + e.control_count + " controls verified" : "No controls checked") +
+        (!e.files_seen ? ". Check the project folder and scan again." : "")
+        : "Scan coverage unavailable. Generate a new binder to include counts.";
+    }
+    if (output) output.textContent = JSON.stringify(data, null, 2);
+    setBadge(badge, data.integrity_ok === true, verdict(data), "mt-12");
+    if (confEl && data.conformity) confEl.textContent = data.conformity;
   }
 
   async function verifyInBrowser(bytes, token) {
     const verifier = window.CompliAheadOfflineVerifier;
     const output = byId("auditor-offline-output");
     const badge = byId("auditor-offline-integrity");
-    if (!verifier || !output || !badge) return;
+    if (!output || !badge) return;
+    if (!verifier?.verifyBinderZip) {
+      setBadge(badge, false, "Browser verification unavailable", "mt-8");
+      return;
+    }
     output.textContent = "Verifying in this browser...";
     setBadge(badge, false, "Verifying in this browser...", "mt-8");
     let report;
     try {
-      report = await verifier.verifyBinderZip(bytes);
+      report = await verifier.verifyBinderZip(bytes) || {};
     } catch (e) {
       report = { integrity_ok: false, error: "CLIENT_VERIFY_FAILED:" + String(e && e.name || "Error") };
     }
     if (token !== runSeq) return;
     output.textContent = JSON.stringify(report, null, 2);
     const ok = report.integrity_ok === true;
-    setBadge(badge, ok, ok ? "Client-side: digests, chain, Merkle, signature and timestamp structure (if present) checked" : "Client-side check did not pass" + (report.error ? ": " + report.error : ""), "mt-8");
+    setBadge(badge, ok, "Browser check · " + verdict(report), "mt-8");
   }
 
   async function localBinderBytes() {
@@ -72,31 +125,33 @@
     return window.btoa(bin);
   }
 
+  const fileInput = byId("auditor-file");
+  if (fileInput) fileInput.addEventListener("change", () => beginRun("Not run"));
+
   byId("btn-auditor-verify-local").addEventListener("click", async function () {
-    const token = ++runSeq;
+    const token = beginRun("Loading workspace binder…");
     submit({ use_local_binder: true }, token);
     const bytes = await localBinderBytes();
+    if (token !== runSeq) return;
     if (bytes) verifyInBrowser(bytes, token);
-    else if (token === runSeq) setBadge(byId("auditor-offline-integrity"), false, "Client-side check did not run: binder download failed", "mt-8");
+    else setBadge(byId("auditor-offline-integrity"), false, "Browser check unavailable. No binder downloaded.", "mt-8");
   });
   byId("btn-auditor-verify-file").addEventListener("click", async function () {
-    const token = ++runSeq;
-    const file = byId("auditor-file").files[0];
+    const file = fileInput ? fileInput.files[0] : null;
+    const token = beginRun(file ? "Reading ZIP…" : "No file selected");
     if (!file) {
-      byId("auditor-output").textContent = "Choose a ZIP file first.";
-      setBadge(byId("auditor-integrity"), false, "No file selected", "mt-12");
-      setBadge(byId("auditor-offline-integrity"), false, "No file selected", "mt-8");
+      if (byId("auditor-output")) byId("auditor-output").textContent = "Choose a ZIP file first.";
       return;
     }
-    let bytes;
     try {
-      bytes = new Uint8Array(await file.arrayBuffer());
-    } catch (e) {
-      byId("auditor-output").textContent = "The selected file could not be read.";
-      setBadge(byId("auditor-integrity"), false, "File could not be read", "mt-12");
-      return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (token !== runSeq) return;
+      submit({ binder_zip_b64: fileToBase64(bytes) }, token);
+      verifyInBrowser(bytes, token);
+    } catch (_) {
+      if (token !== runSeq) return;
+      beginRun("File could not be read");
+      if (byId("auditor-output")) byId("auditor-output").textContent = "The selected file could not be read.";
     }
-    submit({ binder_zip_b64: fileToBase64(bytes) }, token);
-    verifyInBrowser(bytes, token);
   });
 })();

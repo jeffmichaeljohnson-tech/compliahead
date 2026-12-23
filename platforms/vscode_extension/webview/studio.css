@@ -4,7 +4,7 @@
   --border-subtle: #254A67;
   --text-primary: #FFFFFF;
   --text-muted: #9FB3C8;
-  --accent-emerald: #10b981;
+  --accent-emerald: #BFF160;
   --accent-gold: #f59e0b;
 }
 
@@ -43,7 +43,7 @@ body.all-caps-clarity {
 .badge-pill {
   padding: 2px 8px;
   border-radius: 999px;
-  background-color: rgba(16, 185, 129, 0.16);
+  background-color: rgba(191, 241, 96, 0.16);
   color: var(--accent-emerald);
   font-size: 11px;
   font-weight: 700;

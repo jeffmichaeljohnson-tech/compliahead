@@ -196,6 +196,8 @@ class TestLiveBinderSigning(unittest.TestCase):
         cls.key = _write_0600(cls.keys / "authority.pem", cls.pem)
         cls.studio = CommandCenterStudio(workspace_root=cls.ws, origin="http://localhost:8432")
         cls.post_hdr = {**GET_HDR, "Origin": "http://localhost:8432", "X-CompliAhead-CSRF": cls.studio.csrf_token}
+        if cls.studio.dispatch_request("POST", "/api/autopilot/scan-now", cls.post_hdr, b"{}")[0] != 200:
+            raise AssertionError("Explicit binder scan failed")
     def _post(self, route: str, body: dict) -> tuple[int, dict]:
         code, _, raw = self.studio.dispatch_request("POST", route, self.post_hdr, json.dumps(body).encode("utf-8"))
         return code, json.loads(raw)

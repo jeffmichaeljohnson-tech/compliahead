@@ -7,6 +7,8 @@
 
   let csrf = "";
   let previewedFix = null;
+  let detailRequest = 0;
+  let showingReceipt = false;
 
   function byId(id) { return document.getElementById(id); }
   function setText(id, val) { const el = byId(id); if (el) el.textContent = String(val); }
@@ -41,13 +43,46 @@
     return Promise.resolve();
   }
 
-  async function inspectDeliverable(id) {
-    openPanel("Loading " + id);
+  function clearDetail() {
+    showingReceipt = false;
     previewedFix = null;
-    const applyBtn = byId("btn-org-apply-fix");
-    if (applyBtn) applyBtn.classList.add("is-hidden");
-    const res = await fetch("/api/autopilot/deliverable?id=" + encodeURIComponent(id));
-    const data = await res.json();
+    byId("btn-org-apply-fix")?.classList.add("is-hidden");
+    setText("org-detail-meta", "");
+    setText("org-detail-body", "");
+    return ++detailRequest;
+  }
+
+  function closeDetail() {
+    clearDetail();
+    setText("org-detail-title", "");
+    byId("org-detail-panel")?.classList.add("is-hidden");
+  }
+
+  window.CompliAheadOrganizerDetail = {
+    invalidate(hasSavedScan) {
+      // Saving a copy also rebuilds the binder. Keep its confirmation through that refresh.
+      if (!showingReceipt || !hasSavedScan) closeDetail();
+    }
+  };
+
+  async function loadDetail(route, id) {
+    const request = clearDetail();
+    openPanel("Loading " + id);
+    byId("org-detail-panel")?.focus?.();
+    try {
+      const res = await fetch("/api/autopilot/" + route + "?id=" + encodeURIComponent(id));
+      const data = await res.json();
+      if (request === detailRequest) return { res, data };
+    } catch (_) {
+      if (request === detailRequest) openPanel("Unable to load preview. Try again.");
+    }
+    return null;
+  }
+
+  async function inspectDeliverable(id) {
+    const loaded = await loadDetail("deliverable", id);
+    if (!loaded) return;
+    const {res, data} = loaded;
     if (res.status !== 200) {
       openPanel("Could not load document");
       setText("org-detail-meta", data.error || res.status);
@@ -70,9 +105,9 @@
   }
 
   async function previewFix(id) {
-    openPanel("Loading " + id);
-    const res = await fetch("/api/autopilot/fix-preview?id=" + encodeURIComponent(id));
-    const data = await res.json();
+    const loaded = await loadDetail("fix-preview", id);
+    if (!loaded) return;
+    const {res, data} = loaded;
     const applyBtn = byId("btn-org-apply-fix");
     if (res.status !== 200) {
       openPanel("Could not load fix");
@@ -85,12 +120,12 @@
     openPanel(data.title + " (" + data.standard + ")");
     setText(
       "org-detail-meta",
-      "Writes to: " + data.writes_to + "\n" +
+      "This saves a separate copy. Project files stay unchanged.\nWrites to: " + data.writes_to + "\n" +
       "Modifies project source: " + data.modifies_project_source + "\n" +
       "Staged SHA-256: " + data.staged_sha256 + "\n" +
-      "Already applied: " + data.already_applied
+      "Same copy already saved: " + data.already_applied
     );
-    setText("org-detail-body", data.unified_diff || "No difference from the applied copy.");
+    setText("org-detail-body", data.unified_diff || "No difference from the saved copy.");
     if (applyBtn) {
       applyBtn.classList.toggle("is-hidden", Boolean(data.already_applied));
       applyBtn.disabled = false;
@@ -98,16 +133,27 @@
   }
 
   async function applyPreviewedFix() {
-    if (!previewedFix) return;
-    const out = await post("/api/autopilot/apply-fix", { id: previewedFix.id, expected_sha256: previewedFix.sha });
+    const selected = previewedFix;
+    if (!selected) return;
+    const request = clearDetail();
+    setText("org-detail-meta", "Saving a separate copy…");
+    let out;
+    try {
+      out = await post("/api/autopilot/apply-fix", { id: selected.id, expected_sha256: selected.sha });
+    } catch (_) {
+      if (request === detailRequest) setText("org-detail-meta", "Save unconfirmed. Review the diff again.");
+      return;
+    }
     if (out.status === 200) {
-      setText("org-detail-meta", "Applied to " + out.data.writes_to + "\nSHA-256: " + out.data.applied_sha256);
-      const applyBtn = byId("btn-org-apply-fix");
-      if (applyBtn) applyBtn.classList.add("is-hidden");
+      if (request === detailRequest) {
+        showingReceipt = true;
+        openPanel("Copy saved");
+        setText("org-detail-meta", "Applied to " + out.data.writes_to +
+          "\nSeparate copy only. Project files unchanged.\nSHA-256: " + out.data.applied_sha256);
+      }
       await refreshStatus();
-    } else {
-      setText("org-detail-meta", "Not applied: " + out.data.error + ". Review the diff again.");
-      await previewFix(previewedFix.id);
+    } else if (request === detailRequest) {
+      setText("org-detail-meta", "Copy not saved. Review the diff again.");
     }
   }
 
@@ -146,8 +192,7 @@
     }
     if (el.closest("#btn-org-detail-close")) {
       ev.preventDefault();
-      const panel = byId("org-detail-panel");
-      if (panel) panel.classList.add("is-hidden");
+      closeDetail();
     }
   });
 })();

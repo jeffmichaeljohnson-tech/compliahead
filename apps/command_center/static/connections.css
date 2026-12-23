@@ -37,19 +37,18 @@
 
 #creator-connections .connections-hint,
 #creator-connections .connections-notice {
-  color: var(--ca-fg-sub, var(--fg-muted));
-  font-size: 13px;
+  color: var(--fg-muted);
+  font-size: var(--type-body);
   overflow-wrap: anywhere;
 }
 
 #creator-connections .connections-notice {
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
 }
 
 #creator-connections .connections-error {
-  color: var(--ca-warn, var(--warn));
+  color: var(--warn);
 }
 
 #creator-connections .connections-monitor .connections-hint {
@@ -60,7 +59,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--type-body);
 }
 
 #creator-connections .connections-remember input {
@@ -74,7 +73,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  font-size: 13px;
+  font-size: var(--type-body);
 }
 
 #creator-connections .youtube-notice a {
@@ -87,7 +86,7 @@
   display: flex;
   align-items: start;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--type-body);
 }
 
 #creator-connections .youtube-agreement input {
@@ -116,13 +115,13 @@
 }
 
 #creator-connections h3 {
-  font-size: 14px;
+  font-size: var(--type-body);
 }
 
 #creator-connections h4 {
   margin-block: 3px 5px;
-  color: var(--ca-fg-sub, var(--fg-muted));
-  font-size: 13px;
+  color: var(--fg-muted);
+  font-size: var(--type-body);
   overflow-wrap: anywhere;
 }
 
@@ -137,10 +136,8 @@
 #creator-connections .connections-row,
 #creator-connections .connections-credit {
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--ca-row-border, var(--border));
-  border-radius: var(--radius-sm);
-  background: var(--ca-row-bg, var(--bg-surface));
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
 }
 
 #creator-connections .connections-row-info {
@@ -159,18 +156,13 @@
 
 #creator-connections .connections-state {
   display: inline-block;
-  padding: 1px 7px;
-  border: 1px solid var(--ca-row-border, var(--border));
-  border-radius: 20px;
-  background: var(--bg-primary);
-  color: var(--ca-fg-row, var(--fg-primary));
-  font-size: 12px;
+  color: var(--fg-primary);
   font-weight: 600;
 }
 
 #creator-connections .connections-digest {
-  color: var(--ca-fg-sub, var(--fg-muted));
-  font-size: 12px;
+  color: var(--fg-muted);
+  font-size: var(--type-body);
   overflow-wrap: anywhere;
 }
 
@@ -179,11 +171,11 @@
 #creator-connections .connections-check {
   padding: 8px 12px;
   border-inline-start: 3px solid var(--accent-sky);
-  background: var(--ca-row-bg, var(--bg-surface));
+  background: var(--bg-surface);
 }
 #creator-connections .connections-health,
 #creator-connections .connections-attention {
-  color: var(--ca-warn, #ffda9c);
+  color: var(--warn);
   font-weight: 600;
 }
 
@@ -193,8 +185,8 @@
 }
 
 #creator-connections .connections-credit-text {
-  color: var(--ca-fg-row, var(--fg-primary));
-  font-size: 13px;
+  color: var(--fg-primary);
+  font-size: var(--type-body);
   overflow-wrap: anywhere;
 }
 
@@ -215,7 +207,7 @@
   min-width: 0;
   display: grid;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--type-body);
   font-weight: 600;
 }
 
@@ -226,8 +218,8 @@
   margin: 0;
   color-scheme: dark;
   color: var(--fg-primary);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius-sm);
   padding: 7px 9px;
   font: inherit;
@@ -237,16 +229,6 @@
 
 #creator-connections textarea {
   resize: vertical;
-}
-
-#creator-connections input::file-selector-button {
-  color: var(--fg-primary);
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  margin-inline-end: 6px;
-  padding: 2px 5px;
-  font: inherit;
 }
 
 #creator-connections .connections-wide {

@@ -1,13 +1,8 @@
-"""
-Autopilot Detail Routes (`apps/command_center/autopilot_detail_routes.py`).
-
-GET deliverable & fix preview, POST single-fix apply, CPU mode, service toggle alias, and the persisted
-onboarding draft that Slides 1-6 write and Views 2-3 read.
-"""
+"""Studio previews, organizer actions, scan completion and shared onboarding settings."""
 
 from __future__ import annotations
 
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import hashlib
 import hmac
 import json
@@ -16,16 +11,14 @@ import stat
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from apps.autopilot.binder_inspection import apply_single_fix, build_fix_preview, inspect_deliverable
+from apps.autopilot.binder_inspection import apply_single_fix, build_fix_preview, inspect_deliverable, studio_binder
 from apps.autopilot.binder_organizer import AutopilotOrganizer, get_or_create_background_worker
 from apps.autopilot.os_service import (
-    ALLOWED_CLOUD_SCOPES,
-    ALLOWED_CPU_MODES,
-    ALLOWED_WATCH_SCOPES,
-    get_autopilot_service_state,
-    persist_autopilot_state,
+    ALLOWED_CLOUD_SCOPES, ALLOWED_CPU_MODES, ALLOWED_WATCH_SCOPES,
+    get_autopilot_service_state, persist_autopilot_state,
 )
-from apps.autopilot.workspace_scope import ALLOWED_REGIONS
+from apps.autopilot.workspace_scope import ALLOWED_REGIONS, ScanUnavailable, check_scan_folders, normalize_selected_folders
+from bootstrap import policy_review
 from bootstrap.brand_loader import resolve_workspace_data_dir
 from bootstrap.covenant_core_values import verify_human_ai_covenant
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
@@ -201,21 +194,23 @@ def dispatch_autopilot_detail_get(
     studio: "CommandCenterStudio", route: str, qs: dict[str, list[str]]
 ) -> tuple[int, dict[str, str], bytes] | None:
     item_id = str((qs.get("id") or [""])[0])[:128]
-    if route == "/api/autopilot/deliverable":
-        code, body = inspect_deliverable(AutopilotOrganizer.from_saved_state(studio.workspace_root), item_id)
-        return studio._safe_json(body, code)
-    if route == "/api/autopilot/fix-preview":
-        code, body = build_fix_preview(AutopilotOrganizer.from_saved_state(studio.workspace_root), item_id)
+    if route in ("/api/autopilot/deliverable", "/api/autopilot/fix-preview"):
+        inspect = inspect_deliverable if route.endswith("/deliverable") else build_fix_preview
+        try:
+            with studio_binder(studio.workspace_root) as (organizer, _):
+                code, body = inspect(organizer, item_id)
+        except ScanUnavailable as error:
+            return studio._safe_json({"error": str(error)}, 409)
         return studio._safe_json(body, code)
     if route == "/api/autopilot/onboarding-state":
         return studio._safe_json({"ok": True, "onboarding_state": load_onboarding_draft(studio.workspace_root)})
     return None
 
 
-def merge_and_save_onboarding_draft(workspace_root: Path, patch: dict[str, Any]) -> dict[str, Any]:
-    """Thread- and cross-process-safely merge validated onboarding fields into `onboarding_state.json` (`CLAUDE-P24-10`)."""
-    draft_file = _draft_path(workspace_root)
-    lock_file = draft_file.parent / ".onboarding_state.lock"
+@contextmanager
+def onboarding_draft_lock(workspace_root: Path):
+    """Serialize Studio level changes with onboarding writes, including across processes."""
+    lock_file = _draft_path(workspace_root).with_name(".onboarding_state.lock")
     verify_no_symlink_ancestors(lock_file, boundary=workspace_root)
     with workspace_rlock(workspace_root, "onboarding_draft"), ExitStack() as held:
         if os.name == "nt":
@@ -224,24 +219,92 @@ def merge_and_save_onboarding_draft(workspace_root: Path, patch: dict[str, Any])
             from bootstrap.windows_storage import autopilot_directory
             held.enter_context(autopilot_directory(workspace_root))
         else:
-            draft_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            lock_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         held.enter_context(exclusive_file_lock(lock_file, timeout_sec=10.0))
-        merged = {**load_onboarding_draft(workspace_root), **patch}
+        yield
+
+
+def merge_and_save_onboarding_draft(workspace_root: Path, patch: dict[str, Any], *,
+                                    expected_level_revision: int | None = None) -> dict[str, Any]:
+    draft_file = _draft_path(workspace_root)
+    with onboarding_draft_lock(workspace_root):
+        current = load_onboarding_draft(workspace_root)
+        # A level explicitly saved after setup began takes priority over scan completion.
+        if "compliance_mode" in patch and current.get("compliance_mode_updated_ns") != expected_level_revision:
+            patch = {k: v for k, v in patch.items() if not k.startswith("compliance_mode")}
+        merged = {**current, **patch}
         write_regular_file_atomic(draft_file, json.dumps(merged, indent=2, sort_keys=True) + "\n", root_boundary=workspace_root)
         return merged
+
+
+def finish_scan(studio, cpu_mode, change, *, setup=False, tier=None, revision=None, inferred=False, retry=False):
+    """Only a successful scan for the saved setup can finish onboarding."""
+    ws = studio.workspace_root
+    organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode)
+    draft = load_onboarding_draft(ws)
+    recovering = retry and draft.get("pending_setup_key") == organizer.cache_key
+    if recovering:
+        inferred = draft.get("pending_setup_inferred") is True
+        revision = draft.get("pending_setup_revision")
+        tier = draft.get("pending_setup_tier") if revision == draft.get("compliance_mode_updated_ns") else None
+        if tier is not None:
+            from bootstrap.compliance_modes import check_mode_downgrade_allowed
+            profile = get_autopilot_service_state(ws).get("onboarding_profile") or {}
+            if tier != profile.get("compliance_tier") or check_mode_downgrade_allowed(ws, tier):
+                raise ValueError("Review the current setup before retrying")
+
+    def prepare():
+        if change is not None:
+            policy_review.update(ws, change)
+        if setup:
+            merge_and_save_onboarding_draft(ws, {"pending_setup_key": organizer.cache_key,
+                                                 "pending_setup_tier": tier,
+                                                 "pending_setup_revision": revision,
+                                                 "pending_setup_inferred": inferred})
+
+    summary = organizer.build_full_audit_binder(prepare=prepare)
+    if (setup or recovering) and summary["status"] in ("SCAN_COMPLETE", "PARTIAL"):
+        complete = {"v5_setup_completed": True, "pending_setup_key": None,
+                    "pending_setup_tier": None, "pending_setup_revision": None, "pending_setup_inferred": None}
+        if tier is not None:
+            complete.update(compliance_mode=tier, compliance_mode_selected=True,
+                            compliance_mode_source="onboarding_scale" if inferred else "onboarding_wizard")
+        merge_and_save_onboarding_draft(ws, complete, expected_level_revision=revision)
+    return summary
 
 
 def dispatch_autopilot_detail_post(
     studio: "CommandCenterStudio", route: str, payload: dict[str, Any]
 ) -> tuple[int, dict[str, str], bytes] | None:
     ws = studio.workspace_root
+    if route == "/api/autopilot/apply-fixes":
+        try:
+            with studio_binder(ws) as (organizer, _):
+                result = organizer.apply_current_drafts()
+        except (OSError, ValueError):
+            return studio._safe_json({"error": "DRAFTS_UNAVAILABLE"}, 409)
+        return studio._safe_json({"ok": True, **result})
+
+    if route == "/api/autopilot/check-folder":
+        try:
+            folders = normalize_selected_folders(ws, [payload.get("folder")])
+            if not folders:
+                raise ValueError("Empty folder")
+            check_scan_folders(ws, folders)
+        except (OSError, ValueError):
+            return studio._safe_json({"error": "FOLDER_UNAVAILABLE"}, 400)
+        return studio._safe_json({"folder": folders[0]})
+
     if route == "/api/autopilot/background":
         from apps.autopilot.background_status import response
         return response(studio, payload)
     if route == "/api/autopilot/apply-fix":
-        code, body = apply_single_fix(
-            AutopilotOrganizer.from_saved_state(ws), str(payload.get("id", ""))[:128], str(payload.get("expected_sha256", ""))
-        )
+        try:
+            with studio_binder(ws) as (organizer, _):
+                code, body = apply_single_fix(organizer, str(payload.get("id", ""))[:128],
+                                              str(payload.get("expected_sha256", "")))
+        except ScanUnavailable as error:
+            return studio._safe_json({"error": str(error)}, 409)
         return studio._safe_json(body, code)
     if route == "/api/autopilot/cpu-mode":
         cpu_mode = str(payload.get("cpu_mode", ""))

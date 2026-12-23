@@ -63,7 +63,7 @@ class TestCiWorkflow(unittest.TestCase):
         self.assertTrue(bad.returncode != 0 and "ModuleNotFoundError" in bad.stderr, bad.stderr)
 
     def test_checkout_hygiene_actions_and_posix_matrix_steps(self) -> None:
-        self.assertEqual((self.text.count("uses: actions/checkout@"), self.text.count("persist-credentials: false")), (2, 2))
+        self.assertEqual((self.text.count("uses: actions/checkout@"), self.text.count("persist-credentials: false")), (3, 3))
         self.assertNotIn("${{ github.event.", self.text)
         self.assertEqual(set(re.findall(r"uses: ([\w./-]+@[0-9a-f]{40})", self.text)), {"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"})
         posix = _job(self.text, "sovereign-posix-cleanroom-matrix")

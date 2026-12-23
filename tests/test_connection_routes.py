@@ -6,7 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from apps.command_center.server import CommandCenterStudio
@@ -35,6 +35,53 @@ class StudioConnectionsTests(unittest.TestCase):
         code, _, data = self.studio.dispatch_request(method, "/api/connections", self.headers | headers, raw)
         self.assertEqual(code, expected, data[:160])
         return json.loads(data)
+
+    def test_github_requires_explicit_local_request_and_repository(self):
+        body = dict(action="github_check", repository="sample/demo", authorized=True)
+        with patch("apps.command_center.connection_routes._github_cli") as finder:
+            self.request(body, 403, **{"X-CompliAhead-CSRF": ""})
+            self.request(body, 403, **{"Sec-Fetch-Site": "cross-site"})
+            self.request(body | {"authorized": 1}, 400)
+            self.request(body | {"permission": "write"}, 400)
+            for invalid in ("", "../path", "x/..", "x/a/b", "https://example.test", "x/y?q", "x/%2e", "--x/y", None):
+                self.request(body | {"repository": invalid}, 400)
+            finder.assert_not_called()
+            finder.return_value = None
+            self.assertEqual(self.request(body), {"status": "cli_missing"})
+
+    def test_github_confirmed_read_is_ephemeral_and_distinguishes_public(self):
+        import subprocess
+        body = dict(action="github_check", repository="Sample/demo", authorized=True)
+        for private in (True, False):
+            with patch("apps.command_center.connection_routes._github_cli", return_value=self.root / "gh"), \
+                    patch("apps.command_center.connection_routes.subprocess.run") as run:
+                run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(value).encode())
+                                   for value in (123, dict(full_name="sample/demo", private=private), True)]
+                result = self.request(body)
+                self.assertEqual(set(result), {"status", "checked_at"})
+                self.assertEqual(result["status"], "private_read" if private else "public_read")
+                self.assertEqual(run.call_count, 3)
+                for call, endpoint in zip(run.call_args_list,
+                        ("user", "repos/Sample/demo", "repos/Sample/demo/branches?per_page=1")):
+                    self.assertEqual(call.args[0][1:7], ["api", "--hostname", "github.com", "--method", "GET", endpoint])
+                    self.assertFalse({"GH_TOKEN", "GITHUB_TOKEN", "GH_DEBUG", "GH_HOST"} & call.kwargs["env"].keys())
+                    self.assertEqual(call.kwargs["stderr"], subprocess.DEVNULL)
+            self.assertFalse(self.studio.connections.selections())
+
+    def test_github_unconfirmed_does_not_disclose_diagnostics(self):
+        from subprocess import TimeoutExpired
+        body = dict(action="github_check", repository="sample/demo", authorized=True)
+        info = dict(full_name="sample/demo", private=True)
+        for responses, status in (
+            ([None], "sign_in_unconfirmed"), ([True], "sign_in_unconfirmed"),
+            ([1, None], "repository_unconfirmed"),
+            ([1, info | dict(full_name="sample/other")], "repository_unconfirmed"),
+            ([1, info, None], "read_unconfirmed"), ([1, info, "true"], "read_unconfirmed"),
+            ([1, info, TimeoutExpired("detail", 8)], "unavailable"),
+        ):
+            with patch("apps.command_center.connection_routes._github_cli", return_value=self.root / "gh"), \
+                    patch("apps.command_center.connection_routes._github_read", side_effect=responses):
+                self.assertEqual(self.request(body), {"status": status})
 
     def test_discover_select_refresh_disconnect_and_reload(self):
         self.assertEqual(self.request()["accounts"][0]["status"], "discovered")

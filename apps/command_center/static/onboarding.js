@@ -12,6 +12,8 @@
   let draftSaveTimer = null;
   let draftSaveQueue = Promise.resolve();
   let statusRequest = 0;
+  let loadingStatus = 0;
+  let scanSnapshot = "";
   let installPending = false;
   let appliedSelections = "";
   let previewOrganizer = {};
@@ -25,21 +27,17 @@
     saas_api: "SaaS & APIs"
   };
   const REGION_LABELS = { us: "US", eu: "EU", global: "Global" };
-  const CONN_LABELS = {
-    github_readonly_pr: "GitHub / GitLab",
-    cloud_infra_readonly: "Cloud projects",
-    openai_zk_sync: "ChatGPT / Codex"
-  };
-  const WIDTH_CLASSES = [
-    "ca-w-0", "ca-w-10", "ca-w-20", "ca-w-30", "ca-w-40",
-    "ca-w-50", "ca-w-60", "ca-w-70", "ca-w-80", "ca-w-90", "ca-w-100"
-  ];
+  let markets = null;
+  let marketsEdited = false;
+  let userNavigated = false;
   let scanning = false;
   const REPORT_PREFIXES = { gdpr: "01_", sbom: "02_", iso: "03_", euai: "04_", oscal: "05_" };
   const SCAN_STATUS_LABELS = {
+    SCANNING: "Scanning project files…",
     PARTIAL: "Partial evidence · Selected project folders",
     SCAN_COMPLETE: "Scan complete",
-    SCAN_ERROR: "Last scan failed",
+    SCAN_ERROR: "No current binder. Scan again to enable downloads.",
+    FOLDER_UNAVAILABLE: "A selected folder is unavailable. Restore it or update Setup, then scan again.",
     WAITING_FOR_SCAN: "Waiting for the first scan",
     NO_FOLDERS: "No project files selected"
   };
@@ -50,7 +48,6 @@
     regions: ["us", "eu", "global"],
     watch_scope: "all_files",
     selected_folders: [],
-    cloud_scopes: [],
     always_on: false,
     cpu_mode: "balanced",
     auto_stage_fixes: true,
@@ -136,18 +133,26 @@
       : "None";
     setText("slide1-selection-summary", "Selected: " + scLabel + " • " + sfLabel + " • " + rgLabel);
 
+    setText("state-summary", "U.S. states and D.C." + (markets?.states.length ? " · " + markets.states.length + " selected" : ""));
     const noMarketsEl = byId("ca-no-markets");
     if (noMarketsEl) {
       noMarketsEl.classList.toggle("is-hidden", state.regions.length > 0);
     }
   }
 
+  function updateFirstScanDisabled() {
+    const start = byId("btn-first-scan");
+    if (!start) return;
+    const isCustom = state.watch_scope === "workspace_only";
+    start.disabled = scanning || installPending || !state.regions.length || (isCustom && !state.selected_folders.length);
+  }
+
   function syncScopeUi() {
     const drawer = byId("ca-custom-folders-panel");
     const isCustom = state.watch_scope === "workspace_only";
+    updateFirstScanDisabled();
     const start = byId("btn-first-scan");
     if (start) {
-      start.disabled = scanning || !state.regions.length || (isCustom && !state.selected_folders.length);
       start.textContent = scanning ? "Scanning…" : isCustom ? "Scan selected folders locally" : "Scan all project files locally";
     }
     if (drawer) {
@@ -163,21 +168,43 @@
     }
   }
 
-  function syncCloudButtonsDom() {
-    document.querySelectorAll("[data-cloud-scope]").forEach(function (btn) {
-      const sc = btn.getAttribute("data-cloud-scope") || "";
-      const active = state.cloud_scopes.indexOf(sc) >= 0;
-      const isConnBtn = btn.classList.contains("ca-conn-btn");
-      btn.classList.toggle("selected", active);
-      btn.setAttribute("aria-pressed", active ? "true" : "false");
-      if (isConnBtn && CONN_LABELS[sc]) {
-        btn.setAttribute("aria-label", (active ? "Exclude " : "Include ") + CONN_LABELS[sc]);
-      }
-      const pill = btn.querySelector(".toggle-pill-state");
-      if (pill) {
-        pill.textContent = isConnBtn ? (active ? "Selected" : "Include") : (active ? "ON" : "OFF");
-      }
-    });
+  function syncMarkets(data) {
+    const box = byId("state-options");
+    if (!box || !data || !Array.isArray(data.states) || !data.options) return;
+    if (markets && (marketsEdited || markets.revision === data.revision)) return;
+    markets = {states: data.states.slice(), revision: data.revision};
+    clearNode(box);
+    for (const [code, name] of Object.entries(data.options).sort((a, b) => a[1].localeCompare(b[1]))) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = code;
+      input.checked = markets.states.includes(code);
+      input.addEventListener("change", () => {
+        marketsEdited = true;
+        markets.states = Array.from(box.querySelectorAll("input:checked"), el => el.value);
+        if (input.checked && !state.regions.some(r => r === "us" || r === "global")) {
+          document.querySelector('[data-region="us"]')?.click();
+        }
+        updateSlide1Summary();
+      });
+      const caption = document.createElement("span");
+      caption.textContent = name;
+      label.appendChild(input);
+      label.appendChild(caption);
+      box.appendChild(label);
+    }
+    updateSlide1Summary();
+  }
+
+  function marketPayload() {
+    return markets && marketsEdited ? {state_markets: {revision: markets.revision, states: markets.states.slice()}} : {};
+  }
+
+  function confirmMarkets(data) {
+    if (!data?.state_markets) return;
+    marketsEdited = false;
+    syncMarkets(data.state_markets);
   }
 
   function syncAlwaysOnDom() {
@@ -278,20 +305,99 @@
       const blockSlide1 = Boolean(noMarketsEl) && currentSlide === 1 && state.regions.length === 0;
       primBtn.disabled = blockSlide1 || (currentSlide >= 5 && installPending);
     }
+    updateFirstScanDisabled();
   }
 
-  function setMeterProgress(barId, fillId, labelId, pct, activeText, doneText) {
-    const bar = byId(barId);
-    const fill = byId(fillId);
-    const rounded = Math.max(0, Math.min(100, Math.round(pct / 10) * 10));
-    if (bar) {
-      bar.setAttribute("aria-valuenow", String(rounded));
+  function renderProjectChecks(box, checks, sources) {
+    const states = {review: "Review", unknown: "Unconfirmed", observed: "Observed"};
+    const keys = ["credentials", "privacy", "terms", "package", "media"];
+    const valid = Array.isArray(checks) && checks.length <= keys.length &&
+      checks.every(item => item && keys.includes(item.id) && Object.hasOwn(states, item.state) &&
+        ["title", "evidence", "action"].every(key => typeof item[key] === "string" &&
+          item[key].trim() && item[key].length <= 400)) &&
+      new Set(checks.map(item => item.id)).size === checks.length;
+    const panel = document.createElement("section");
+    panel.className = "project-checks";
+    const add = (parent, tag, text) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      parent.appendChild(node);
+      return node;
+    };
+    box.appendChild(panel);
+    if (!valid || !checks.length) {
+      add(panel, "p", valid ? "No review prompts from the files read. Check the scan scope if you expected AI imports, notices or media."
+        : "Project checks unavailable. Scan again for evidence and next steps.");
+      return;
     }
-    if (fill) {
-      WIDTH_CLASSES.forEach(function (cls) { fill.classList.remove(cls); });
-      fill.classList.add("ca-w-" + rounded);
+    const review = checks.filter(item => item.state === "review").length;
+    const unknown = checks.filter(item => item.state === "unknown").length;
+    const summary = review ? " · " + review + " to review" : "";
+    add(panel, "h3", "Project checks" + summary + (unknown ? " · " + unknown + " unconfirmed" : ""));
+    const list = document.createElement("ul");
+    panel.appendChild(list);
+    for (const item of checks) {
+      const row = document.createElement("li");
+      list.appendChild(row);
+      const heading = document.createElement("div");
+      row.appendChild(heading);
+      add(heading, "strong", item.title);
+      add(heading, "span", states[item.state]).className = "check-" + item.state;
+      const body = document.createElement("div");
+      row.appendChild(body);
+      add(body, "p", item.evidence);
+      const refs = sources?.[item.id];
+      if (Array.isArray(refs)) {
+        for (const ref of refs.slice(0, 3)) {
+          if (typeof ref === "string" && ref.length <= 320) add(body, "bdi", ref);
+        }
+      }
+      add(body, "p", item.action).className = "check-action";
     }
-    setText(labelId, rounded >= 100 ? doneText : activeText);
+  }
+
+  function renderScanEvidence(id, org) {
+    const box = byId(id);
+    if (!box) return;
+    clearNode(box);
+    const line = (text) => {
+      const node = document.createElement("p");
+      node.textContent = text;
+      box.appendChild(node);
+    };
+    if (!["SCAN_COMPLETE", "PARTIAL"].includes(org.status)) {
+      line(SCAN_STATUS_LABELS[org.status] || "Scan status unavailable");
+      return;
+    }
+    const e = org.scan_evidence;
+    if (!e || !["files_seen", "source_file_count", "text_files_read", "media_count", "policy_count",
+        "unreadable_count", "oversized_count", "control_count", "verified_count"].every(k => Number.isSafeInteger(e[k]) && e[k] >= 0)
+        || e.verified_count > e.control_count) {
+      line("Coverage unavailable. Scan again to record file and control counts.");
+      return;
+    }
+    if (e.files_seen) renderProjectChecks(box, e.project_checks, org.local_review_sources);
+    const time = new Date(org.last_organized_iso);
+    const limited = org.scan_scope?.mode === "workspace_only" && Array.isArray(org.scan_scope.selected_folders);
+    const scope = limited ? "Selected folders (" + org.scan_scope.selected_folders.length + ")" :
+      org.scan_scope?.mode === "all_files" ? "Whole project" : "Scope unavailable";
+    line(scope + " · Last saved scan: " + (Number.isFinite(time.valueOf()) ? time.toLocaleString() : "Time unavailable"));
+    line("Scan again to include newer changes.");
+    line("Files seen " + e.files_seen + " · Text files read " + e.text_files_read +
+      " · Source files found " + e.source_file_count + " · Media " + e.media_count + " · Policy documents " + e.policy_count);
+    if (e.unreadable_count || e.oversized_count) {
+      line("Incomplete scan. Read errors " + e.unreadable_count + " · Over size limit " + e.oversized_count + ". Review skipped files and scan again.");
+    }
+    if (!e.files_seen) line("No eligible files found. Check the project and folder selection, then scan again.");
+    else if (!e.source_file_count) line("No source files found. Check the selection if you expected code.");
+    if (e.control_count) line(e.verified_count + " of " + e.control_count + " controls verified. Review the details before relying on this binder.");
+    else if (limited) line("No whole-project controls checked.");
+    else line(e.files_seen ? "No formal controls evaluated. Review the project requirements file." : "No controls checked.");
+    const reasons = Array.isArray(org.publish_readiness_summary?.blocking_reasons) ? org.publish_readiness_summary.blocking_reasons : [];
+    if (reasons.length) {
+      line("Release blockers (" + reasons.length + "): " + reasons.slice(0, 3).join(", ") + (reasons.length > 3 ? "…" : ""));
+    }
+    line("Local observations and file hashes do not establish compliance.");
   }
 
   function setBinderRowStatus(li, status) {
@@ -299,14 +405,15 @@
     const icoQueue = li.querySelector(".ca-ico-queued");
     const icoReady = li.querySelector(".ca-ico-ready");
     const st = li.querySelector(".ca-binder-state");
+    const isDone = status === "Ready" || status === "Prepared";
 
     if (icoBuild) icoBuild.classList.toggle("is-hidden", status !== "Building");
     if (icoQueue) icoQueue.classList.toggle("is-hidden", status !== "Queued");
-    if (icoReady) icoReady.classList.toggle("is-hidden", status !== "Ready");
+    if (icoReady) icoReady.classList.toggle("is-hidden", !isDone);
     if (st) {
       st.textContent = status;
       st.classList.toggle("is-building", status === "Building");
-      st.classList.toggle("is-ready", status === "Ready");
+      st.classList.toggle("is-ready", isDone);
     }
   }
 
@@ -341,7 +448,7 @@
   }
 
   function companionStatus() {
-    if (workerFailed) return "Last background scan failed";
+    if (workerFailed) return "Background monitoring failed";
     if (workerRunning) return "Background worker running";
     return "Background worker idle";
   }
@@ -355,18 +462,13 @@
     const scanComplete = partial || scanStatus === "SCAN_COMPLETE";
     const reports = scanComplete && Array.isArray(previewOrganizer.binder_deliverables) ? previewOrganizer.binder_deliverables : [];
     const hasBinder = reports.length > 0;
-    setMeterProgress("ca-meter-bar-1", "ca-meter-fill-1", "ca-meter-lbl-1", scanComplete ? 100 : 0,
-      "No completed file scan", partial ? "Selected folders scanned" : "File scan complete");
-    setMeterProgress("ca-meter-bar-2", "ca-meter-fill-2", "ca-meter-lbl-2", hasBinder ? 100 : 0,
-      "No evidence available", partial ? "Partial evidence collected" : "Evidence collected");
-    setMeterProgress("ca-meter-bar-3", "ca-meter-fill-3", "ca-meter-lbl-3", hasBinder ? 100 : 0,
-      "No reports available", partial ? "Partial reports prepared" : "Reports prepared");
+    renderScanEvidence("preview-evidence", previewOrganizer);
 
     visibleRows.forEach(function (li) {
       const prefix = REPORT_PREFIXES[li.getAttribute("data-binder-doc")];
       const hasReport = reports.some(function (item) { return prefix && String(item.filename || "").startsWith(prefix); });
       li.classList.toggle("is-hidden", !hasReport);
-      if (hasReport) setBinderRowStatus(li, partial ? "Partial" : "Ready");
+      if (hasReport) setBinderRowStatus(li, partial ? "Partial" : "Prepared");
     });
     setText("ca-backoffice-sub", SCAN_STATUS_LABELS[scanStatus] || "Scan results unavailable");
     setText("ca-binder-caption", hasBinder ? reports.length + (reports.length === 1 ? " report available" : " reports available") : "No reports available");
@@ -375,11 +477,7 @@
     if (openBtn) {
       openBtn.disabled = !hasBinder;
     }
-    const zipLink = byId("btn-slide6-download-zip");
-    if (zipLink) {
-      zipLink.classList.toggle("is-locked", !hasBinder);
-      zipLink.setAttribute("aria-disabled", hasBinder ? "false" : "true");
-    }
+    setBinderDownload(hasBinder);
   }
 
   function switchTopView(viewName) {
@@ -397,12 +495,17 @@
     if (bOnb) bOnb.classList.toggle("active", viewName === "onboarding");
     if (bOrg) bOrg.classList.toggle("active", viewName === "organizer");
     if (bAdv) bAdv.classList.toggle("active", viewName === "advanced");
+    if (viewName === "advanced") window.CompliAheadStudio?.ensureLoaded?.();
     window.CompliAheadOverview?.sync();
   }
 
   function goToSlide(num) {
     const maxS = appliedSelections ? maxSlideCount() : Math.min(5, maxSlideCount());
     const target = Math.max(1, Math.min(maxS, Number(num) || 1));
+    if (currentSlide === 1 && target > 1 && state.regions.length === 0) {
+      setText("setup-error", "Select at least one market.");
+      return;
+    }
     currentSlide = target;
     if (target === 6) showBinderPreview();
     switchTopView("onboarding");
@@ -447,6 +550,22 @@
     return row;
   }
 
+  function setBinderDownload(enabled) {
+    for (const key of ["btn-slide6-download-zip", "btn-download-binder-zip"]) {
+      const link = byId(key);
+      if (!link) continue;
+      link.classList.toggle("is-locked", !enabled);
+      link.setAttribute("aria-disabled", enabled ? "false" : "true");
+      if (enabled) link.setAttribute("href", "/api/autopilot/binder.zip");
+      else link.removeAttribute("href");
+    }
+  }
+
+  function beginScan() {
+    statusRequest += 1;
+    renderOrganizerPayload({organizer: {status: "SCANNING"}});
+  }
+
   function renderOrganizerPayload(data) {
     data = data || {};
     const host = data.host || {};
@@ -454,8 +573,14 @@
     const worker = data.worker || {};
     const org = data.organizer || {};
     const status = org.status;
+    if (!status || status === "SCAN_ERROR" || status === "FOLDER_UNAVAILABLE") appliedSelections = "";
     const partial = status === "PARTIAL";
     const scanComplete = partial || status === "SCAN_COMPLETE";
+    // Include report digests and findings even when two scans finish in the same second.
+    const snapshot = scanComplete ? JSON.stringify(org) : "";
+    const changed = !snapshot || scanSnapshot !== snapshot;
+    if (changed) window.CompliAheadOrganizerDetail?.invalidate(scanComplete);
+    scanSnapshot = snapshot;
 
     const totalCores = host.cpu_cores_total || svc.total_cpu_cores || 4;
     const halfCores = host.cpu_cores_balanced || Math.max(1, Math.floor(totalCores / 2));
@@ -470,6 +595,7 @@
       svc.installed && !svc.os_registration_confirmed && !workerFailed ?
         companionStatus() + " · Studio session only" : companionStatus();
     previewOrganizer = org;
+    renderScanEvidence("scan-evidence", org);
     if (currentSlide === 6) showBinderPreview();
     else syncSlide6CompanionBar();
     const osBadge = byId("os-service-install-badge");
@@ -506,12 +632,7 @@
     const applyButton = byId("btn-apply-all-fixes");
     if (applyButton) applyButton.disabled = !(canScan && status === "SCAN_COMPLETE" &&
       Array.isArray(org.staged_fixes) && org.staged_fixes.some(fix => !fix.applied));
-    const scopeCount = Array.isArray(svc.cloud_scopes) ? svc.cloud_scopes.length : 0;
-    const cloudPill = byId("org-pill-cloud");
-    if (cloudPill) {
-      cloudPill.className = "badge badge-warn";
-      cloudPill.textContent = scopeCount ? scopeCount + " cloud scopes selected" : "No cloud scopes selected";
-    }
+    setText("org-pill-cloud", "Local scan only");
     setText("org-pill-cpu", svc.allocated_cpu_cores ? "CPU: " + svc.allocated_cpu_cores + " cores" : "CPU: Balanced");
 
     const togglePowerBtn = byId("btn-toggle-daemon-power");
@@ -520,16 +641,18 @@
       togglePowerBtn.disabled = !data.service || (!state.service_installed && !canScan);
     }
 
+    const result = org.scan_evidence?.result;
+    const label = {EMPTY: "No files found", INCOMPLETE: "Incomplete scan", INVENTORY_ONLY: "Inventory only",
+      SELECTED_FOLDERS: "Selected folders", PROJECT_CHECKS: "Project checks", CONTROLS_CHECKED: "Checks recorded"}[result];
     const binderList = byId("org-binder-list");
-    if (binderList) {
+    if (binderList && changed) {
       const items = scanComplete && Array.isArray(org.binder_deliverables) ? org.binder_deliverables : [];
       const count = byId("org-binder-count");
       if (count) {
-        count.className = status === "SCAN_COMPLETE" ? "badge badge-success" : "badge badge-warn";
-        count.textContent = SCAN_STATUS_LABELS[status] || "Scan status unavailable";
+        count.className = result === "CONTROLS_CHECKED" ? "badge badge-success" : "badge badge-warn";
+        count.textContent = scanComplete ? label || "Rescan for coverage" : SCAN_STATUS_LABELS[status] || "Scan status unavailable";
       }
-      const zip = byId("btn-download-binder-zip");
-      if (zip) zip.setAttribute("aria-disabled", items.length ? "false" : "true");
+      setBinderDownload(items.length > 0);
       clearNode(binderList);
       items.forEach(function (item) {
         binderList.appendChild(
@@ -539,12 +662,12 @@
     }
 
     const fixesList = byId("org-fixes-list");
-    if (fixesList) {
+    if (fixesList && changed) {
       const fixes = status === "SCAN_COMPLETE" && Array.isArray(org.staged_fixes) ? org.staged_fixes : [];
       clearNode(fixesList);
       fixes.forEach(function (fx) {
         fixesList.appendChild(
-          makeBinderRow(fx.title, fx.standard + " • " + fx.filename, fx.applied ? "Applied" : "Staged", Boolean(fx.applied), "data-fix-id", fx.fix_id, "Review Diff")
+          makeBinderRow(fx.title, fx.standard + " • " + fx.filename, fx.applied ? "Saved" : "Draft", Boolean(fx.applied), "data-fix-id", fx.fix_id, "Review Diff")
         );
       });
     }
@@ -557,7 +680,7 @@
           svc.os_registration_confirmed === true ? "Last registration confirmed" : "Registration unconfirmed", false)
       );
       if (scanComplete && typeof org.elapsed_ms === "number") {
-        svcMeta.appendChild(makeBinderRow("Last scan", org.elapsed_ms + " ms", partial ? "Partial" : "Complete", !partial));
+        svcMeta.appendChild(makeBinderRow("Last scan", org.elapsed_ms + " ms", partial ? "Partial" : label || "Coverage unknown", !partial && result === "CONTROLS_CHECKED"));
       }
     }
     const heartbeat = byId("org-worker-heartbeat");
@@ -567,17 +690,23 @@
     }
   }
 
-  async function ensureCsrfAndStatus() {
+  function refreshSavedScan() {
+    if (loadingStatus || scanning || installPending) return;
+    return ensureCsrfAndStatus(true);
+  }
+
+  async function ensureCsrfAndStatus(savedOnly = false) {
     const request = ++statusRequest;
+    const options = {cache: "no-store", signal: globalThis.AbortSignal?.timeout?.(8000)};
     try {
-      const metaRes = await fetch("/api/bootstrap-meta");
-      const meta = await metaRes.json();
-      sessionCsrf = meta.csrf_token || "";
-    } catch (_) {
-      // ignore initial bootstrap race
-    }
-    try {
-      const stRes = await fetch("/api/autopilot/status");
+      if (!savedOnly) {
+        loadingStatus = request;
+        const metaRes = await fetch("/api/bootstrap-meta", options);
+        const meta = await metaRes.json();
+        if (request !== statusRequest) return;
+        sessionCsrf = meta.csrf_token || "";
+      }
+      const stRes = await fetch("/api/autopilot/status", options);
       const stData = await stRes.json();
       if (request !== statusRequest) return;
       if (stRes.status !== 200) {
@@ -586,16 +715,30 @@
       }
       renderOrganizerPayload(stData);
       if (byId("first-scan")) byId("first-scan").hidden = stData.can_start_scan !== true;
+      if (savedOnly) return;
+      savedLevel = stData.selected_compliance_mode || null;
       window.CompliAheadOverview?.refresh();
-      if (!draftRestored && stData.can_start_scan === false && window.location.pathname === "/studio"
-          && !window.location.search && !window.location.hash) switchTopView("organizer");
+      setText("project-name", stData.project_name || "Current project");
       if (!draftRestored) {
         draftRestored = true;
-        restoreDraft(stData.onboarding_state);
+        const params = new URLSearchParams(window.location.search);
+        const onOnboardingPath = window.location.pathname === "/onboarding";
+        const autoView = !onOnboardingPath && (!params.get("view") || params.get("view") === "auto");
+        const completed = stData.onboarding_state?.v5_setup_completed === true && stData.can_start_scan === false;
+        if (!userNavigated) {
+          restoreDraft(stData.onboarding_state);
+          if (!onOnboardingPath && !window.location.hash && (params.get("tab") === "shields" || autoView)) {
+            if (params.get("tab") === "shields" && completed) switchTopView("advanced");
+            else if (completed && autoView) switchTopView("organizer");
+          }
+        }
       }
+      syncMarkets(stData.state_markets);
       reflectOnboardingState();
     } catch (_) {
       if (request === statusRequest) renderOrganizerPayload(null);
+    } finally {
+      if (loadingStatus === request) loadingStatus = 0;
     }
   }
 
@@ -617,7 +760,57 @@
     return { status: res.status, data: await res.json() };
   }
 
-  const DRAFT_KEYS = ["scale", "surface", "regions", "watch_scope", "selected_folders", "cloud_scopes", "always_on", "cpu_mode", "auto_stage_fixes", "beliefs_enabled", "core_values_mode"];
+  const githubResults = {
+    cli_missing: "GitHub CLI was not found. Install it and sign in outside Studio, or scan a local folder.",
+    sign_in_unconfirmed: "Could not confirm GitHub sign-in. Check your network and run gh auth status in Terminal.",
+    repository_unconfirmed: "Repository not confirmed. Check its name and your CLI account’s access.",
+    read_unconfirmed: "Metadata found. Branch access was not confirmed. Check read permissions and try again.",
+    public_read: "Public repository readable. This does not confirm access to private repositories.",
+    private_read: "Private repository read access verified for this check.",
+    unavailable: "Access could not be checked. Check your connection and retry."
+  };
+
+  function setupGithubCheck() {
+    const input = byId("github-repo");
+    const button = byId("github-check");
+    if (!input || !button) return;
+    let revision = 0;
+    input.addEventListener("input", () => {
+      revision++;
+      setText("github-result", "");
+    });
+    button.addEventListener("click", async () => {
+      if (button.disabled) return;
+      const repository = input.value.trim();
+      if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository)
+          || /\/\.{1,2}$|gh[pousr]_|github_pat_/i.test(repository)) {
+        setText("github-result", "Enter owner/repository only. Never enter a token.");
+        input.focus();
+        return;
+      }
+      const request = ++revision;
+      button.disabled = true;
+      setText("github-result", "Checking GitHub…");
+      try {
+        const out = await postAutopilot("/api/connections", {action: "github_check", repository, authorized: true});
+        if (request !== revision || repository !== input.value.trim()) return;
+        const status = out.status === 200 ? out.data.status : "unavailable";
+        const time = new Date(out.data.checked_at);
+        const verified = status === "private_read" || status === "public_read";
+        const text = verified && Number.isFinite(time.valueOf()) ? githubResults[status] + " Checked " + time.toLocaleString() :
+          verified ? githubResults.unavailable : githubResults[status] || githubResults.unavailable;
+        setText("github-result", text);
+      } catch (_) {
+        if (request === revision) setText("github-result", githubResults.unavailable);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  const DRAFT_KEYS = ["scale", "surface", "regions", "watch_scope", "selected_folders", "always_on", "cpu_mode", "auto_stage_fixes", "beliefs_enabled", "core_values_mode"];
+  let savedLevel = null;
+  let levelEdited = false;
   const SCALE_TO_TIER = { solo: "shield", startup: "builder", enterprise: "enterprise" };
   const SURFACE_TO_PUBLISH = { code_agents: "git_push", saas_api: "vercel_netlify", media_voice: "git_push" };
 
@@ -629,17 +822,17 @@
   function reflectOnboardingState() {
     const team = SCALE_LABELS[state.scale] || state.scale;
     const surface = SURFACE_LABELS[state.surface] || state.surface;
-    const markets = state.regions.map(function (r) { return REGION_LABELS[r] || r; }).join(", ") || "None";
+    const marketLabels = state.regions.map(r => REGION_LABELS[r] || r).concat(markets?.states || []).join(", ") || "None";
     setText("org-pill-team", "Team: " + team);
-    setText("org-pill-markets", "Markets: " + markets);
+    setText("org-pill-markets", "Markets: " + marketLabels);
     setText(
       "adv-onboarding-summary",
-      team + " · " + surface + " · Markets: " + markets +
+      team + " · " + surface + " · Markets: " + marketLabels +
       " · Scope: " + (state.watch_scope === "workspace_only" ? state.selected_folders.join(", ") || "No project files selected" : "All project files") +
       " · CPU: " + state.cpu_mode + " · Always-on: " + (state.always_on ? "Yes" : "No") +
       " · Stage fixes: " + (state.auto_stage_fixes ? "Yes" : "No") + " · Beliefs: " + state.core_values_mode
     );
-    setSelectValue("select-compliance-tier", SCALE_TO_TIER[state.scale]);
+    if (!levelEdited) setSelectValue("select-compliance-tier", savedLevel || SCALE_TO_TIER[state.scale]);
     setSelectValue("select-publish-surface", SURFACE_TO_PUBLISH[state.surface]);
     setSelectValue("select-regional-pack", state.surface === "media_voice" ? "creator_c2pa_shield" : "general_software");
   }
@@ -677,7 +870,6 @@
     }
     updateSlide1Summary();
     syncScopeUi();
-    syncCloudButtonsDom();
     syncAlwaysOnDom();
     syncBeliefsDom();
     const params = new URLSearchParams(window.location.search);
@@ -727,8 +919,9 @@
       surface: state.surface,
       regions: regionsOut,
       watch_scope: state.watch_scope,
-      selected_folders: state.selected_folders.slice(),
-      cloud_scopes: state.cloud_scopes.slice(),
+      selected_folders: state.watch_scope === "workspace_only" ? state.selected_folders.slice() : [],
+      cloud_scopes: [],
+      ...marketPayload(),
       always_on: state.always_on,
       cpu_mode: state.cpu_mode,
       auto_stage_fixes: state.auto_stage_fixes,
@@ -739,15 +932,22 @@
   }
 
   async function runServiceInstall(openOrganizerAfter) {
-    if (installPending) return false;
+    if (installPending || scanning) return false;
+    setText("setup-error", "");
+    if (byId("ca-folder-path") && state.watch_scope === "workspace_only" && (!state.selected_folders.length || byId("ca-folder-path").value.trim())) {
+      goToSlide(2);
+      setText("first-scan-status", "Select an existing folder before scanning.");
+      return false;
+    }
     const payload = buildInstallPayload();
     const selections = JSON.stringify(payload);
     if (selections === appliedSelections) {
       if (openOrganizerAfter) switchTopView("organizer");
+      refreshSavedScan();
       return true;
     }
     installPending = true;
-    statusRequest += 1;
+    beginScan();
     syncAlwaysOnDom();
     const osBadge = byId("os-service-install-badge");
     if (osBadge) {
@@ -761,25 +961,37 @@
     try {
       const out = await postAutopilot("/api/autopilot/onboard-install", payload);
       statusRequest += 1;
-      if (selections !== JSON.stringify(buildInstallPayload())) return false;
-      if (out.status === 200) {
-        appliedSelections = selections;
+      if (selections !== JSON.stringify(buildInstallPayload())) {
+        await ensureCsrfAndStatus();
+        return false;
+      }
+      if (out.status === 200 && ["SCAN_COMPLETE", "PARTIAL", "NO_FOLDERS"].includes(out.data?.organizer?.status)) {
+        confirmMarkets(out.data);
+        appliedSelections = JSON.stringify(buildInstallPayload());
+        savedLevel = out.data.selected_compliance_mode || null;
+        reflectOnboardingState();
         renderOrganizerPayload(out.data);
         if (openOrganizerAfter) {
           switchTopView("organizer");
         }
         return true;
-      } else if (osBadge) {
-        osBadge.className = "badge badge-warn";
-        osBadge.textContent = out.data.error || "Install Error";
+      } else {
+        await ensureCsrfAndStatus();
+        const message = out.data?.error === "MARKETS_CHANGED" ? "Markets changed. Reload Studio and review your selections."
+          : out.data?.error === "INVALID_FOLDER_OR_MARKETS" ? "Review your folders and markets. Each folder must exist inside this project."
+          : "Scan unconfirmed. Check the saved scope and retry. " + (out.data?.error || "");
+        setText("setup-error", message);
+        setText("os-service-install-badge", message);
       }
     } catch (_) {
-      if (osBadge) osBadge.textContent = "Setup could not be saved. Try again.";
+      appliedSelections = "";
+      renderOrganizerPayload(null);
+      setText("setup-error", "Scan unconfirmed. Check Organizer before trying again.");
     } finally {
       installPending = false;
       syncAlwaysOnDom();
       if (finishBtn && openOrganizerAfter) {
-        finishBtn.textContent = "Finish & Open 24/7 Organizer ✓";
+        finishBtn.textContent = "Open organizer";
       }
     }
     return false;
@@ -833,31 +1045,39 @@
 
   // Bind delegated click & keyboard listeners immediately (independent of DOMContentLoaded timing)
   document.addEventListener("click", async function (ev) {
+    if (closestFromEvent(ev, "#view-onboarding, .view-switch-btn")) userNavigated = true;
     const first = closestFromEvent(ev, "#btn-first-scan");
     if (first) {
       ev.preventDefault();
-      if (first.disabled || scanning || byId("first-scan").hidden) return;
+      if (first.disabled || scanning || installPending || byId("first-scan").hidden) return;
+      if (state.watch_scope === "workspace_only" && byId("ca-folder-path")?.value.trim()) {
+        setText("first-scan-status", "Check and add the folder you entered, or clear the field.");
+        return;
+      }
       const scope = {mode: state.watch_scope, selected_folders: state.watch_scope === "workspace_only"
         ? state.selected_folders.slice() : [], regions: state.regions.slice()};
       scanning = true;
+      beginScan();
       syncScopeUi();
       setText("first-scan-status", "Building your local evidence binder…");
       try {
-        const result = await postAutopilot("/api/autopilot/scan-now", {cpu_mode: "balanced", first_scope: scope});
+        const result = await postAutopilot("/api/autopilot/scan-now", {cpu_mode: "balanced", first_scope: scope, ...marketPayload()});
+        if (result.status === 200 && result.data?.ok) confirmMarkets(result.data);
         await ensureCsrfAndStatus();
-        if (result.status === 200 && result.data?.ok) {
+        if (result.status === 200 && result.data?.ok && ["SCAN_COMPLETE", "PARTIAL"].includes(result.data.organizer?.status)) {
           setText("first-scan-status", "");
           if (currentSlide === 2 && !byId("view-onboarding").classList.contains("is-hidden")) {
             switchTopView("organizer");
-            byId("creator-overview")?.focus();
+            byId("scan-evidence")?.focus();
           }
         } else {
           setText("first-scan-status", result.data?.error === "INSUFFICIENT_DISK_SPACE" ?
             "Scan paused. Free at least 25 GiB total, then retry in Organizer." :
             result.status === 409 ? "Setup changed. Open Organizer to check saved folders."
-            : "Scan unavailable. Check regions and choose existing folders inside this project.");
+            : "Scan unavailable. Check your folders and markets, then retry in Organizer.");
         }
       } catch (_) {
+        renderOrganizerPayload(null);
         setText("first-scan-status", "Scan unconfirmed. Refresh Organizer to check progress.");
       } finally {
         scanning = false;
@@ -866,7 +1086,7 @@
       return;
     }
     if (closestFromEvent(ev, "#view-onboarding")) {
-      if (scanning) { ev.preventDefault(); return; }
+      if (scanning || installPending) { ev.preventDefault(); return; }
       scheduleDraftSave();
     }
     const jumpBtn = closestFromEvent(ev, "[data-slide-jump]");
@@ -896,6 +1116,7 @@
         if (ready && currentSlide === 5) goToSlide(6);
       } else {
         switchTopView("organizer");
+        refreshSavedScan();
       }
       return;
     }
@@ -904,9 +1125,7 @@
     if (secCardBtn) {
       ev.preventDefault();
       if (currentSlide === 3) {
-        state.cloud_scopes = [];
-        syncCloudButtonsDom();
-        goToSlide(4);
+            goToSlide(4);
       } else if (currentSlide === 4) {
         state.always_on = false;
         syncAlwaysOnDom();
@@ -958,6 +1177,11 @@
       ev.preventDefault();
       const reg = regionPill.getAttribute("data-region");
       const idx = state.regions.indexOf(reg);
+      if (idx >= 0 && markets?.states.length && !state.regions.some(r => r !== reg && ["us", "global"].includes(r))) {
+        setText("setup-error", "Clear the U.S. state selection before removing this market.");
+        return;
+      }
+      setText("setup-error", "");
       const allowZero = Boolean(byId("ca-no-markets"));
       if (idx >= 0 && (allowZero || state.regions.length > 1)) {
         state.regions.splice(idx, 1);
@@ -1011,27 +1235,20 @@
       return;
     }
 
-    const watchCard = closestFromEvent(ev, "[data-watch-scope]");
-    if (watchCard) {
-      ev.preventDefault();
-      state.watch_scope = watchCard.getAttribute("data-watch-scope") || "all_files";
-      document.querySelectorAll("[data-watch-scope]").forEach(function (c) { c.classList.remove("selected"); });
-      watchCard.classList.add("selected");
-      syncScopeUi();
+    if (closestFromEvent(ev, "#setup-editors")) {
+      const panel = byId("runtime-connect");
+      if (panel) {
+        panel.open = true;
+        const outer = panel.parentElement.closest("details");
+        if (outer) outer.open = true;
+        byId("runtime-host")?.focus();
+      }
       return;
     }
-
-    const cloudCard = closestFromEvent(ev, "[data-cloud-scope]");
-    if (cloudCard) {
-      ev.preventDefault();
-      const sc = cloudCard.getAttribute("data-cloud-scope");
-      const idx = state.cloud_scopes.indexOf(sc);
-      if (idx >= 0) {
-        state.cloud_scopes.splice(idx, 1);
-      } else if (sc) {
-        state.cloud_scopes.push(sc);
-      }
-      syncCloudButtonsDom();
+    if (closestFromEvent(ev, "#setup-destinations")) {
+      switchTopView("advanced");
+      byId("nav-tab-2")?.click();
+      byId("creator-connections")?.focus();
       return;
     }
 
@@ -1124,6 +1341,7 @@
       ev.preventDefault();
       if (openBinderS6Btn.disabled) return;
       switchTopView("organizer");
+      refreshSavedScan();
       return;
     }
 
@@ -1143,7 +1361,7 @@
     if (topOrg) {
       ev.preventDefault();
       switchTopView("organizer");
-      ensureCsrfAndStatus();
+      if (!scanning && !installPending) ensureCsrfAndStatus();
       return;
     }
     const topAdv = closestFromEvent(ev, "#btn-view-advanced");
@@ -1169,10 +1387,25 @@
         input.focus();
         return;
       }
-      addWatchedFolderChip(path);
-      input.value = "";
-      setText("first-scan-status", "");
-      scheduleDraftSave();
+      pickerBtn.disabled = true;
+      setText("first-scan-status", "Checking folder…");
+      try {
+        const result = await postAutopilot("/api/autopilot/check-folder", {folder: path});
+        if (input.value.trim() !== path || state.watch_scope !== "workspace_only") return;
+        if (result.status !== 200 || !result.data?.folder) {
+          setText("first-scan-status", "Choose an existing, available folder inside the project. No folders were created.");
+          input.focus();
+          return;
+        }
+        addWatchedFolderChip(result.data.folder);
+        input.value = "";
+        setText("first-scan-status", "Folder selected. No folders were created.");
+        scheduleDraftSave();
+      } catch (_) {
+        setText("first-scan-status", "Folder check unavailable. Try again.");
+      } finally {
+        pickerBtn.disabled = false;
+      }
       return;
     }
 
@@ -1193,20 +1426,25 @@
     const scanNowBtn = closestFromEvent(ev, "#btn-organizer-scan-now");
     if (scanNowBtn) {
       ev.preventDefault();
-      if (scanNowBtn.disabled || !previewOrganizer.scan_scope) return;
-      scanNowBtn.disabled = true;
+      if (scanning || installPending || scanNowBtn.disabled || !previewOrganizer.scan_scope) return;
+      const expectedScope = previewOrganizer.scan_scope;
+      scanning = true;
+      beginScan();
       scanNowBtn.textContent = "Scanning...";
       try {
         const response = await postAutopilot("/api/autopilot/scan-now", {
-          cpu_mode: state.cpu_mode, expected_scope: previewOrganizer.scan_scope
+          cpu_mode: state.cpu_mode, expected_scope: expectedScope
         });
         await ensureCsrfAndStatus();
         if (response.status !== 200) setText("org-binder-count",
           response.data?.error === "INSUFFICIENT_DISK_SPACE" ? "Scan paused · 25 GiB free space required" :
+          response.data?.error === "FOLDER_UNAVAILABLE" ? "Check selected folders in Setup" :
           response.status === 409 ? "Selection changed · review before scanning" : "Scan unavailable");
       } catch (_) {
         renderOrganizerPayload(null);
         setText("org-binder-count", "Scan unavailable");
+      } finally {
+        scanning = false;
       }
       return;
     }
@@ -1215,13 +1453,16 @@
     if (applyFixesBtn) {
       ev.preventDefault();
       if (applyFixesBtn.disabled) return;
-      applyFixesBtn.textContent = "Applying...";
+      applyFixesBtn.disabled = true;
+      applyFixesBtn.textContent = "Saving…";
       try {
         const applied = await postAutopilot("/api/autopilot/apply-fixes", {});
         await ensureCsrfAndStatus();
-        applyFixesBtn.textContent = applied.status === 200 ? applied.data.applied_count + " Fixes Applied ✓" : "Apply Failed";
+        applyFixesBtn.textContent = applied.status === 200 ? applied.data.applied_count + " copies saved" : "Save failed";
+        if (applied.status !== 200) applyFixesBtn.disabled = false;
       } catch (_) {
-        applyFixesBtn.textContent = "Apply Failed";
+        applyFixesBtn.textContent = "Save failed";
+        applyFixesBtn.disabled = false;
       }
       return;
     }
@@ -1230,9 +1471,16 @@
     if (togglePowerBtn) {
       ev.preventDefault();
       if (togglePowerBtn.disabled) return;
+      togglePowerBtn.disabled = true;
       const nextEnable = !state.service_installed;
-      await postAutopilot("/api/autopilot/toggle-service", { enable: nextEnable });
-      await ensureCsrfAndStatus();
+      try {
+        await postAutopilot("/api/autopilot/toggle-service", { enable: nextEnable });
+        await ensureCsrfAndStatus();
+      } catch (_) {
+        setText("org-binder-count", "Background watcher toggle unavailable");
+      } finally {
+        togglePowerBtn.disabled = false;
+      }
     }
   });
 
@@ -1242,6 +1490,7 @@
     if (tag === "input" || tag === "textarea" || tag === "select") return;
     const vOnb = byId("view-onboarding");
     if (!vOnb || vOnb.classList.contains("is-hidden")) return;
+    if (scanning || installPending) return;
     if (ev.key === "ArrowRight" && currentSlide < maxSlideCount()) goToSlide(currentSlide + 1);
     if (ev.key === "ArrowLeft" && currentSlide > 1) goToSlide(currentSlide - 1);
     if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") scheduleDraftSave();
@@ -1249,19 +1498,25 @@
 
   function initOnboardingView() {
     hydrateStateFromDom();
+    setupGithubCheck();
+    byId("select-compliance-tier")?.addEventListener("change", () => { levelEdited = true; });
     renderOrganizerPayload(null);
     const params = new URLSearchParams(window.location.search);
-    window.CompliAheadOnboarding = { refreshStatus: ensureCsrfAndStatus, showScope: () => goToSlide(2) };
-    if (params.get("view") === "organizer") {
+    window.CompliAheadOnboarding = {
+      refreshStatus: () => !scanning && !installPending && ensureCsrfAndStatus(),
+      refreshSavedScan, showScope: () => goToSlide(2)
+    };
+    if (window.location.pathname === "/onboarding") {
+      switchTopView("onboarding");
+    } else if (params.get("view") === "organizer") {
       switchTopView("organizer");
-    } else if (params.get("view") === "advanced" || params.get("tab")) {
+    } else if (params.get("view") === "advanced" || (params.get("tab") && params.get("tab") !== "shields")) {
       switchTopView("advanced");
     } else {
       switchTopView("onboarding");
     }
     updateSlide1Summary();
     syncScopeUi();
-    syncCloudButtonsDom();
     syncAlwaysOnDom();
     syncCpuButtonsDom();
     ensureCsrfAndStatus();

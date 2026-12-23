@@ -351,6 +351,54 @@
       }
     }
 
+    sanitizeQrSvg(svgMarkup) {
+      if (!svgMarkup || typeof DOMParser !== "function" || typeof document.createElementNS !== "function") {
+        return null;
+      }
+      try {
+        const parsed = new DOMParser().parseFromString(String(svgMarkup), "image/svg+xml");
+        if (!parsed || parsed.querySelector("parsererror")) return null;
+        const rootSvg = parsed.documentElement;
+        if (!rootSvg || String(rootSvg.nodeName).toLowerCase() !== "svg") return null;
+        const docSvg = document.querySelector("svg");
+        const SVG_NS = (docSvg && docSvg.namespaceURI) || ("http:" + "//www.w3.org/2000/svg");
+        const allowedTags = new Set(["svg", "rect", "path", "g"]);
+        const allowedAttrs = new Set(["viewBox", "width", "height", "x", "y", "d", "fill", "role", "aria-label"]);
+        const safeFill = /^(#[0-9a-fA-F]{3,8}|none|currentColor|black|white)$/i;
+        const safeNum = /^\s*-?\d+(?:\.\d+)?\s*$/;
+        const safeViewBox = /^\s*-?\d+(?:\.\d+)?(?:[\s,]+-?\d+(?:\.\d+)?){3}\s*$/;
+        const safePathD = /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+-]+$/;
+        let nodeCount = 0;
+        const cloneClean = (src, depth) => {
+          if (depth > 16 || nodeCount >= 2500) return null;
+          const tag = String(src.nodeName || "").toLowerCase();
+          if (!allowedTags.has(tag)) return null;
+          if (tag === "svg" && depth > 0) return null;
+          nodeCount += 1;
+          const copy = document.createElementNS(SVG_NS, tag);
+          Array.from(src.attributes || []).forEach((attr) => {
+            if (!allowedAttrs.has(attr.name)) return;
+            const val = String(attr.value || "").trim();
+            if (attr.name === "fill" && !safeFill.test(val)) return;
+            if ((attr.name === "x" || attr.name === "y" || attr.name === "width" || attr.name === "height") && !safeNum.test(val)) return;
+            if (attr.name === "viewBox" && !safeViewBox.test(val)) return;
+            if (attr.name === "d" && !safePathD.test(val)) return;
+            copy.setAttribute(attr.name, attr.value);
+          });
+          Array.from(src.childNodes || []).forEach((child) => {
+            if (child.nodeType === 1) {
+              const cleaned = cloneClean(child, depth + 1);
+              if (cleaned) copy.appendChild(cleaned);
+            }
+          });
+          return copy;
+        };
+        return cloneClean(rootSvg, 0);
+      } catch (_) {
+        return null;
+      }
+    }
+
     notifyHost(action, payload) {
       if (window.openai && typeof window.openai.callTool === "function") {
         window.openai.callTool(action, payload);

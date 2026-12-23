@@ -29,7 +29,7 @@ inferred_anger_or_yelling: bool = False
 VA = "apps/verification"
 SRC_TAURI = ROOT / "apps/desktop_shell/src-tauri"
 CARGO_HOME = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
-CARGO = CARGO_HOME / "bin" / "cargo"
+CARGO = CARGO_HOME / "bin" / ("cargo.exe" if sys.platform == "win32" else "cargo")
 CARGO_ENV_KEYS = ("PATH", "HOME", "TMPDIR", "LANG", "RUSTUP_HOME", "CARGO_HOME", "RUSTUP_TOOLCHAIN")
 def warm_cargo_target(raw: str) -> str | None:
     """[W6-F06] Reuse an existing non-symlink CARGO_TARGET_DIR strictly outside ROOT; None selects a cold temporary target."""
@@ -104,18 +104,19 @@ class TestScopeHygiene(unittest.TestCase):
 class TestRustWorkspaceSplit(unittest.TestCase):
     def test_cargo_unit_tests_pass_with_a_temporary_target_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            env = {k: v for k, v in os.environ.items() if k in CARGO_ENV_KEYS}
+            env = {k: v for k, v in os.environ.items() if k in CARGO_ENV_KEYS or k.upper() in {"SYSTEMROOT", "USERPROFILE", "LOCALAPPDATA", "TEMP", "TMP", "LIB", "INCLUDE", "PATHEXT", "COMSPEC", "PROGRAMFILES", "PROGRAMFILES(X86)"}}
             env["CARGO_TARGET_DIR"] = warm_cargo_target(os.environ.get("CARGO_TARGET_DIR", "")) or str(Path(tmp) / "target")
             cmd = [str(CARGO), "test", "--offline", "--locked", "--manifest-path", str(SRC_TAURI / "Cargo.toml"), "--", "--nocapture", "--test-threads=1"]
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=env, check=False)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out[-3000:])
         self.assertRegex(out, r"test result: ok\. \d+ passed; 0 failed")
-        for name in ("applications_root_admin_accepted_on_macos_and_writable_dirs_refused", "bundle_layouts_and_default_workspace_dirs",
-                     "bundled_runtime_redirects_to_private_workspace_and_override_wins"):
-            self.assertRegex(out, rf"workspace_paths::tests::{re.escape(name)} \.\.\. (?:WORKSPACE_REDIRECT_EXERCISED\r?\n)?ok\b")
-        if sys.platform == "darwin":
-            self.assertIn("WORKSPACE_REDIRECT_EXERCISED", out)  # the redirect test ran its body, not its early return
+        names = ("windows_private_workspace_round_trip", "windows_workspace_rejects_overrides_and_relative_paths") if sys.platform == "win32" else (
+            "applications_root_admin_accepted_on_macos_and_writable_dirs_refused", "bundled_runtime_redirects_to_private_workspace_and_override_wins")
+        for name in (*names, "bundle_layouts_and_default_workspace_dirs"):
+            self.assertRegex(out, rf"::{re.escape(name)} \.\.\. (?:WORKSPACE_REDIRECT_EXERCISED\r?\n)?ok\b")
+        if sys.platform != "win32":
+            self.assertIn("WORKSPACE_REDIRECT_EXERCISED", out)
         self.assertFalse((SRC_TAURI / "target").exists())
 
 

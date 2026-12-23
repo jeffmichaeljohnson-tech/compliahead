@@ -275,6 +275,7 @@ const scenarios = {
   },
   async shields() {
     await until(() => $("tab-shields").classList.contains("active"), "tab routing");
+    await until(() => !$("view-advanced-studio").classList.contains("is-hidden"), "completed setup routing");
     report.shieldsTabActive = $("tab-shields").classList.contains("active");
     report.advancedVisible = !$("view-advanced-studio").classList.contains("is-hidden");
     await until(() => document.querySelector("[data-shield-run]"), "shield rows");
@@ -362,7 +363,8 @@ const scenarios = {
     $("close-ceremony").click();
     $("expand-islands").click();
     document.querySelector('[data-studio-tab="auditor"]').click();
-    await until(() => $("auditor-summary-copy").textContent.includes("digests_ok=true"), "auditor verify");
+    await until(() => $("auditor-table-body").children.length > 0, "auditor verify");
+    report.sectionRows = Array.from($("auditor-table-body").children, row => row.children.map(cell => cell.textContent));
     report.auditorSummary = $("auditor-summary-copy").textContent;
     document.querySelector('[data-studio-tab="brand"]').click();
     $("brand-check").click();
@@ -1154,6 +1156,9 @@ class TestDomExecution(_StudioCase):
         self.assertIn("balanced", r["cpuStatus"])
 
     def test_tab_param_routes_to_view3_tab3_and_runs_a_real_shield(self) -> None:
+        # Only a returning user goes straight to Advanced from the old extension link.
+        status, *_ = self.live.post("/api/autopilot/onboard-install", {"watch_scope": "all_files", "regions": ["us"]})
+        self.assertEqual(status, 200)
         r = self._run("shields", "/?tab=shields", self.STUDIO_SCRIPTS)
         self.assertTrue(r["shieldsTabActive"])
         self.assertTrue(r["advancedVisible"])
@@ -1207,7 +1212,11 @@ class TestDomExecution(_StudioCase):
         self.assertEqual(r["mismatchPill"], "blocked")
         self.assertIn("ARTIFACT_OR_POLICY_CHANGED", r["mutateMsg"])
         self.assertIn("NOT_CLAIMED", r["receiptJson"])
-        self.assertIn("digests_ok=true", r["auditorSummary"])
+        self.assertIn("File hashes match the manifest.", r["auditorSummary"])
+        self.assertEqual(dict(r["sectionRows"]), {
+            name: "Expected sections present" for name in
+            ("ISO/IEC 42001", "EU AI Act Annex IV", "GDPR Art. 30 RoPA", "NIST OSCAL Assessment Results")
+        })
         self.assertIn("Soundex", r["brandIpa"])
 
 

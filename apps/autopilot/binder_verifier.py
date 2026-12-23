@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from apps.autopilot.binder_templates import MANIFEST_SIGNATURE_DOMAIN, MANIFEST_SIGNATURE_NAME, MAX_WORM_SNAPSHOT_BYTES, RFC3161_TOKEN_NAME, WORM_SNAPSHOT_FORMAT, WORM_SNAPSHOT_NAME
+from apps.autopilot.binder_templates import reported_scan_counts, MANIFEST_SIGNATURE_DOMAIN, MANIFEST_SIGNATURE_NAME, MAX_WORM_SNAPSHOT_BYTES, RFC3161_TOKEN_NAME, WORM_SNAPSHOT_FORMAT, WORM_SNAPSHOT_NAME
 from arena.jcs_and_tsa import DerError, der_children, der_decode_int, der_read_tlv, verify_rfc3161_timestamp_response_der
 from engine.ledger_verify import compute_rfc6962_merkle_root, load_authority_pub
 from engine.p256_verify import p256_key_id, verify_p256_sha256
@@ -268,6 +268,9 @@ def _verify_into(out: dict[str, Any], zip_bytes: bytes, workspace_root: Path, ex
         out["error"] = "MANIFEST_MISSING" if manifest is None else "MANIFEST_UNPARSEABLE"
         return
 
+    counts = reported_scan_counts(manifest)
+    if counts is not None:
+        out["reported_scan"] = counts
     listed: dict[str, tuple[str, int]] = {}
     for key, folder, width in (("binder_deliverables", "audit_binder", 64), ("staged_fixes", "auto_fixes", 16)):
         for item in manifest.get(key) or []:

@@ -243,9 +243,18 @@ fn deep_link_worker_permit_caps_concurrency_at_two() {
 mod shell_process_resolution {
     use crate::shell_process::*;
     use std::io::{Read, Write};
-    use std::net::{TcpListener, TcpStream};
+    use std::net::TcpListener;
     use std::path::{Component, Path, PathBuf};
-    use std::time::Duration;
+
+    #[cfg(unix)] #[test]
+    fn applications_root_admin_accepted_on_macos_and_writable_dirs_refused() {
+        use workspace_paths::is_safe_unix_ancestor_mode_with_gid;
+        let apps = Path::new("/Applications");
+        assert_eq!(is_safe_unix_ancestor_mode_with_gid(apps, 0o40775, 0, 80, 501), cfg!(target_os = "macos"));
+        assert!(!is_safe_unix_ancestor_mode_with_gid(Path::new("/Library/Fonts"), 0o40775, 0, 80, 501));
+        for (mode, uid, gid) in [(0o41777, 0, 0), (0o40777, 0, 80), (0o40775, 501, 80), (0o40775, 501, 20), (0o40755, 999, 80)] { assert!(!is_safe_unix_ancestor_mode_with_gid(apps, mode, uid, gid, 501), "{mode:o} {uid}:{gid}"); }
+        assert!(is_safe_unix_ancestor_mode_with_gid(Path::new("/tmp/x"), 0o40755, 0, 0, 501));
+    }
 
     #[test]
     fn packaged_root_candidates_cover_bundle_siblings_without_parent_components() {
@@ -305,12 +314,8 @@ mod shell_process_resolution {
         assert!(is_valid_bootstrap_meta_response(
             b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"csrf_token\":\"tok\",\"rp_id\":\"localhost\"}"
         ));
-        let Ok(listener) = TcpListener::bind("127.0.0.1:0") else { return };
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test needs loopback access");
         let addr = listener.local_addr().unwrap();
-        if TcpStream::connect_timeout(&addr, Duration::from_millis(50)).is_err() {
-            return;
-        }
-        let _ = listener.accept();
         let port = addr.port();
         let handle = std::thread::spawn(move || {
             for reply in [
@@ -326,18 +331,18 @@ mod shell_process_resolution {
         });
         assert!(!probe_bootstrap_meta(port));
         assert!(probe_bootstrap_meta(port));
-        let _ = handle.join();
+        handle.join().unwrap();
     }
 
     #[test]
     fn probe_bootstrap_meta_handles_large_payload_and_checks_nonce() {
-        let Ok(listener) = TcpListener::bind("127.0.0.1:0") else { return };
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test needs loopback access");
         let (addr, body) = (listener.local_addr().unwrap(), format!(r#"{{"csrf_token":"t","rp_id":"localhost","launch_nonce":"n1","pad":"{}"}}"#, "x".repeat(22_528)));
         let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
         let h = std::thread::spawn(move || (0..2).for_each(|_| if let Ok((mut s, _)) = listener.accept() {
             let _ = (s.read(&mut [0u8; 256]), s.write_all(reply.as_bytes()));
         }));
         assert!(probe_bootstrap_meta_addr_with_nonce(addr, addr.port(), Some("n1")) && !probe_bootstrap_meta_addr_with_nonce(addr, addr.port(), Some("wrong")));
-        let _ = h.join();
+        h.join().unwrap();
     }
 }

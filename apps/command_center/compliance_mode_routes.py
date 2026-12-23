@@ -19,6 +19,7 @@ from bootstrap.compliance_modes import (
     save_workspace_compliance_mode,
 )
 from apps.autopilot.workspace_scope import load_saved_autopilot_settings
+from apps.command_center.autopilot_detail_routes import load_onboarding_draft, onboarding_draft_lock
 from bootstrap.publish_command_detector import detect_publishing_command
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
 from engine.integrity_ledger import PersistentWormLedgerFIM
@@ -62,6 +63,26 @@ def _current_worm_seq(studio: "CommandCenterStudio") -> int:
             return int(row[0]) if row else 0
     except Exception:
         return 0
+
+
+def selected_level(workspace_root):
+    """Only explicit or locked choices take precedence over a new team-size suggestion."""
+    state = workspace_selection(workspace_root)
+    if state["source"] == "onboarding_scale" and not state["locked_tier"]:
+        return None
+    return state["compliance_mode"] if state["selected"] else None
+
+
+def setup_level(workspace_root, requested, default):
+    """Return the preview level and the conditional update to commit after a scan."""
+    revision = load_onboarding_draft(workspace_root).get("compliance_mode_updated_ns")
+    if requested is not None and str(requested).strip():
+        tier = normalize_compliance_mode(requested)
+        return tier, {"tier": tier, "revision": revision}
+    saved = selected_level(workspace_root)
+    if saved:
+        return saved, {}
+    return default, {"tier": default, "revision": revision, "inferred": True}
 
 
 def _build_status_payload(studio: "CommandCenterStudio") -> dict[str, Any]:
@@ -125,15 +146,21 @@ def dispatch_compliance_mode_post(
         except ValueError as exc:
             return studio._safe_json({"ok": False, "error": str(exc)}, 400)
         try:
-            save_workspace_compliance_mode(
-                studio.workspace_root,
-                normalized,
-                source=str(payload.get("source") or "ui"),
-                stepup_ticket_id=str(payload.get("stepup_ticket_id") or "").strip(),
-            )
+            with onboarding_draft_lock(studio.workspace_root):
+                save_workspace_compliance_mode(
+                    studio.workspace_root,
+                    normalized,
+                    source="os_layer_launch_modal" if payload.get("source") == "os_layer_launch_modal" else "ui",
+                    stepup_ticket_id=str(payload.get("stepup_ticket_id") or "").strip(),
+                )
+                saved = _build_status_payload(studio)
         except PermissionError as exc:
             return studio._safe_json({"ok": False, "error": str(exc)}, 403)
-        return studio._safe_json(_build_status_payload(studio))
+        except OSError:
+            return studio._safe_json({"ok": False, "error": "LEVEL_UNAVAILABLE"}, 503)
+        if not saved["selected"] or saved["compliance_mode"] != normalized:
+            return studio._safe_json({"ok": False, "error": "LEVEL_UNCONFIRMED"}, 409)
+        return studio._safe_json(saved)
 
     if route == "/api/compliance-gate/evaluate":
         cmd = payload.get("command_line", "git push")

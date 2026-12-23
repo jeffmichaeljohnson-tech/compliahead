@@ -28,7 +28,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from apps.autopilot.binder_organizer import AutopilotOrganizer
+from apps.autopilot.binder_inspection import studio_binder
+from apps.autopilot.binder_templates import package_auditor_zip
+from apps.autopilot.workspace_scope import ScanUnavailable
 from apps.autopilot.binder_verifier import CONFORMITY_BANNER
 from apps.command_center.auditor_surface_helpers import AUDITOR_GET_ROUTES, AUDITOR_VERIFY_ROUTES, auditor_get, auditor_verify_post
 from apps.command_center.ceremony_state import dispatch_ceremony_get, dispatch_ceremony_post
@@ -155,14 +157,17 @@ def _decode_b64(raw: Any, limit: int) -> tuple[bytes | None, str]:
 
 def build_local_auditor_pack(studio: "CommandCenterStudio") -> tuple[bytes, str]:
     """The workspace pack, signed when a non-interactive authority key matches the pin; returns `(zip, signer_reason)`."""
-    signer, reason = resolve_noninteractive_authority_signer(studio.workspace_root)
-    organizer = AutopilotOrganizer.from_saved_state(studio.workspace_root)
-    if signer is not None:
-        try:
-            return organizer.build_auditor_pack_zip_bytes(authority_signer=signer), reason
-        except (OSError, ValueError) as exc:  # openssl or self-check failure: serve unsigned and say why
-            reason = f"SIGNING_FAILED:{type(exc).__name__}"
-    return organizer.build_auditor_pack_zip_bytes(), reason
+    with studio_binder(studio.workspace_root) as (organizer, summary):
+        signer, reason = resolve_noninteractive_authority_signer(studio.workspace_root)
+        args = (organizer.binder_dir, organizer.fixes_dir, summary)
+        if signer is not None:
+            try:
+                return package_auditor_zip(*args, authority_signer=signer), reason
+            except ScanUnavailable:
+                raise
+            except (OSError, ValueError) as exc:
+                reason = f"SIGNING_FAILED:{type(exc).__name__}"
+        return package_auditor_zip(*args), reason
 
 
 def _annotate_verdict(out: dict[str, Any], signer_reason: str) -> dict[str, Any]:
@@ -229,7 +234,10 @@ def dispatch_surface_get(
     if route == "/api/surfaces":
         return studio._safe_json(build_surfaces_report(studio, headers))
     if route == "/api/autopilot/binder.zip":
-        zip_bytes, reason = build_local_auditor_pack(studio)
+        try:
+            zip_bytes, reason = build_local_auditor_pack(studio)
+        except ScanUnavailable as error:
+            return studio._safe_json({"error": str(error)}, 409)
         hdrs = {**studio._security_headers(), "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="compliahead_24x7_auditor_pack.zip"',
                 "X-CompliAhead-Manifest-Signed": "1" if reason == "OK" else "0"}
         if reason not in ("OK", "NO_PINNED_AUTHORITY"):
@@ -308,7 +316,10 @@ def dispatch_surface_post(
         code, body = run_shield(str(payload.get("shield", ""))[:96], payload.get("args"))
         return studio._safe_json(body, code)
     if route in AUDITOR_VERIFY_ROUTES:  # `authority_pub` / `expected_key_id` forwarded; malformed -> 400
-        return auditor_verify_post(studio, route, payload)
+        try:
+            return auditor_verify_post(studio, route, payload)
+        except ScanUnavailable as error:
+            return studio._safe_json({"error": str(error)}, 409)
     if route == "/api/trademark-docket/screen-offline":
         code, body = screen_docket_offline(payload)
         return studio._safe_json(body, code)

@@ -16,20 +16,19 @@
 
 #live-monitor .monitor-source {
   align-content: start;
-  padding: 10px 12px;
-  border: 1px solid var(--ca-row-border, var(--border));
-  border-radius: var(--radius-sm);
-  font-size: 13px;
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--type-body);
 }
 
 #live-monitor :is(h3, h4, .monitor-state) {
-  font-size: 14px;
+  font-size: var(--type-body);
   font-weight: 650;
 }
 
 #live-monitor .monitor-muted {
-  color: var(--ca-fg-sub, var(--fg-muted));
-  font-size: 13px;
+  color: var(--fg-muted);
+  font-size: var(--type-body);
 }
 
 #live-monitor .monitor-products {
@@ -39,7 +38,7 @@
 }
 
 #live-monitor .monitor-product {
-  border-top: 1px solid var(--ca-row-border, var(--border));
+  border-top: 1px solid var(--border);
   padding-top: 7px;
 }
 
@@ -79,7 +78,7 @@
 
 #live-monitor .monitor-consent {
   align-items: start;
-  font-size: 14px;
+  font-size: var(--type-body);
 }
 
 #live-monitor input[type="checkbox"] {
@@ -92,8 +91,8 @@
 #live-monitor select {
   width: 100%;
   color: var(--fg-primary);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  border: 1px solid var(--field-edge);
   border-radius: var(--radius-sm);
   padding: 7px 9px;
   font: inherit;

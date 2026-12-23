@@ -96,6 +96,21 @@ vm.runInNewContext(fs.readFileSync("creator_overview.js","utf8"),
   assert.equal(get("overview-sources").children.length,0);
   assert.equal(next.hidden,true);
   assert.match(get("overview-stamp").textContent,/unknown/);
+  let savedReads = 0;
+  window.CompliAheadOnboarding = {refreshSavedScan() { savedReads++; }};
+  await get("overview-refresh").click();
+  assert.equal(savedReads,0); // Advanced Studio
+  get("view-organizer").data["is-hidden"] = false;
+  await get("overview-refresh").click();
+  assert.equal(savedReads,1);
+  document.hidden = true;
+  document.visibilitychange();
+  assert.equal(savedReads,1);
+  document.hidden = false;
+  document.visibilitychange();
+  assert.equal(savedReads,2);
+  await window.pageshow();
+  assert.equal(savedReads,3);
 })().catch(error=>{console.error(error);process.exitCode=1});
 """
         result = subprocess.run(["node", "-e", script], cwd=STATIC, capture_output=True, encoding="utf-8", timeout=15)

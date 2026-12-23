@@ -14,7 +14,7 @@ module.exports = {
         navy: '#0F2433',          // Midnight Navy — Primary dark anchor & headlines
         cobalt: '#1D5CFF',        // Signal Cobalt — Primary CTAs & active pre-decision gates
         emerald: {
-          brand: '#10B981',       // Forward Emerald — Strictly reserved for verified/cleared states
+          brand: '#BFF160',       // Forward Emerald — Strictly reserved for verified/cleared states
         },
         slateMist: '#F4F7FA',     // Slate Mist — UI cards, sidebars, subtle surfaces
 
@@ -22,7 +22,7 @@ module.exports = {
         ca: {
           navy: '#0F2433',
           cobalt: '#1D5CFF',
-          emerald: '#10B981',
+          emerald: '#BFF160',
           mist: '#F4F7FA',
           white: '#FFFFFF',
           surfaceDark: '#163247',

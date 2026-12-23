@@ -103,6 +103,10 @@
         get("tab-readiness").classList.contains("active")) return get("tab-readiness");
     return null;
   }
+  function refreshVisible() {
+    if (container() === get("view-organizer")) window.CompliAheadOnboarding?.refreshSavedScan?.();
+    return refresh();
+  }
   async function refresh() {
     clearTimeout(timer);
     const current = ++request;
@@ -131,17 +135,17 @@
       window.CompliAheadWorkflow?.clear();
       stamp.textContent = "Status unknown. Refresh to retry.";
     } finally {
-      if (current === request && container()) timer = setTimeout(refresh, 30000);
+      if (current === request && container()) timer = setTimeout(refreshVisible, 30000);
     }
   }
   next.addEventListener("click", () => open(next.dataset.step));
-  get("overview-refresh").addEventListener("click", refresh);
+  get("overview-refresh").addEventListener("click", refreshVisible);
   window.CompliAheadOverview = {sync: refresh, refresh};
   for (const name of ["visibilitychange", "compliahead-review-changed"]) {
     document.addEventListener(name, () => {
       window.CompliAheadWorkflow?.clear();
-      refresh();
+      refreshVisible();
     });
   }
-  window.addEventListener("pageshow", refresh);
+  window.addEventListener("pageshow", refreshVisible);
 })();

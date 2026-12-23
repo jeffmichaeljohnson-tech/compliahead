@@ -9,28 +9,32 @@ from typing import Any, Iterator
 from apps.autopilot.background_status import observed, scope_id
 from apps.autopilot.live_monitor import tick as monitor_tick
 from apps.autopilot.binder_templates import (
-    build_deliverable_specs, draft_autofixes, package_auditor_zip,
+    build_deliverable_specs, checked_files, draft_autofixes, package_auditor_zip,
     remove_stale_deliverables, required_export_kinds,
 )
 from apps.autopilot.workspace_scope import (
-    check_grant, compute_scope_mtime_digest, read_matching_summary, scan_limited_scope, worker_settings,
+    cached_scan, check_grant, check_scan_folders, require_exportable, scan_attempt, scan_evidence,
+    compute_scope_mtime_digest, read_matching_summary, scan_limited_scope, worker_settings,
     load_saved_autopilot_settings, normalize_selected_folders, normalize_regions,
 )
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.fs_file_lock import exclusive_file_lock
 from bootstrap.publish_gate import evaluate_project_publish_readiness
+from apps.autopilot.draft_updates import build_binder_manifest, ensure_fresh_worm_genesis
 from bootstrap.repo_recon import scan_target_project
+from bootstrap.scan_findings import project_review
 from bootstrap.policy_review import observe_cycle, policy_inventory, watch_signature
 from engine.exporters import EvidenceExporter
 from readiness.verifier import ReadinessOracle
 
 inferred_anger_or_yelling: bool = False
 
-_WORKERS_LOCK = threading.Lock()
 _SYNTHESIS_LOCK = threading.RLock()
-_ACTIVE_WORKERS: dict[str, "AutopilotBackgroundWorker"] = {}
 _LOCK_STATE = threading.local()
 BINDER_LOCK_NAME = ".binder_synthesis.lock"
+_WORKERS_LOCK = threading.Lock()
+_ACTIVE_WORKERS: dict[str, "AutopilotBackgroundWorker"] = {}
+
 
 @contextlib.contextmanager
 def binder_synthesis_lock(workspace_root: Path, base_dir: Path) -> Iterator[None]:
@@ -103,10 +107,6 @@ class AutopilotOrganizer:
         return cls(workspace_root, cpu_mode=cpu_mode or st["cpu_mode"], selected_folders=st["selected_folders"],
                    regions=st["regions"], auto_stage_fixes=st["auto_stage_fixes"], watch_scope=st["watch_scope"])
 
-    def _draft_autofixes(self, recon: dict[str, Any]) -> list[dict[str, Any]]:
-        return draft_autofixes(self.workspace_root, self.fixes_dir, self.applied_dir, recon,
-                               regions=self.regions, auto_stage_fixes=self.auto_stage_fixes)
-
     def _empty(self, status: str) -> dict[str, Any]:
         return {"status": status, "scan_scope": self.scope, "binder_deliverables": [],
                 "staged_fixes": [], "total_count": 0, "completion_percent": None}
@@ -127,7 +127,7 @@ class AutopilotOrganizer:
     def _binder_synthesis_lock(self) -> contextlib.AbstractContextManager[None]:
         return binder_synthesis_lock(self.workspace_root, self.base_dir)
 
-    def build_full_audit_binder(self) -> dict[str, Any]:
+    def build_full_audit_binder(self, *, prepare=None) -> dict[str, Any]:
         """Run multi-core parallel synthesis of the region-applicable deliverables + optional auto-fixes."""
         with self._binder_synthesis_lock():
             t0 = time.perf_counter()
@@ -135,97 +135,93 @@ class AutopilotOrganizer:
             check_grant(self.workspace_root, self.scope)
             if self.watch_scope == "workspace_only" and not self.selected_folders:
                 return self._empty("NO_FOLDERS")
-            recon, pub, exports, ready_summary, binding = self._scan()
-            check_grant(self.workspace_root, self.scope)
-            observe_cycle(self.workspace_root, self.scope, recon)
-            total = ready_summary.get("total_count", 0)
-            percent = ready_summary.get("completion_percent") if total else None
-            limited = self.watch_scope == "workspace_only"
+            with scan_attempt(self.workspace_root, self.summary_path, self.selected_folders) as stamp:
+                if prepare:
+                    prepare()
+                return self._assemble_binder(t0, stamp)
 
-            now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-            soa_doc = {
-                "generated_at": now_iso,
-                "publish_gate_readiness": pub,
-                "iso_42001_controls_oracle": {
-                    "all_verified": bool(total and ready_summary.get("all_verified")),
-                    "verified_count": ready_summary.get("verified_count", 0),
-                    "total_count": ready_summary.get("total_count", 0),
-                    "completion_percent": percent,
-                },
-                "worm_binding": binding,
-                "scan_scope": self.scope,
-            }
-            deliverables, excluded = build_deliverable_specs(now_iso, recon, exports, soa_doc, self.regions)
-            remove_stale_deliverables(self.binder_dir, excluded)
+    def _assemble_binder(self, t0: float, stamp: str | None) -> dict[str, Any]:
+        if self.watch_scope != "workspace_only":
+            ensure_fresh_worm_genesis(self.workspace_root)
+        recon, pub, exports, ready_summary, binding = self._scan()
+        check_scan_folders(self.workspace_root, self.selected_folders)
+        check_grant(self.workspace_root, self.scope)
+        observe_cycle(self.workspace_root, self.scope, recon)
+        total = ready_summary.get("total_count", 0)
+        verified = ready_summary.get("verified_count", 0)
+        if type(total) is not int or type(verified) is not int or not 0 <= verified <= total:
+            raise ValueError("Invalid scan counts")
+        percent = round(verified * 100 / total, 2) if total else None
+        limited = self.watch_scope == "workspace_only"
+        checks, locations = project_review(recon, limited)
+        recon.pop("review_signals", None)
+        evidence = scan_evidence(recon, limited, total, verified, checks)
+        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        soa_doc = {
+            "generated_at": now_iso,
+            "scan_evidence": evidence,
+            "publish_gate_readiness": pub,
+            "iso_42001_controls_oracle": {
+                "all_verified": bool(total and verified == total and ready_summary.get("all_verified") is True),
+                "verified_count": ready_summary.get("verified_count", 0),
+                "total_count": ready_summary.get("total_count", 0),
+                "completion_percent": percent,
+            },
+            "worm_binding": binding,
+            "scan_scope": self.scope,
+        }
+        deliverables, excluded = build_deliverable_specs(now_iso, recon, exports, soa_doc, self.regions)
+        remove_stale_deliverables(self.binder_dir, excluded)
 
-            binder_items: list[dict[str, Any]] = []
-            for fname, label, std, payload in deliverables:
-                raw_txt = json.dumps(payload, indent=2, sort_keys=True) + "\n"
-                write_regular_file_atomic(self.binder_dir / fname, raw_txt, root_boundary=self.workspace_root)
-                raw_b = raw_txt.encode("utf-8")
-                binder_items.append({"filename": fname, "title": label, "standard": std,
-                                     "status": "PARTIAL" if limited else "AUTO_GENERATED",
-                                     "bytes": len(raw_b), "sha256": hashlib.sha256(raw_b).hexdigest()})
+        binder_items: list[dict[str, Any]] = []
+        for fname, label, std, payload in deliverables:
+            raw_txt = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+            write_regular_file_atomic(self.binder_dir / fname, raw_txt, root_boundary=self.workspace_root)
+            raw_b = raw_txt.encode("utf-8")
+            binder_items.append({"filename": fname, "title": label, "standard": std,
+                                 "status": "PARTIAL" if limited else "AUTO_GENERATED",
+                                 "bytes": len(raw_b), "sha256": hashlib.sha256(raw_b).hexdigest()})
 
-            fixes = [] if limited else self._draft_autofixes(recon)
-            inventory = policy_inventory(recon, self.cached_summary())
-            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            manifest = {
-                "status": "PARTIAL" if limited else "SCAN_COMPLETE",
-                "cache_key": self.cache_key,
-                "policy_inventory": inventory,
-                "total_count": total, "completion_percent": percent,
-                "last_organized_iso": now_iso,
-                "last_organized_epoch": int(time.time()),
-                "elapsed_ms": elapsed_ms,
-                "cpu_threads_used": self.worker_threads,
-                "detected_stack": {
-                    "project_mode": recon.get("project_mode", "BROWNFIELD"),
-                    "ai_sdks": recon.get("detected_ai_sdks", []),
-                    "frameworks": recon.get("detected_frameworks", []),
-                },
-                "regions": list(self.regions),
-                "scan_scope": self.scope,
-                "auto_stage_fixes": self.auto_stage_fixes and not limited,
-                "binder_deliverables": binder_items,
-                "excluded_deliverables": excluded,
-                "staged_fixes": fixes,
-            }
-            write_regular_file_atomic(
-                self.summary_path,
-                json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-                root_boundary=self.workspace_root,
-            )
-            return manifest
+        fixes = [] if limited else draft_autofixes(
+            self.workspace_root, self.fixes_dir, self.applied_dir, recon,
+            regions=self.regions, auto_stage_fixes=self.auto_stage_fixes, pub=pub,
+        )
+        prior_summary = read_matching_summary(self.workspace_root, self.summary_path, self.cache_key) or self._empty("WAITING_FOR_SCAN")
+        inventory = policy_inventory(recon, prior_summary)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        manifest = build_binder_manifest(
+            cache_key=self.cache_key, inventory=inventory, pub=pub, evidence=evidence, total=total, percent=percent,
+            now_iso=now_iso, elapsed_ms=elapsed_ms, worker_threads=self.worker_threads, recon=recon, regions=self.regions,
+            scope=self.scope, limited=limited, auto_stage_fixes=self.auto_stage_fixes, binder_items=binder_items,
+            excluded=excluded, fixes=fixes, local_review_sources=locations,
+        )
+        local_summary = {**manifest, "_folder_stamp": stamp}
+        write_regular_file_atomic(self.summary_path, json.dumps(local_summary, indent=2, sort_keys=True) + "\n",
+                                  root_boundary=self.workspace_root)
+        return manifest
 
     def apply_staged_autofixes(self) -> dict[str, Any]:
-        """Promote staged auto-remediation templates into applied_fixes and refresh binder."""
+        """Explicit automation can request an initial build before applying drafts."""
         with self._binder_synthesis_lock():
-            check_grant(self.workspace_root, self.scope)
+            self.get_cached_or_build_summary()
+            return self.apply_current_drafts()
+
+    def apply_current_drafts(self) -> dict[str, Any]:
+        """Studio can save copies only from a completed scan."""
+        with self._binder_synthesis_lock():
+            current = self.cached_summary()
+            require_exportable(current)
             if self.watch_scope == "workspace_only":
-                return {"applied_count": 0, "applied_files": [], "organizer": self.get_cached_or_build_summary()}
-            if not self.fixes_dir.is_dir():
-                self.build_full_audit_binder()
-            applied: list[str] = []
-            if self.fixes_dir.is_dir():
-                for src in sorted(self.fixes_dir.iterdir()):
-                    if src.name.startswith(".") or src.is_symlink() or not src.is_file():
-                        continue
-                    try:
-                        raw = src.read_bytes()
-                    except OSError:
-                        continue
-                    write_regular_file_atomic(self.applied_dir / src.name, raw, root_boundary=self.workspace_root)
-                    applied.append(src.name)
+                return {"applied_count": 0, "applied_files": [], "organizer": current}
+            copies = dict(checked_files(self.fixes_dir, current.get("staged_fixes"), 16))
+            for name, raw in copies.items():
+                write_regular_file_atomic(self.applied_dir / name, raw, root_boundary=self.workspace_root)
             summary = self.build_full_audit_binder()
-            return {"applied_count": len(applied), "applied_files": applied, "organizer": summary}
+            return {"applied_count": len(copies), "applied_files": sorted(copies), "organizer": summary}
 
     def cached_summary(self) -> dict[str, Any]:
         """Read only a matching summary. Polling must never start a scan."""
-        check_grant(self.workspace_root, self.scope)
-        if self.watch_scope == "workspace_only" and not self.selected_folders:
-            return self._empty("NO_FOLDERS")
-        return read_matching_summary(self.workspace_root, self.summary_path, self.cache_key) or self._empty("WAITING_FOR_SCAN")
+        return cached_scan(self)
 
     def get_cached_or_build_summary(self) -> dict[str, Any]:
         cached = self.cached_summary()
@@ -235,6 +231,7 @@ class AutopilotOrganizer:
         """Package live Audit Binder deliverables + staged fixes into a SHA-256 ZIP; signed when `authority_signer` is given."""
         with self._binder_synthesis_lock():
             summary = self.get_cached_or_build_summary()
+            require_exportable(summary)
             return package_auditor_zip(self.binder_dir, self.fixes_dir, summary, authority_signer=authority_signer, tsa_token_der=tsa_token_der)
 
 

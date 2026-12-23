@@ -287,6 +287,8 @@
       const provider = snapshot?.providers.find((item) => item.id === providerInput.value);
       const website = provider?.id === "website";
       accountField.firstChild.textContent = website ? "Website origin (HTTPS)" : "Account";
+      addButton.textContent = provider?.route === "reference" ? "Save local reference" : "Add destination";
+      if (provider?.route === "reference") accountField.firstChild.textContent = "Account identifier (no sign-in or access)";
       accountInput.type = website ? "url" : "text";
       accountInput.placeholder = website ? "https://example.com" : "Account handle or identifier";
     }

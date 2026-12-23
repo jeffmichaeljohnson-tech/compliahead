@@ -163,6 +163,7 @@ class TestPhase14OnboardingAndAutopilotServices(unittest.TestCase):
             self.assertFalse(off_data["worker"]["worker_running"])
 
             # Verify always_on=False ('Set up later' on Slide 4) builds full binder without installing daemon
+            (ws / "src").mkdir(exist_ok=True)
             manual_body = json.dumps(
                 {
                     "scale": "solo",
@@ -311,7 +312,7 @@ const ctx = {
         host: { cpu_cores_total: 8, cpu_cores_balanced: 4 },
         service: { installed: true, allocated_cpu_cores: 8, cloud_scopes: ["openai_zk_sync"] },
         worker: { worker_running: true, pid: 4242 },
-        organizer: { binder_deliverables: [], staged_fixes: [] },
+        organizer: { status: "SCAN_COMPLETE", binder_deliverables: [], staged_fixes: [] },
       }),
     };
   },
@@ -590,8 +591,8 @@ async function click(target) {
         self.assertEqual(out["s3Sec"], "Skip optional")
         self.assertEqual(out["s4Sec"], "Set up later")
         self.assertEqual(out["s5Label"], "Start first scan")
-        self.assertEqual(out["defaultCloud"], ["false", "false"])
-        self.assertEqual(out["selectedCloud"], "true")
+        self.assertEqual(out["defaultCloud"], [None, None])
+        self.assertIsNone(out["selectedCloud"])
         self.assertEqual(out["defaultAlwaysOn"], "false")
         self.assertTrue(out["s6PreviewVisible"])
         self.assertEqual(out["s6Companion"], "Background worker idle")
@@ -610,7 +611,7 @@ async function click(target) {
         self.assertTrue(out["emptyScopeReportsHidden"])
         self.assertEqual(out["emptyPosted"]["watch_scope"], "workspace_only")
         self.assertEqual(out["emptyPosted"]["selected_folders"], [])
-        self.assertEqual(out["emptyPosted"]["cloud_scopes"], ["openai_zk_sync"])
+        self.assertEqual(out["emptyPosted"]["cloud_scopes"], [])
 
 
 if __name__ == "__main__":

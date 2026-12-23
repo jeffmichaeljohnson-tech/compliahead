@@ -2,12 +2,16 @@
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import sqlite3
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from apps.autopilot.draft_updates import additions, preview_updates
+from apps.autopilot.draft_updates import (
+    additions, blocker_notes_markdown, blocker_notes_sql, ensure_fresh_worm_genesis, preview_updates,
+)
 from apps.autopilot.os_service import persist_autopilot_state
 from tests.test_launch_review import LaunchProject
 
@@ -73,3 +77,43 @@ class DraftUpdates(LaunchProject, unittest.TestCase):
         self.assertEqual(update["append"], "\n\nSample score\nSecond line")
         with self.assertRaises(ValueError):
             additions(dict(review, preview_only=False), "Original")
+
+
+class TestBlockerNotesAndWormGenesis(unittest.TestCase):
+    def test_blocker_notes_sanitize_newlines_and_backticks(self):
+        recon = {"source_file_count": 1, "media_count": 0}
+        pub = {
+            "blocking_reasons": ["secret in bad\nDROP TABLE x; --.py", "bad `tick`\r\ncmd"],
+            "remediations": ["line1\nline2"],
+        }
+        sql = blocker_notes_sql(recon, pub)
+        for ln in sql.splitlines():
+            if ln.strip():
+                self.assertTrue(ln.startswith("-- "), f"SQL comment breakout line: {ln!r}")
+        self.assertNotIn("`tick`", blocker_notes_markdown(recon, pub))
+        self.assertIn("`bad 'tick' cmd`", blocker_notes_markdown(recon, pub))
+
+    def test_blocker_notes_media_only_workspace(self):
+        recon = {"source_file_count": 0, "synthetic_media_files": ["assets/hero.png"]}
+        pub = {"blocking_reasons": ["GATE_4_UNSIGNED_SYNTHETIC_MEDIA"], "remediations": ["Sign media"]}
+        self.assertIn("GATE_4_UNSIGNED_SYNTHETIC_MEDIA", blocker_notes_markdown(recon, pub))
+        self.assertIn("-- Release blocker: GATE_4_UNSIGNED_SYNTHETIC_MEDIA", blocker_notes_sql(recon, pub))
+
+    def test_ensure_fresh_worm_genesis_rejects_symlink_and_corrupt_db(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            data_dir = ws / ".nomos42_data"
+            data_dir.mkdir(parents=True)
+            real_target = Path(tmp) / "outside.sqlite3"
+            real_target.write_bytes(b"")
+            (data_dir / "worm_ledger.sqlite3").symlink_to(real_target)
+            with self.assertRaises(PermissionError):
+                ensure_fresh_worm_genesis(ws)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws2"
+            data_dir = ws / ".nomos42_data"
+            data_dir.mkdir(parents=True)
+            (data_dir / "worm_ledger.sqlite3").write_bytes(b"NOT_A_VALID_SQLITE_HEADER")
+            with self.assertRaises(sqlite3.DatabaseError):
+                ensure_fresh_worm_genesis(ws)

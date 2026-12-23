@@ -16,10 +16,10 @@
 </head>
 <body class="standalone-page">
   <main class="standalone-main">
-    <h1 class="slide-headline">Auditor Binder Verification</h1>
+    <h1 class="slide-headline">Binder verification</h1>
     <div class="badge badge-warn" id="auditor-conformity">Conformity: NOT CLAIMED until human attestation</div>
     <div class="card mt-12">
-      <div class="card-desc">Checks each file digest against the manifest inside the ZIP, recomputes the WORM checkpoint chain read-only (the local ledger, or the embedded WORM_CHAIN_SNAPSHOT.json when no ledger is present), and looks for required sections. Without a valid MANIFEST_SIGNATURE.json a match shows internal consistency, not origin. Section presence is not an assessment of content. The same ZIP is also verified independently in this browser.</div>
+      <p>Verify the files, then review what the scan covered. Matching hashes alone cannot establish compliance.</p>
       <label class="form-label" for="auditor-file">Auditor pack ZIP (up to about 6 MiB)</label>
       <input type="file" id="auditor-file" accept=".zip,application/zip">
       <div class="flex-row-gap8 mt-8">
@@ -28,7 +28,9 @@
       </div>
     </div>
     <div class="badge badge-warn mt-12" id="auditor-integrity">Not run</div>
-    <pre class="code-block mt-12" id="auditor-output">No verification run yet.</pre>
+    <p id="auditor-coverage" role="status"></p>
+    <details><summary>Verification details</summary>
+    <pre class="code-block mt-12" id="auditor-output">No verification run yet.</pre></details>
     <div class="card mt-12">
       <div class="card-desc">Independent client-side verification (offline_auditor_verifier.js): digests, WORM chain_hash links, RFC 6962 Merkle roots and the P-256 manifest signature, recomputed in this browser without the server. <a href="/static/CompliAhead_Stage2_Offline_Auditor_Verifier.html">Open the standalone offline verifier</a>.</div>
       <div class="badge badge-warn mt-8" id="auditor-offline-integrity">Not run</div>

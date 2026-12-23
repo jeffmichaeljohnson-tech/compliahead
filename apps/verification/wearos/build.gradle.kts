@@ -1,7 +1,7 @@
 // Wear OS companion app module. The Kotlin source stays at this folder's root beside its tests' parity
 // extraction (`test_phase18`), so a copy task stages it into the build directory as the Kotlin source set.
 plugins {
-    id("com.android.application") version "8.5.2"
+    id("com.android.application") version "8.6.1"
     id("org.jetbrains.kotlin.android") version "1.9.24"
 }
 
@@ -23,12 +23,12 @@ val stageCompanionSource by tasks.registering(Copy::class) {
 
 android {
     namespace = "org.compliahead.watch"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "org.compliahead.watch"
         minSdk = 30
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 231602
         versionName = "23.16.2"
     }

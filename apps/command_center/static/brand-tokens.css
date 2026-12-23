@@ -1,24 +1,34 @@
-/* CompliAhead v1.0 Brand Tokens (Local-First Cleanroom Font Stacks) */
+/* Quiet Signal V3. System fonts keep Studio usable without a network connection. */
 :root {
-  --ca-navy: #0F2433;
-  --ca-cobalt: #1D5CFF;
-  --ca-emerald: #10B981;
-  --ca-slate-mist: #F4F7FA;
-  --ca-white: #FFFFFF;
-
-  --ca-bg-primary: var(--ca-white);
-  --ca-bg-surface: var(--ca-slate-mist);
-  --ca-text-primary: var(--ca-navy);
-  --ca-action-primary: var(--ca-cobalt);
-  --ca-status-verified: var(--ca-emerald);
-
-  --ca-font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --ca-font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --ca-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+  --bg-primary: #0d1117;
+  --bg-surface: #171d26;
+  --bg-elevated: #242e3c;
+  --bg-hover: #303d50;
+  --border: #303948;
+  --field-edge: #718095;
+  --fg-primary: #f1f5f9;
+  --fg-muted: #b4c1d2;
+  --signal: #BFF160;
+  --signal-hover: #ceff7b;
+  --selection: #24351d;
+  --accent-emerald: #BFF160;
+  --accent-sky: #9dd8ff;
+  --warn: #ffcb76;
+  --danger: #ff9f98;
+  --radius-sm: 6px;
+  --ca-font-body: system-ui, sans-serif;
+  --ca-font-mono: ui-monospace, Menlo, monospace;
+  --type-body: .875rem;
+  --type-lead: 1.375rem;
+  --type-title: 2rem;
 }
 
-[data-theme="dark"] {
-  --ca-bg-primary: var(--ca-navy);
-  --ca-bg-surface: #163247;
-  --ca-text-primary: var(--ca-white);
-}
+:where(button, input, select, textarea, small, code, pre, kbd) { font: inherit; }
+:where(pre, code, kbd) { font-family: var(--ca-font-mono); }
+:where(button, input, select, textarea) { max-width: 100%; }
+:where(button, a, summary) { overflow-wrap: anywhere; }
+:where(input, progress) { accent-color: var(--signal); }
+:where(a, summary) { color: var(--accent-sky); text-underline-offset: 3px; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent-sky); outline-offset: 3px; }
+::selection { background: var(--signal); color: var(--bg-primary); }

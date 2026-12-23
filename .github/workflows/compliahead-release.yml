@@ -234,6 +234,16 @@ jobs:
         shell: bash
         run: cargo fetch --locked
 
+      - name: Test desktop shell with locked dependencies
+        working-directory: apps/desktop_shell/src-tauri
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: cargo test --locked
+
+      - name: Verify staged Studio launch before packaging
+        shell: bash
+        run: python -I -B scripts/check_desktop_launch.py "${RUNNER_TEMP}/tauri_stage/compliahead_runtime"
+
       - name: Build Tauri desktop bundle
         working-directory: apps/desktop_shell/src-tauri
         shell: bash

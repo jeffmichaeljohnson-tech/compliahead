@@ -1,4 +1,4 @@
-// Wear OS companion build (API 34). Open this folder in Android Studio or run `gradle :assembleDebug` here.
+// Wear OS companion build (API 35). Open this folder in Android Studio or run `gradle :assembleDebug` here.
 pluginManagement {
     repositories {
         google()

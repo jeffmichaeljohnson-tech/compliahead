@@ -25,7 +25,7 @@ Drop this folder into your repository and follow these instructions to wire Comp
    * Use `app-icons/favicon.ico` (contains 16–256px layers) for Windows `.exe` / installer icons.
    * Use `logos/svg/compliahead-icon-monochrome-dark.svg` and `monochrome-white.svg` for macOS menu bar / system tray template icons.
 3. **Mobile / Wearable Notifications:**
-   * Keep notification accent color strictly `#1D5CFF` (Signal Cobalt) for pending gates and `#10B981` (Forward Emerald) for cleared/verified states.
+   * Keep notification accent color strictly `#1D5CFF` (Signal Cobalt) for pending gates and `#BFF160` (Forward Emerald) for cleared/verified states.
 4. **UI Consistency Check:**
    * Verify zero legacy neon lime-green hex codes remain in CSS/Tailwind configs.
    * Verify all headings use `Plus Jakarta Sans`, UI copy uses `Inter`, and audit/license badges use `JetBrains Mono`.

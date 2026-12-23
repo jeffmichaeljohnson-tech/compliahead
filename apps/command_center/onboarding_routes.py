@@ -3,38 +3,31 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import time
 from typing import TYPE_CHECKING, Any
 
 from apps.command_center.inchat_cards import build_inchat_simulation_response
+from bootstrap import policy_review
+from bootstrap.compliance_modes import check_mode_downgrade_allowed
+from apps.command_center.compliance_mode_routes import selected_level, setup_level
+from apps.command_center.policy_routes import market_options, market_change, questionnaire_scope
 from bootstrap.publish_gate import evaluate_project_publish_readiness
 from readiness.verifier import ReadinessOracle
 from apps.command_center.autopilot_detail_routes import (
-    load_covenant_status,
-    load_onboarding_draft,
-    merge_and_save_onboarding_draft,
+    finish_scan, load_covenant_status, load_onboarding_draft,
 )
 from apps.autopilot.binder_organizer import (
-    AutopilotOrganizer,
-    background_worker_status,
-    binder_synthesis_lock,
-    deregister_background_worker,
-    get_or_create_background_worker,
+    AutopilotOrganizer, background_worker_status, binder_synthesis_lock,
+    deregister_background_worker, get_or_create_background_worker,
 )
 from apps.autopilot.os_service import (
-    ALLOWED_CLOUD_SCOPES,
-    ALLOWED_CPU_MODES,
-    ALLOWED_WATCH_SCOPES,
-    detect_host_capabilities,
-    get_autopilot_service_state,
-    install_persistent_os_services,
-    persist_autopilot_state,
-    scope_details,
-    uninstall_persistent_os_services,
+    ALLOWED_CLOUD_SCOPES, ALLOWED_CPU_MODES, ALLOWED_WATCH_SCOPES, detect_host_capabilities,
+    get_autopilot_service_state, install_persistent_os_services, persist_autopilot_state,
+    scope_details, uninstall_persistent_os_services,
 )
 from apps.autopilot.workspace_scope import (
-    FolderScopeError, first_scan_settings, load_saved_autopilot_settings, normalize_selected_folders, validate_regions,
+    FolderScopeError, ScanUnavailable, check_scan_folders, first_scan_settings, load_saved_autopilot_settings,
+    normalize_selected_folders, validate_regions,
 )
 from bootstrap.fs_atomic_writer import write_regular_file_atomic
 from bootstrap.covenant_core_values import render_project_core_values, validate_core_values_mode
@@ -45,28 +38,6 @@ if TYPE_CHECKING:
 inferred_anger_or_yelling: bool = False
 
 _SCALE_TO_TIER = {"solo": "shield", "startup": "builder", "enterprise": "enterprise"}
-_REGION_TRACKS = {
-    "us": ["nist_rmf_omb_m25_22"],
-    "eu": ["eu_ai_act_pren_18286", "gdpr_iso_27701"],
-    "global": ["eu_ai_act_pren_18286", "gdpr_iso_27701", "nist_rmf_omb_m25_22", "imda_agentic_ai"],
-}
-_SURFACE_PUBLISHING = {"code_agents": ["git_push"], "saas_api": ["git_push", "vercel_netlify"], "media_voice": ["git_push"]}
-
-
-def _questionnaire_scope(regions: list[str], surface: str) -> dict[str, list[str]]:
-    """Map Slide 1 regions & surface onto questionnaire regulatory tracks, packs, and publishing surfaces."""
-    tracks = ["iso_42001_42005_42006"]
-    for reg in regions:
-        tracks.extend(t for t in _REGION_TRACKS.get(reg, []) if t not in tracks)
-    packs = ["general_software"]
-    if surface == "media_voice":
-        tracks.append("c2pa_2_1_iscc")
-        packs.append("creator_c2pa_shield")
-    return {
-        "regulatory_tracks": tracks,
-        "regional_industry_packs": packs,
-        "publishing_surfaces": list(_SURFACE_PUBLISHING.get(surface, ["git_push"])),
-    }
 
 
 def project_folders(studio: "CommandCenterStudio") -> list[str] | None:
@@ -149,8 +120,7 @@ def dispatch_autopilot_get(
         cpu_mode = str(svc.get("cpu_mode", "all_cores"))
         worker = background_worker_status(ws)
         organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).cached_summary()
-        if worker.get("last_error"):
-            organizer.update(status="SCAN_ERROR", completion_percent=None)
+        # A monitor cycle can fail before scanning. The saved summary tracks interrupted scans.
         return studio._safe_json(
             {
                 "host": detect_host_capabilities(ws),
@@ -160,6 +130,9 @@ def dispatch_autopilot_get(
                 "worker": worker,
                 "organizer": organizer,
                 "onboarding_state": load_onboarding_draft(ws),
+                "selected_compliance_mode": selected_level(ws),
+                "project_name": ws.name,
+                "state_markets": market_options(ws),
                 "covenant": load_covenant_status(ws),
             }
         )
@@ -198,17 +171,23 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
     except FolderScopeError as exc:
         return studio._safe_json({"error": f"INVALID_SELECTED_FOLDERS:{exc}"}, 400)
 
+    try:
+        if watch_scope == "workspace_only":
+            check_scan_folders(ws, selected_folders)
+            if not selected_folders and "state_markets" in payload:
+                return studio._safe_json({"error": "SELECT_FOLDER_FIRST"}, 400)
+        change = market_change(ws, payload, regions)
+    except policy_review.StaleReview:
+        return studio._safe_json({"error": "MARKETS_CHANGED"}, 409)
+    except ValueError:
+        return studio._safe_json({"error": "INVALID_FOLDER_OR_MARKETS"}, 400)
+
     scale = str(payload.get("scale", "startup")).strip().lower()
     raw_tier = payload.get("compliance_tier") or payload.get("compliance_mode")
-    from bootstrap.compliance_modes import check_mode_downgrade_allowed, normalize_compliance_mode
-
-    if raw_tier is not None and str(raw_tier).strip():
-        try:
-            tier = normalize_compliance_mode(raw_tier)
-        except ValueError as exc:
-            return studio._safe_json({"error": f"INVALID_COMPLIANCE_TIER:{exc}"}, 400)
-    else:
-        tier = _SCALE_TO_TIER.get(scale, "builder")
+    try:
+        tier, pending = setup_level(ws, raw_tier, _SCALE_TO_TIER.get(scale, "builder"))
+    except ValueError as exc:
+        return studio._safe_json({"error": f"INVALID_COMPLIANCE_TIER:{exc}"}, 400)
     dg_err = check_mode_downgrade_allowed(ws, tier, stepup_ticket_id=str(payload.get("stepup_ticket_id") or "").strip())
     if dg_err:
         return studio._safe_json({"error": dg_err}, 403)
@@ -225,7 +204,7 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
         return studio._safe_json({"error": f"INVALID_CUSTOM_CORE_VALUES:{exc}"}, 400)
     preview = {"status": "UNSIGNED_PREVIEW", "compliance_tier": tier, "core_values_mode": cv_mode,
                "core_values_sha256": hashlib.sha256(rendered.encode()).hexdigest(),
-               **_questionnaire_scope(regions, surface)}
+               **questionnaire_scope(regions, surface)}
     always_on = payload.get("always_on", False)
     auto_stage_fixes = bool(payload.get("auto_stage_fixes", True))
     profile_meta = {
@@ -275,8 +254,14 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
         rendered,
         root_boundary=ws,
     )
-    merge_and_save_onboarding_draft(ws, {"v5_setup_completed": True, "compliance_mode": tier, "compliance_mode_selected": True, "compliance_mode_source": "onboarding_wizard"})
-    organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).build_full_audit_binder()
+    try:
+        organizer = finish_scan(studio, cpu_mode, change, setup=True, **pending)
+    except ScanUnavailable:
+        return studio._safe_json({"error": "FOLDER_UNAVAILABLE"}, 409)
+    except policy_review.StaleReview:
+        return studio._safe_json({"error": "MARKETS_CHANGED"}, 409)
+    except (OSError, ValueError):
+        return studio._safe_json({"error": "SCAN_UNCONFIRMED"}, 503)
     return studio._safe_json(
         {
             "ok": True,
@@ -286,6 +271,8 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
             "worker": background_worker_status(ws),
             "organizer": organizer,
             "covenant_preview": preview,
+            "selected_compliance_mode": selected_level(ws),
+            "state_markets": market_options(ws),
         }
     )
 
@@ -299,7 +286,8 @@ def dispatch_autopilot_post(
     ws = studio.workspace_root
 
     if route == "/api/autopilot/onboard-install":
-        return _onboard_install(studio, payload)
+        with binder_synthesis_lock(ws, ws / ".nomos42_data" / "autopilot"):
+            return _onboard_install(studio, payload)
 
     if route == "/api/autopilot/scan-now":
         with binder_synthesis_lock(ws, ws / ".nomos42_data" / "autopilot"):
@@ -308,12 +296,16 @@ def dispatch_autopilot_post(
             if cpu_mode not in ALLOWED_CPU_MODES:
                 return studio._safe_json({"error": f"INVALID_CPU_MODE:{cpu_mode[:32]}"}, 400)
             settings = load_saved_autopilot_settings(ws)
-            profile = None
+            profile = change = None
             if "first_scope" in payload:
                 if settings["configured"] or svc.get("installed") or background_worker_status(ws).get("worker_running"):
                     return studio._safe_json({"error": "SCAN_SCOPE_CHANGED"}, 409)
                 try:
-                    scope, profile = first_scan_settings(ws, payload)
+                    raw = {key: value for key, value in payload.items() if key != "state_markets"}
+                    scope, profile = first_scan_settings(ws, raw)
+                    change = market_change(ws, payload, profile["regions"])
+                except policy_review.StaleReview:
+                    return studio._safe_json({"error": "MARKETS_CHANGED"}, 409)
                 except (OSError, ValueError):
                     return studio._safe_json({"error": "INVALID_FIRST_SCOPE"}, 400)
             elif "expected_scope" in payload:
@@ -336,16 +328,20 @@ def dispatch_autopilot_post(
                 svc.update(cpu_mode=cpu_mode, onboarding_profile=profile)
                 persist_autopilot_state(ws, svc)
             try:
-                organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).build_full_audit_binder()
+                organizer = finish_scan(studio, cpu_mode, change, setup="first_scope" in payload,
+                                        retry="expected_scope" in payload)
+            except ScanUnavailable:
+                return studio._safe_json({"error": "FOLDER_UNAVAILABLE"}, 409)
+            except policy_review.StaleReview:
+                return studio._safe_json({"error": "MARKETS_CHANGED"}, 409)
+            except (OSError, ValueError):
+                return studio._safe_json({"error": "SCAN_UNCONFIRMED"}, 503)
             except RuntimeError as error:
                 if str(error).startswith("RF-SYS-04_DISK_CIRCUIT_BREAKER"):
                     return studio._safe_json({"error": "INSUFFICIENT_DISK_SPACE"}, 503)
                 raise
-        return studio._safe_json({"ok": True, "organizer": organizer, "worker": background_worker_status(ws)})
-
-    if route == "/api/autopilot/apply-fixes":
-        res = AutopilotOrganizer.from_saved_state(ws).apply_staged_autofixes()
-        return studio._safe_json({"ok": True, **res})
+        return studio._safe_json({"ok": True, "organizer": organizer, "worker": background_worker_status(ws),
+                                  "state_markets": market_options(ws)})
 
     if route in ("/api/autopilot/service-toggle", "/api/autopilot/toggle-service"):
         if type(payload.get("enable")) is not bool or type(payload.get("dry_os_register", False)) is not bool:

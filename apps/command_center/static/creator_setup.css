@@ -5,19 +5,19 @@
   flex-wrap: wrap;
   gap: 10px;
   padding: 12px 0;
-  border-top: 1px solid #38546d;
+  border-top: 1px solid var(--border);
 }
 #setup-guide .editor-option small {
   display: block;
-  color: #b8cfe3;
-  font-size: 13px;
+  color: var(--fg-muted);
+  font-size: var(--type-body);
 }
 #setup-guide .editor-setup code {
   display: block;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #081b29;
-  color: #9ae9d6;
+  background: var(--bg-primary);
+  color: var(--accent-sky);
   overflow-wrap: anywhere;
 }
 #setup-guide .editor-setup .guide-actions { margin-top: 16px; }

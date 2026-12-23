@@ -8,13 +8,15 @@ A fix is promoted into `.nomos42_data/autopilot/applied_fixes/` only; project so
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import difflib
 import hashlib
 import json
 import re
 from typing import Any
 
-from apps.autopilot.binder_organizer import _SYNTHESIS_LOCK, AutopilotOrganizer
+from apps.autopilot.binder_organizer import _SYNTHESIS_LOCK, AutopilotOrganizer, binder_synthesis_lock
+from apps.autopilot.workspace_scope import ScanUnavailable, load_saved_autopilot_settings, require_exportable
 from bootstrap.fs_atomic_writer import write_regular_file_atomic
 from engine.exporters import EvidenceExporter
 from engine.integrity_ledger import compute_rfc6962_merkle_root
@@ -61,10 +63,22 @@ def _find_worm_binding(doc: Any) -> dict[str, Any] | None:
     return _find_worm_binding(nested) if isinstance(nested, dict) else None
 
 
+@contextmanager
+def studio_binder(root):
+    """Use only the current saved selection, under the same lock as setup and scans."""
+    with binder_synthesis_lock(root, root / ".nomos42_data" / "autopilot"):
+        if not load_saved_autopilot_settings(root)["configured"]:
+            raise ScanUnavailable("SCAN_REQUIRED")
+        organizer = AutopilotOrganizer.from_saved_state(root)
+        summary = organizer.cached_summary()
+        require_exportable(summary)
+        yield organizer, summary
+
+
 def inspect_deliverable(organizer: AutopilotOrganizer, doc_id: str) -> tuple[int, dict[str, Any]]:
     """Return one deliverable's text, re-computed digest, Merkle proof, and recorded WORM binding."""
     with _SYNTHESIS_LOCK:
-        summary = organizer.get_cached_or_build_summary()
+        summary = organizer.cached_summary()
         items = [i for i in summary.get("binder_deliverables", []) if isinstance(i, dict)]
         match = next((i for i in items if i.get("filename") == doc_id), None)
         if match is None:
@@ -108,7 +122,7 @@ def inspect_deliverable(organizer: AutopilotOrganizer, doc_id: str) -> tuple[int
 
 
 def _find_fix(organizer: AutopilotOrganizer, fix_id: str) -> dict[str, Any] | None:
-    fixes = organizer.get_cached_or_build_summary().get("staged_fixes", [])
+    fixes = organizer.cached_summary().get("staged_fixes", [])
     return next((f for f in fixes if isinstance(f, dict) and f.get("fix_id") == fix_id), None)
 
 
