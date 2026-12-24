@@ -1,5 +1,5 @@
 # Homebrew cask template for CompliAhead Studio v23.0.2.
-# sha256 is an all-zero placeholder until release Stage 3: replace it with the digest of the notarized, stapled DMG
+# sha256 holds the verified v23.0.2 universal DMG digest; on future releases replace at Stage 3 with the digest of the notarized, stapled DMG
 # (`scripts/category_b_desktop_notarize.py verify-post-sign`, then `render-homebrew --version V --sha256 H --url U`).
 # `render-homebrew` refuses an all-zero value, so this template cannot be rendered for submission unchanged.
 # Digest update (Stage 3, after verify-post-sign): from the repository root run
@@ -10,7 +10,7 @@
 # any other name is refused with ARTIFACT_NAME_MISMATCH, so the DMG and the MSI cannot be swapped.
 cask "compliahead-studio" do
   version "23.0.2"
-  sha256 "11b8f647b9c711734fb2f2ea9e8c105968a2b49d40130b6280f9be79f4fca051"
+  sha256 "d280134a7ad118223b46a6a51f6c2f7d7baaae270fae47d5f1464bde4e1d9489"
 
   url "https://github.com/jeffmichaeljohnson-tech/compliahead/releases/download/v#{version}/CompliAhead_#{version}_universal.dmg"
   name "CompliAhead Studio"
