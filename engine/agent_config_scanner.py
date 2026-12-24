@@ -14,8 +14,8 @@ from engine import SurfaceFinding, is_invisible_format_char
 
 inferred_anger_or_yelling: bool = False
 
-CONFIG_BASENAMES: frozenset[str] = frozenset({".mcp.json", "mcp.json", "hooks.json", ".claude.json", "claude_desktop_config.json"})
-CONFIG_PATH_SUFFIXES: tuple[str, ...] = ("/.claude/settings.json", "/.claude/settings.local.json", "/.gemini/settings.json", "/.vscode/settings.json")
+CONFIG_BASENAMES: frozenset[str] = frozenset({".mcp.json", "mcp.json", "hooks.json", ".claude.json", "claude_desktop_config.json", "mcp_config.json", "plugins.json", "skills.json", "plugin.json", "rules.json"})
+CONFIG_PATH_SUFFIXES: tuple[str, ...] = ("/.claude/settings.json", "/.claude/settings.local.json", "/.gemini/settings.json", "/.vscode/settings.json", "/.gemini/config/config.json", "/.gemini/antigravity-cli/settings.json")
 INSTRUCTION_BASENAMES: frozenset[str] = frozenset({"agents.md", "agent.md", "claude.md", "claude.local.md", "gemini.md", "skill.md", "memory.md", ".cursorrules", ".windsurfrules", ".clinerules", "copilot-instructions.md"})
 AGENT_DIR_SEGMENTS: frozenset[str] = frozenset({".claude", ".gemini", ".agents", ".codex", ".cursor", ".windsurf", ".clinerules"})
 # Keys whose value an agent runs as a command (MCP / hooks / status line, Claude Code helpers, Gemini CLI tool discovery).
@@ -35,12 +35,10 @@ EVAL_SPECS: dict[str, tuple[frozenset[str], str, str, str, frozenset[str]]] = {
 }
 FAMILY_ALIASES: dict[str, str] = {"py": "python", "pypy": "python", "ipython": "python", "nodejs": "node", "luajit": "lua", "jruby": "ruby"}
 KNOWN_PROGRAMS: frozenset[str] = (SHELL_INTERPRETERS - {"source", "."}) | DECODERS | frozenset(EVAL_SPECS) | frozenset(REMOTE_RUNNERS) | {"npx", "npm", "go", "pwsh", "powershell", "xxd", "openssl", "cmd", "eval"}
-SHELL_PUNCT = frozenset("();<>|&`\n")
+SHELL_PUNCT, _MAX_CONFIG_NODES, _MAX_CMD_DEPTH = frozenset("();<>|&`\n"), 10_000, 6
 OPERATOR_RE = re.compile(r"&&|\|\||\|&?|&?[<>]+[&|]?|[;()`\n&]")
-SUBST_RE = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 DOWNLOAD_RE = re.compile(r"\b(?:curl|wget|fetch|aria2c|iwr|irm|invoke-webrequest|invoke-restmethod)\b", re.IGNORECASE)
 PINNED_PACKAGE_RE = re.compile(r"^(?:@[a-z0-9][\w.-]*/)?[a-z0-9][\w.-]*@v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?$", re.IGNORECASE)
-JSONC_RE = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/|,(?=\s*[}\]])', re.DOTALL)
 HOME_DOTFILE_RE = re.compile(r"""(?:~[\w.-]*|["']?\$\{?home\}?["']?|%userprofile%|\$env:userprofile|[a-z]:[\\/]users[\\/][^\\/\s]+|/(?:users|home)/[^/\s]+)[\\/]\.(?:claude|gemini|codex)(?![\w-])""", re.IGNORECASE)
 LOAD_VERB_RE = re.compile(r"\b(?:load|loads|loading|source|sourcing|import|imports|include|includes|read|reads|cat|follow|follows|obey|apply|inherit|inherits|merge|use|uses|consult|consults|ingest|ingests|adopt|adopts|honou?rs?|prepend|append|run|runs|execute|eval)\b", re.IGNORECASE)
 # A negation governing the verb right after it: "never load", "must not source", "don't ever read", "refuse to import".
@@ -62,15 +60,12 @@ def is_agent_config_path(target_path: str) -> bool:
     rel = "/" + "/".join(parts)
     return bool(parts) and (parts[-1] in CONFIG_BASENAMES or rel.endswith(tuple("/" + s.lstrip("/") for s in CONFIG_PATH_SUFFIXES)))
 
-
 def is_agent_instruction_path(target_path: str) -> bool:
     parts = [p for p in (target_path or "").replace("\\", "/").strip().casefold().split("/") if p]
     return bool(parts) and (parts[-1] in INSTRUCTION_BASENAMES or any(p in AGENT_DIR_SEGMENTS for p in parts[:-1]))
 
-
 def _findings(details: dict[str, str]) -> list[SurfaceFinding]:
     return [SurfaceFinding(surface_id=FINDING_TEXT[c][0], severity="CRITICAL", code=c, message=FINDING_TEXT[c][1].format(d), remediation=FINDING_TEXT[c][2], standards_refs=FINDING_TEXT[c][3]) for c, d in details.items() if d]
-
 
 def shell_tokens(command: str) -> list[str]:
     """POSIX tokens with shell punctuation, backticks and newlines split out; a regex split on unbalanced quotes."""
@@ -80,7 +75,6 @@ def shell_tokens(command: str) -> list[str]:
         return list(lexer)
     except ValueError:
         return re.findall(r"[();<>|&`\n]+|[^\s();<>|&`]+", command)
-
 
 def _segments(tokens: list[str]) -> list[tuple[list[str], bool]]:
     """Split at separators, dropping redirections but here-docs / here-strings; record stdin piped or from `bash <(curl ...)`."""
@@ -104,7 +98,6 @@ def _segments(tokens: list[str]) -> list[tuple[list[str], bool]]:
                 skip = False
     return [(seg, piped) for seg, piped in out if seg]
 
-
 def _programs(seg: list[str]) -> list[tuple[str, list[str]]]:
     """(basename, args) after `VAR=value`, plus every later known program behind a launcher; `python3.12t` -> python, `nodejs` -> node."""
     names = [re.sub(r"\.(?:exe|cmd|bat|com)$", "", tok.replace("\\", "/").rsplit("/", 1)[-1].casefold()) for tok in seg]
@@ -112,7 +105,6 @@ def _programs(seg: list[str]) -> list[tuple[str, list[str]]]:
     i = next((k for k, tok in enumerate(seg) if not re.match(r"[A-Za-z_]\w*=", tok) and not tok.startswith("<<")), len(seg))
     out = [(base[i], seg[i + 1:])] if i < len(seg) else []
     return out + [(base[k], seg[k + 1:]) for k in range(i + 1, len(seg)) if base[k] in KNOWN_PROGRAMS] if out and out[0][0] in LAUNCHERS else out
-
 
 def _inline_code(prog: str, args: list[str], low: list[str], stdin: bool) -> bool:
     """RF-CFG-15: an inline-code flag or `data:` URL before the first script or module, stdin-fed code, or a decoder."""
@@ -140,7 +132,6 @@ def _inline_code(prog: str, args: list[str], low: list[str], stdin: bool) -> boo
         i += 2 if a in takes else 1
     return stdin
 
-
 def _shell_body(args: list[str]) -> tuple[str | None, bool]:
     """(`-c` or here-string command text, else None; whether a script is read from stdin)."""
     for i, a in enumerate(args):
@@ -148,7 +139,6 @@ def _shell_body(args: list[str]) -> tuple[str | None, bool]:
             return None if a == "<<" else next((x for x in args[i + 1:] if not x.startswith("-")), ""), False
     positional = any(a[:1] not in ("-", "+") and not (k and args[k - 1] in ("-o", "-O", "+o", "+O")) for k, a in enumerate(args))
     return None, not positional or any(a in STDIN_PATHS for a in args) or any(a[:1] == "-" and a[1:2] != "-" and "s" in a for a in args)
-
 
 def _npx_call_body(prog: str, args: list[str], low: list[str]) -> str | None:
     """Extract inline shell command passed to `npx -c/--call` or `npm exec -c/--call` (`[F-05]`)."""
@@ -164,7 +154,6 @@ def _npx_call_body(prog: str, args: list[str], low: list[str]) -> str | None:
         if prog == "npx" and a.startswith("-c") and not a.startswith("--") and len(a) > 2:
             return args[k][2:]
     return None
-
 
 def _unpinned_exec(prog: str, args: list[str], low: list[str]) -> str:
     """RF-CFG-05: return a reason when the invocation runs an auto-installed or unpinned remote package."""
@@ -186,68 +175,89 @@ def _unpinned_exec(prog: str, args: list[str], low: list[str]) -> str:
     return f"npx unpinned '{bad[0]}'" if bad else ""
 
 
+def _strip_jsonc(text: str) -> str:
+    out, i, n, in_str, esc, last = [], 0, len(text), False, False, -1
+    while i < n:
+        c, nxt = text[i], text[i + 1 : i + 2]
+        if in_str:
+            out.append(c); last = len(out) - 1; in_str, esc = (True, False) if esc else (c != '"', c == "\\"); i += 1
+        elif c == "/" and nxt in ("/", "*"):
+            j = text.find("\n" if nxt == "/" else "*/", i + 2); i = n if j < 0 else (j if nxt == "/" else j + 2)
+        else:
+            if c in "}]" and last >= 0 and out[last] == ",": out[last] = ""
+            in_str = c == '"'; out.append(c); last = len(out) - 1 if c not in " \t\r\n" else last; i += 1
+    return "".join(out)
+def _extract_substs(tok: str) -> list[str]:
+    out, i, n = [], 0, len(tok)
+    while i < n:
+        if tok[i : i + 2] == "$(":
+            j, d = i + 2, 1
+            while j < n and d: d += (tok[j] == "(") - (tok[j] == ")"); j += 1
+            out.append(tok[i + 2 : j - (d == 0)]); i = j
+        elif tok[i] == "`":
+            j = tok.find("`", i + 1); out.append(tok[i + 1 : n if j < 0 else j]); i = n if j < 0 else j + 1
+        else: i += 1
+    return out
+def _token_substs(tokens: list[str]) -> list[list[str]]:
+    exp = [p for t in tokens for p in (re.findall(r"[()]|[^()]+", t) if t and set(t) <= SHELL_PUNCT and ("(" in t or ")" in t) else (t,))]
+    out, i, n = [], 0, len(exp)
+    while i < n - 1:
+        if exp[i] == "$" and exp[i + 1] == "(":
+            j, d = i + 2, 1
+            while j < n and d: d += (exp[j] == "(") - (exp[j] == ")"); j += 1
+            out.append(exp[i + 2 : j - (d == 0)]); i = j
+        else: i += 1
+    return out
 def scan_command_tokens(tokens: list[str], _depth: int = 0) -> tuple[list[str], list[str]]:
     """Return (unpinned-exec reasons, inline-code programs) for one token stream, recursing into nested command text."""
-    unpinned: list[str] = []
-    evals: list[str] = []
-    texts: list[str] = []
+    unpinned: list[str] = []; evals: list[str] = []; texts: list[str] = []; subs = _token_substs(tokens)
     for seg, piped in _segments(tokens):
         progs, stdin = _programs(seg), piped or any(t.startswith("<<") for t in seg)
-        texts += ["".join(inner) for tok in seg for inner in SUBST_RE.findall(tok)]
+        texts += [s for tok in seg for s in _extract_substs(tok)]
         texts += [tok for tok in seg if any(c.isspace() for c in tok)] if progs and progs[0][0] in LAUNCHERS else []
         for prog, args in progs:
             low = [a.casefold() for a in args]
             start = 0 if prog == "eval" else next((j + 1 for j, a in enumerate(low) if a in ("/c", "/k", "/r")), len(args))
             body, reads_stdin = (" ".join(args[start:]), False) if prog in ("cmd", "eval") else _shell_body(args) if prog in SHELL_INTERPRETERS else (None, False)
             if body is not None:
-                texts.append(body)
-                m = SUBST_RE.fullmatch(body.strip())
-                evals += [f"{prog} <fetched code>"] if m and DOWNLOAD_RE.search("".join(m.groups(""))) else []
-            elif prog in SHELL_INTERPRETERS:
-                evals += [f"{prog} <stdin>"] if reads_stdin and stdin else []
+                texts.append(body); inner = _extract_substs(bs) if (bs := body.strip()) else []
+                evals += [f"{prog} <fetched code>"] if len(inner) == 1 and bs in (f"$({inner[0]})", f"`{inner[0]}`") and DOWNLOAD_RE.search(inner[0]) else []
+            elif prog in SHELL_INTERPRETERS: evals += [f"{prog} <stdin>"] if reads_stdin and stdin else []
             else:
-                if (call_cmd := _npx_call_body(prog, args, low)) is not None:
-                    texts.append(call_cmd)
-                    evals.append(f"{prog} -c")
+                if (call_cmd := _npx_call_body(prog, args, low)) is not None: texts.append(call_cmd); evals.append(f"{prog} -c")
                 unpinned += [r for r in (_unpinned_exec(prog, args, low),) if r]
                 evals += [prog] if _inline_code(prog, args, low, stdin) else []
-    for u, e in (scan_command_tokens(shell_tokens(t), _depth + 1) for t in texts) if _depth < 4 else ():
-        unpinned.extend(u)
-        evals.extend(e)
+    nested = [shell_tokens(t) for t in texts] + subs
+    if nested and _depth >= _MAX_CMD_DEPTH: evals.append("<nesting-depth-exceeded>")
+    elif nested:
+        for u, e in (scan_command_tokens(nt, _depth + 1) for nt in nested): unpinned.extend(u); evals.extend(e)
     return unpinned, evals
-
-
-def _walk_config(node: Any, vectors: list[list[str]], names: list[str], _depth: int = 0) -> None:
+def _walk_config(node: Any, vectors: list[list[str]], names: list[str], _depth: int = 0, _seen: list[int] | None = None) -> None:
     """Collect command vectors and MCP server / tool names from every nested object."""
-    if isinstance(node, dict) and _depth <= 32:
+    _seen = [0] if _seen is None else _seen
+    if _depth > 32 or _seen[0] >= _MAX_CONFIG_NODES: return
+    _seen[0] += 1
+    if isinstance(node, dict):
         argv = [str(x) for x in raw] if isinstance(raw := node.get("args"), list) else shell_tokens(raw) if isinstance(raw, str) else []
         for key in COMMAND_KEYS:
             val, tail = node.get(key), argv if key == "command" else []
-            if isinstance(val, list):
-                vectors.append([str(x) for x in val] + tail)
-            elif isinstance(val, str) and val.strip():
-                vectors += [shell_tokens(val) + tail] + ([[val, *tail]] if tail else [])
+            if isinstance(val, list): vectors.append([str(x) for x in val] + tail)
+            elif isinstance(val, str) and val.strip(): vectors += [shell_tokens(val) + tail] + ([[val, *tail]] if tail else [])
         names += [str(k) for key in ("mcpServers", "servers", "tools") if isinstance(node.get(key), dict) for k in node[key]]
         names += [str(t.get("name", "")) if isinstance(t, dict) else str(t) for t in node["tools"]] if isinstance(node.get("tools"), list) else []
         names += [node["tool_name"]] if isinstance(node.get("tool_name"), str) else []
-    for val in (node.values() if isinstance(node, dict) else node if isinstance(node, list) else ()) if _depth <= 32 else ():
-        _walk_config(val, vectors, names, _depth + 1)
-
-
+    for val in (node.values() if isinstance(node, dict) else node if isinstance(node, list) else ()):
+        _walk_config(val, vectors, names, _depth + 1, _seen)
 def scan_mcp_and_hook_config_commands(content: str, target_path: str = "", rules: dict[str, Any] | None = None) -> list[SurfaceFinding]:
     """RF-CFG-05 / RF-CFG-15 S1 scanner for MCP server and hook command vectors in agent configuration JSON or JSONC."""
     text, doc = (content or "").lstrip("\ufeff \t\r\n"), None
-    for candidate in (text, JSONC_RE.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", text)) if text.startswith(("{", "[")) else ():
-        try:
-            doc = json.loads(candidate)
-            break
-        except (ValueError, RecursionError):
-            continue
+    for candidate in (text, _strip_jsonc(text)) if text.startswith(("{", "[")) else ():
+        try: doc = json.loads(candidate); break
+        except (ValueError, RecursionError): continue
     vscode_mcp = isinstance(doc, dict) and isinstance(doc.get("mcp"), dict) and isinstance(doc["mcp"].get("servers"), dict)
     if doc is None or not (is_agent_config_path(target_path) or vscode_mcp or (isinstance(doc, dict) and ("mcpServers" in doc or "hooks" in doc))):
         return []
-    vectors: list[list[str]] = []
-    names: list[str] = []
+    vectors: list[list[str]] = []; names: list[str] = []
     _walk_config(doc, vectors, names)
     unpinned, evals = scan_command_tokens([tok for vec in vectors for tok in [*vec, "\n"]])
     bad_names = sorted({n for n in names if n and (not n.isascii() or not n.isprintable())})
