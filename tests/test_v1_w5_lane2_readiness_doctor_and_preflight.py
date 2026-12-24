@@ -332,7 +332,7 @@ class TestRegistryCliWiringAndHygiene(unittest.TestCase):
         for d in (srv, sub):
             self.assertEqual((d["name"], d["version"], d["remotes"][0]["url"]), ("org.compliahead/compliahead", "23.0.2", "https://compliahead.org/mcp"))
             self.assertEqual((d["repository"], d["packages"][0]["identifier"]), ({"url": "https://github.com/jeffmichaeljohnson-tech/compliahead", "source": "github"}, "compliahead"))
-        self.assertEqual(srv["transports"], [{"type": "stdio", "command": "python3", "args": ["-I", "mcp/compliahead_mcp_server.py"]},
+        self.assertEqual(srv["transports"], [{"type": "stdio", "command": "python3", "args": ["-I", "-m", "compliahead_mcp.compliahead_mcp_server"]},
                                              {"type": "streamable-http", "url": "https://compliahead.org/mcp"}])
         proc = subprocess.run([PY, "-I", str(ROOT / "bootstrap/brand_sync.py"), "--check"], capture_output=True, text=True, timeout=120, check=False)
         self.assertEqual(proc.returncode, 0, proc.stdout[-1500:] + proc.stderr[-1500:])

@@ -179,11 +179,11 @@ class TestPublicManifestsPointAtCompliaheadEntrypoint(unittest.TestCase):
         self.assertEqual((man["server"]["entry_point"], man["server"]["mcp_config"]["args"]), (ENTRY, ["-I", "${__dirname}/" + ENTRY]))
         self.assertEqual(_json(ROOT / "gemini-extension.json")["mcpServers"]["compliahead"]["args"], ["-I", "${extensionPath}/" + ENTRY])
         srv = _json(ROOT / "platforms/mcp_registry/server.json")
-        self.assertEqual(srv["transports"][0]["args"], ["-I", ENTRY])
+        self.assertEqual(srv["transports"][0]["args"], ["-I", "-m", "compliahead_mcp.compliahead_mcp_server"])
         for doc in (srv, _json(ROOT / "platforms/mcp_registry/registry_submission.server.json")):
             self.assertEqual(doc["packages"][0]["runtimeArguments"][2]["value"], "compliahead_mcp.compliahead_mcp_server")
         smithery = (ROOT / "platforms/mcp_registry/smithery.yaml").read_text(encoding="utf-8")
-        self.assertEqual((smithery.count(f'- "{ENTRY}"'), smithery.count("nomos_mcp_server")), (2, 0))
+        self.assertEqual((smithery.count('- "compliahead_mcp.compliahead_mcp_server"'), smithery.count("nomos_mcp_server")), (2, 0))
         self.assertIn('repository: "https://github.com/jeffmichaeljohnson-tech/compliahead"\n', smithery)
 
     def test_plugin_mcp_configs_readmes_workflow_and_deeplink(self) -> None:
