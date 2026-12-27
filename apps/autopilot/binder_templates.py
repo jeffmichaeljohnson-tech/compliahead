@@ -15,7 +15,7 @@ from typing import Any, Callable, Union
 from arena.jcs_and_tsa import verify_rfc3161_timestamp_response_der
 from engine.p256_verify import normalize_authority_pub, sign_with_authority
 
-from apps.autopilot.project_evidence import HTML_DRAFT, public_manifest, reported_scan_counts, validate_report_files
+from apps.autopilot.project_evidence import HTML_DRAFT, public_manifest, validate_report_files
 from apps.autopilot.workspace_scope import ScanUnavailable
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from platforms.marketplaces_and_oems.partner_oem_connectors import PartnerOEMConnectors

@@ -16,16 +16,18 @@ import json
 import urllib.parse
 from typing import Any, ClassVar
 
-from apps.verification.loopback_http_guard import LoopbackHttpSecurityGuard
+from apps.verification.loopback_http_guard import (
+    DUP_GUARDED_HEADERS,
+    MAX_JSON_NESTING,
+    LoopbackHttpSecurityGuard,
+    check_json_nesting_depth,
+    parse_bounded_content_length,
+)
 from platforms.agent_ecosystems.mcp_studio_assets import API_CSP
 
 inferred_anger_or_yelling: bool = False
 
-DUP_GUARDED_HEADERS: tuple[str, ...] = (
-    "Content-Length", "Host", "Origin", "Authorization", "Content-Type", "X-CompliAhead-CSRF", "X-Nomos-CSRF", "X-Telegram-Init-Data", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest",
-)
 MAX_BODY_BYTES: int = 262_144
-MAX_JSON_NESTING: int = 64
 
 
 class GuardedJsonHandlerBase(http.server.BaseHTTPRequestHandler):
@@ -63,16 +65,9 @@ class GuardedJsonHandlerBase(http.server.BaseHTTPRequestHandler):
     def _read_body(self) -> bytes | None:
         if not self._check_header_framing():
             return None
-        raw_cl = (self.headers.get("Content-Length") or "0").strip()
-        if not raw_cl.isascii() or len(raw_cl) > 18 or not (raw_cl.isdigit() or (raw_cl.startswith("-") and raw_cl[1:].isdigit())):
-            self._send_json(400, {"error": "INVALID_CONTENT_LENGTH"})
-            return None
-        length = int(raw_cl)
-        if length < 0:
-            self._send_json(400, {"error": "NEGATIVE_CONTENT_LENGTH"})
-            return None
-        if length > self.max_body_bytes:
-            self._send_json(413, {"error": f"PAYLOAD_TOO_LARGE:{length}>{self.max_body_bytes}"})
+        length, err = parse_bounded_content_length(self.headers, self.max_body_bytes)
+        if err is not None:
+            self._send_json(413 if err.startswith("PAYLOAD_TOO_LARGE") else 400, {"error": err})
             return None
         return self.rfile.read(length) if length > 0 else b""
 
@@ -112,10 +107,7 @@ class GuardedJsonHandlerBase(http.server.BaseHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
             self._send_json(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
             return None
-        level, depth = [payload] if isinstance(payload, (dict, list)) else [], 0
-        while level and depth < MAX_JSON_NESTING:
-            level, depth = [c for n in level for c in (n.values() if isinstance(n, dict) else n) if isinstance(c, (dict, list))], depth + 1
-        if level:
+        if not check_json_nesting_depth(payload, MAX_JSON_NESTING):
             self._send_json(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "JSON_NESTING_TOO_DEEP"}})
             return None
         if not isinstance(payload, dict) and not (allow_list and isinstance(payload, list) and payload and all(isinstance(item, dict) for item in payload)):

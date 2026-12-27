@@ -6,14 +6,17 @@ import hashlib
 import hmac
 import json
 import os
-import stat
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
+from bootstrap.fs_atomic_writer import (
+    read_regular_file_bytes,
+    verify_no_symlink_ancestors,
+    write_regular_file_atomic,
+)
 from bootstrap.fs_file_lock import exclusive_file_lock
 from cloud.https_transport_guard import (
     StrictNoRedirectHandler,
@@ -26,15 +29,7 @@ MAX_RELAY_BYTES = 32_768
 
 
 def read_regular_text(path_str: str) -> str:
-    fp = Path(path_str)
-    verify_no_symlink_ancestors(fp)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(fp, flags), "rb") as fh:
-        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
-            raise PermissionError("INPUT_NOT_REGULAR_FILE")
-        raw = fh.read(MAX_RELAY_BYTES + 1)
-    if len(raw) > MAX_RELAY_BYTES:
-        raise ValueError("INPUT_FILE_TOO_LARGE")
+    raw = read_regular_file_bytes(Path(path_str), max_bytes=MAX_RELAY_BYTES, err_prefix="INPUT")
     return raw.decode("utf-8")
 
 

@@ -12,7 +12,6 @@ from typing import Any
 
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.policy_monitor import policy_location, read_policy_document
-from bootstrap.recon_signatures import IGNORED_SCAN_DIRS as EXCLUDED_WATCH_DIRS
 from bootstrap.repo_recon import (
     _scan_directory_allowed, iter_scan_files, scan_target_project, selected_folder_parts, selected_folder_roots,
 )

@@ -29,7 +29,7 @@ class ScopeTests(unittest.TestCase):
         for folder in ("site", "site/sub", "site-other"):
             directory = self.root / folder
             directory.mkdir()
-            (directory / "file.py").write_text("sample = 1")
+            (directory / "file.py").write_text("sample = 1", encoding="utf-8")
 
     def select(self, *folders):
         persist_autopilot_state(self.root, {"watch_scope": "workspace_only",
@@ -79,11 +79,11 @@ class ScopeTests(unittest.TestCase):
         self.select("site")
         folder = self.root / "site"
         before = compute_scope_mtime_digest(self.root, ["site"], "workspace_only", 1)
-        (folder / ".DS_Store").write_text("metadata")
+        (folder / ".DS_Store").write_text("metadata", encoding="utf-8")
         (folder / "alpha.pyc").write_bytes(b"sample")
         for name in ("build", "dist", ".hidden"):
             (folder / name).mkdir()
-            (folder / name / "privacy.md").write_text("Ignored generated document")
+            (folder / name / "privacy.md").write_text("Ignored generated document", encoding="utf-8")
         with patch("apps.autopilot.workspace_scope.read_policy_document", side_effect=AssertionError("outside scan")):
             self.assertEqual(before, compute_scope_mtime_digest(self.root, ["site"], "workspace_only", 1))
 
@@ -93,7 +93,7 @@ class ScopeTests(unittest.TestCase):
         with patch("apps.autopilot.binder_organizer.compute_scope_mtime_digest", side_effect=bounded):
             worker = AutopilotBackgroundWorker(self.root)
             worker.run_cycle()
-            (folder / "file.py").write_text("import anthropic")
+            (folder / "file.py").write_text("import anthropic", encoding="utf-8")
             worker.run_cycle()
             self.assertEqual(worker.status_dict()["last_error"], "")
             self.assertEqual(worker.status_dict()["metadata_limit"], 20_000)
@@ -127,17 +127,17 @@ class ScopeTests(unittest.TestCase):
         self.select("site")
         worker = AutopilotBackgroundWorker(self.root, watch_scope="all_files")
         first = worker._compute_quick_mtime_signature()
-        (self.root / "site-other/file.py").write_text("sample = 1234")
+        (self.root / "site-other/file.py").write_text("sample = 1234", encoding="utf-8")
         self.assertEqual(first, worker._compute_quick_mtime_signature())
-        (self.root / "site/file.py").write_text("sample = 1234")
+        (self.root / "site/file.py").write_text("sample = 1234", encoding="utf-8")
         self.assertNotEqual(first, worker._compute_quick_mtime_signature())
 
     def test_platform_snapshots_are_separate_and_do_not_supply_project_evidence(self):
         vendor = self.root / "site/policies/platforms/youtube_studio"
         vendor.mkdir(parents=True)
         for name in ("terms.md", "privacy-policy.html"):
-            (vendor / name).write_text("OpenAI and commercial use. Attribution required. Unique sample phrase.")
-        (self.root / "site-other/privacy.txt").write_text("Unselected")
+            (vendor / name).write_text("OpenAI and commercial use. Attribution required. Unique sample phrase.", encoding="utf-8")
+        (self.root / "site-other/privacy.txt").write_text("Unselected", encoding="utf-8")
         scan = scan_target_project(self.root, selected_folders=["site"])
         self.assertFalse(scan["has_privacy_policy"] or scan["has_terms_policy"])
         self.assertNotIn("openai", scan["detected_ai_sdks"])
@@ -147,7 +147,7 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(doc["provider"], "youtube_studio")
             self.assertEqual(doc["topics"], ["attribution", "commercial_use"])
         (self.root / "site/privacy.html").write_text(
-            "<!-- OpenAI --> <script>personal data</script><p>Effective date 2026-12-20</p>")
+            "<!-- OpenAI --> <script>personal data</script><p>Effective date 2026-12-20</p>", encoding="utf-8")
         docs = scan_target_project(self.root, selected_folders=["site"])["policy_documents"]
         project = next(doc for doc in docs if not doc["provider"])
         self.assertFalse(project["ai_mentioned"] or project["data_mentioned"])
@@ -156,7 +156,7 @@ class ScopeTests(unittest.TestCase):
     def test_worker_compares_only_complete_snapshots_and_keeps_changes_in_scope(self):
         self.select("site")
         path = self.root / "site/terms-of-service.txt"
-        path.write_text("First sample")
+        path.write_text("First sample", encoding="utf-8")
         worker = AutopilotBackgroundWorker(self.root)
         def inventory():
             worker.run_cycle()
@@ -168,7 +168,7 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(incomplete["status"], "INCOMPLETE")
         self.assertEqual(incomplete["last_complete"], original["last_complete"])
         self.assertEqual(incomplete["changes"], [])
-        path.write_text("Next sample")
+        path.write_text("Next sample", encoding="utf-8")
         self.assertEqual(inventory()["changes"], [{"event": "updated", "path": "site/terms-of-service.txt"}])
         path.rename(self.root / "site/privacy-notice.md")
         self.assertEqual([item["event"] for item in inventory()["changes"]], ["added", "removed"])
@@ -194,10 +194,10 @@ class ScopeTests(unittest.TestCase):
 
     def test_same_size_policy_edit_after_file_limit_and_unusable_documents(self):
         path = self.root / "site/terms.md"
-        path.write_text("Alpha")
+        path.write_text("Alpha", encoding="utf-8")
         before = path.stat()
         signature = compute_scope_mtime_digest(self.root, max_files=1)
-        path.write_text("Bravo")
+        path.write_text("Bravo", encoding="utf-8")
         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
         self.assertNotEqual(compute_scope_mtime_digest(self.root, max_files=1), signature)
         for data in (b"", b" \n", b"abc\x00xyz", b"x" * 1_048_577):
@@ -236,7 +236,7 @@ class ScopeTests(unittest.TestCase):
         self.select("site")
         state = self.root / ".nomos42_data/autopilot/autopilot_state.json"
         for data in ("{", "{}", "null", '{"watch_scope":"unknown"}'):
-            state.write_text(data)
+            state.write_text(data, encoding="utf-8")
             settings = load_saved_autopilot_settings(self.root)
             self.assertEqual((settings["watch_scope"], settings["selected_folders"]), ("workspace_only", []))
 

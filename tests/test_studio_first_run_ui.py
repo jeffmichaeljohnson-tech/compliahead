@@ -7,22 +7,18 @@ import sys
 import tempfile
 import unittest
 
-STATIC = Path(__file__).resolve().parents[1] / "apps/command_center/static"
-MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-BROWSER = str(MAC_CHROME) if MAC_CHROME.is_file() else shutil.which("chromium") or shutil.which("google-chrome")
-LINUX_CHROME_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tests.studio_browser_support import find_chromium_binary, run_chromium_dom
+
+STATIC = ROOT / "apps/command_center/static"
+BROWSER = find_chromium_binary()
 
 
 def _run_chromium(user_data_dir: Path, url: str, *, window_size: str | None = None, budget_ms: int = 2500, timeout: int = 45) -> subprocess.CompletedProcess[str]:
-    argv = [
-        BROWSER, "--headless=new", *LINUX_CHROME_FLAGS, "--disable-background-networking", "--disable-extensions",
-        "--no-first-run", "--disable-sync", "--no-default-browser-check",
-        "--user-data-dir=" + str(user_data_dir),
-    ]
-    if window_size:
-        argv.append(f"--window-size={window_size}")
-    argv.extend([f"--virtual-time-budget={budget_ms}", "--dump-dom", url])
-    return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    assert BROWSER is not None
+    return run_chromium_dom(BROWSER, user_data_dir, url, window_size=window_size, budget_ms=budget_ms, timeout=timeout)
 
 MOCK = """
 const seen = [], checked = [];

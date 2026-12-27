@@ -51,7 +51,8 @@ class CacheTests(unittest.TestCase):
         with patch.object(media_cache, "save", side_effect=AssertionError):
             live_monitor.tick(self.root)
         self.assertEqual(before, self.cache.stat().st_mtime_ns)
-        self.assertEqual(stat.S_IMODE(self.cache.stat().st_mode), 0o600)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(self.cache.stat().st_mode), 0o600)
         raw = self.cache.read_bytes()
         self.assertEqual(len(raw), 4 * 32)
         for value in (b"collection", b"1.wav", b"private audio", b"receipt", sha256(b"private audio 1").digest()):

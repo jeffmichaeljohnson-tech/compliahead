@@ -30,12 +30,12 @@ class ReleaseChecks(unittest.TestCase):
         self.assertLess(pub.index('cmp "artifacts/$package"'), pub.index("uses: pypa/"))
 
     def test_installer_sources_and_dependencies(self):
-        conf = json.loads((ROOT / "apps/desktop_shell/src-tauri/tauri.conf.json").read_text())
-        cask = (ROOT / "platforms/homebrew/compliahead-studio.rb").read_text()
+        conf = json.loads((ROOT / "apps/desktop_shell/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        cask = (ROOT / "platforms/homebrew/compliahead-studio.rb").read_text(encoding="utf-8")
         self.assertIn(f'app "{conf["productName"]}.app"', cask)
         self.assertIn('depends_on formula: "python"', cask)
         self.assertIn("PackageIdentifier: Python.Python.3.13",
-                      (ROOT / "platforms/winget/CompliAhead.Studio.installer.yaml").read_text())
+                      (ROOT / "platforms/winget/CompliAhead.Studio.installer.yaml").read_text(encoding="utf-8"))
         self.assertIn("rustup target add aarch64-apple-darwin x86_64-apple-darwin", WORKFLOW)
         self.assertIn("--target universal-apple-darwin", WORKFLOW)
         self.assertIn("-verify_arch arm64 x86_64", WORKFLOW)
@@ -93,7 +93,7 @@ class OfflineReleaseSteps(unittest.TestCase):
         wheel.write_bytes(b"tested")
         for passed in (False, True):
             report = dict(clean_room_verified=passed, distributions=dict(wheel_sha256=sha256(b"tested").hexdigest()))
-            (self.base / "fixture.json").write_text(json.dumps(report))
+            (self.base / "fixture.json").write_text(json.dumps(report), encoding="utf-8")
             self.assertEqual(self.run_step(script) == 0, passed)
         wheel.write_bytes(b"changed")
         self.assertNotEqual(self.run_step(script), 0)
@@ -113,15 +113,15 @@ class OfflineReleaseSteps(unittest.TestCase):
         digests = {p.name: sha256(p.read_bytes()).hexdigest() for p in paths}
         report = self.base / "clean-room.json"
         run = lambda: self.run_step(script, PYTHON_BIN=sys.executable)
-        report.write_text(json.dumps(dict(clean_room_verified=True, archive_sha256=digests)))
+        report.write_text(json.dumps(dict(clean_room_verified=True, archive_sha256=digests)), encoding="utf-8")
         self.assertEqual(run(), 0)
         for path in paths:
             path.write_bytes(b"changed")
             self.assertNotEqual(run(), 0, path.name)
             path.write_bytes(path.name.encode())
-        report.write_text(json.dumps(dict(clean_room_verified=False, archive_sha256=digests)))
+        report.write_text(json.dumps(dict(clean_room_verified=False, archive_sha256=digests)), encoding="utf-8")
         self.assertNotEqual(run(), 0)
         paths[-1].unlink()
         digests.pop(paths[-1].name)
-        report.write_text(json.dumps(dict(clean_room_verified=True, archive_sha256=digests)))
+        report.write_text(json.dumps(dict(clean_room_verified=True, archive_sha256=digests)), encoding="utf-8")
         self.assertNotEqual(run(), 0)

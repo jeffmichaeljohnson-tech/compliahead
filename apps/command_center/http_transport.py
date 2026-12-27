@@ -21,7 +21,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from apps.verification.loopback_http_guard import BoundedThreadingHTTPServer
+from apps.verification.loopback_http_guard import (
+    BoundedThreadingHTTPServer,
+    DUP_GUARDED_HEADERS,
+    parse_bounded_content_length,
+)
 
 if TYPE_CHECKING:
     from apps.command_center.server import CommandCenterStudio
@@ -119,7 +123,7 @@ STATIC_ROUTES: dict[str, tuple[str, str]] = {
     "/icon-512.png": ("icon-512.png", "image/png"),
     "/site.webmanifest": ("site.webmanifest", "application/manifest+json; charset=utf-8"),
 }
-_GUARDED_HEADERS = ("Content-Length", "Host", "Origin", "Authorization", "Transfer-Encoding", "X-Nomos-CSRF", "X-CompliAhead-CSRF", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest")
+_GUARDED_HEADERS = DUP_GUARDED_HEADERS
 
 
 def create_command_center_http_server(
@@ -143,15 +147,20 @@ def create_command_center_http_server(
 
         def _handle(self, method: str) -> None:
             dup_hdrs = [h for h in _GUARDED_HEADERS if len(self.headers.get_all(h) or []) > 1]
-            cl_all = self.headers.get_all("Content-Length") or []
-            if dup_hdrs:
+            if self.headers.get_all("Transfer-Encoding"):
+                code, out_hdrs, out_body = studio._safe_json({"error": "TRANSFER_ENCODING_NOT_SUPPORTED"}, 400)
+            elif dup_hdrs:
                 code, out_hdrs, out_body = studio._safe_json({"error": "DUPLICATE_SECURITY_HEADER_REJECTED"}, 400)
             else:
                 hdrs = {k: v for k, v in self.headers.items()}
-                cl = int(cl_all[0].strip()) if (cl_all and cl_all[0].strip().isascii() and cl_all[0].strip().isdigit()) else (0 if not cl_all else -1)
                 limit = AUDITOR_MAX_BODY_BYTES if self.path.split("?", 1)[0] in LARGE_BODY_ROUTES else MAX_BODY_BYTES
-                body = self.rfile.read(cl) if method == "POST" and 0 < cl <= limit else b""
-                code, out_hdrs, out_body = studio.dispatch_request(method, self.path, hdrs, body)
+                cl, cl_err = parse_bounded_content_length(self.headers, limit)
+                if cl_err is not None:
+                    err_code = 413 if cl_err.startswith("PAYLOAD_TOO_LARGE") else 400
+                    code, out_hdrs, out_body = studio._safe_json({"error": cl_err}, err_code)
+                else:
+                    body = self.rfile.read(cl) if method == "POST" and cl > 0 else b""
+                    code, out_hdrs, out_body = studio.dispatch_request(method, self.path, hdrs, body)
             if code >= 400:
                 self.close_connection = True
             self.send_response(code)

@@ -13,8 +13,9 @@ import plistlib
 import shlex
 import stat
 import sys
-import tempfile
 from pathlib import Path
+
+from bootstrap.fs_atomic_writer import EPHEMERAL_ROOTS, is_inside_ephemeral_root  # noqa: F401
 
 inferred_anger_or_yelling: bool = False
 
@@ -105,39 +106,6 @@ def _validate_workspace_path(workspace_root: Path) -> Path:
     if os.name != "nt" and str(ws).endswith("\\"):
         raise ValueError("INVALID_TRAILING_BACKSLASH_IN_WORKSPACE_PATH")
     return ws
-
-
-EPHEMERAL_ROOTS: tuple[str, ...] = ("/tmp", "/private/tmp", "/var/folders", "/private/var/folders")
-
-
-def is_inside_ephemeral_root(candidate: str, roots_in: tuple[str | Path, ...] | None = None) -> bool:
-    """True when `candidate` or an existing ancestor is a temp root, by path string or by device+inode [W6-F09].
-
-    `roots_in` defaults to `EPHEMERAL_ROOTS` plus `tempfile.gettempdir()`. The string match is case-folded on
-    macOS/Windows; the device+inode walk also catches case variants and firmlinked aliases of an existing root.
-    """
-    if roots_in is None:
-        roots_in = (*EPHEMERAL_ROOTS, str(Path(tempfile.gettempdir()).resolve()))
-    roots = {os.path.normpath(str(r)) for r in roots_in}
-    fold = str.casefold if sys.platform in ("darwin", "win32") else str
-    cands = {fold(os.path.normpath(candidate)), fold(candidate)}
-    if any(c == rf or any(c.startswith(rf.rstrip("/\\") + sep) for sep in (os.sep, "/")) for c in cands for r in roots for rf in (fold(r),)):
-        return True
-    root_ids = set()
-    for r in roots:
-        try:
-            st = os.stat(r)
-        except OSError:
-            continue
-        root_ids.add((st.st_dev, st.st_ino))
-    for anc in (Path(candidate), *Path(candidate).parents):
-        try:
-            st = os.stat(anc)
-        except OSError:
-            continue
-        if (st.st_dev, st.st_ino) in root_ids:
-            return True
-    return False
 
 
 def _autopilot_dir(workspace_root: Path) -> Path:

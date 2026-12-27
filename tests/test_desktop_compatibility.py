@@ -44,7 +44,7 @@ class DesktopCompatibility(unittest.TestCase):
             updater.verify_update_manifest(manifest, "darwin-aarch64", "1.0.0", {})
 
     def test_transparent_popover_has_matching_build_features(self):
-        features = tomllib.loads((TAURI / "Cargo.toml").read_text())["dependencies"]["tauri"]["features"]
+        features = tomllib.loads((TAURI / "Cargo.toml").read_text(encoding="utf-8"))["dependencies"]["tauri"]["features"]
         self.assertTrue({"tray-icon", "image-png", "macos-private-api"}.issubset(features))
         for directory in (TAURI, DESKTOP):
             app = json.loads((directory / "tauri.conf.json").read_bytes())["app"]
@@ -55,7 +55,7 @@ class DesktopCompatibility(unittest.TestCase):
 
     def test_both_matrices_require_locked_tests_and_launch_before_bundle(self):
         for workflow, job in (("ci", "desktop-compatibility"), ("release", "build-tauri-desktop-bundles")):
-            text = (ROOT / f".github/workflows/compliahead-{workflow}.yml").read_text()
+            text = (ROOT / f".github/workflows/compliahead-{workflow}.yml").read_text(encoding="utf-8")
             body = re.split(r"^  [\w-]+:", text.split(f"  {job}:\n", 1)[1], flags=re.M)[0]
             self.assertIn("os: [macos-latest, ubuntu-24.04, windows-latest]", body)
             self.assertIn("persist-credentials: false", body)
@@ -70,11 +70,11 @@ class DesktopCompatibility(unittest.TestCase):
                 self.assertNotIn("upload-artifact", body)
 
     def test_windows_helper_pins_parents_and_checks_each_directory(self):
-        source = (TAURI / "src/windows_workspace.rs").read_text()
+        source = (TAURI / "src/windows_workspace.rs").read_text(encoding="utf-8")
         helper = source.split('const WORKSPACE: &str = r#"', 1)[1].split('"#;', 1)[0]
         for path in re.findall(r'include_str!\("([^"]+)"\)', source):
             self.assertEqual((TAURI / "src" / path).resolve(), ROOT / "bootstrap/windows_access.py")
-        ast.parse((ROOT / "bootstrap/windows_access.py").read_text() + "\n" + helper)
+        ast.parse((ROOT / "bootstrap/windows_access.py").read_text(encoding="utf-8") + "\n" + helper)
         events = []
 
         @contextmanager

@@ -23,6 +23,50 @@ inferred_anger_or_yelling: bool = False
 _SAFE_HOST_RE: re.Pattern[str] = re.compile(
     r"^(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*|\[[0-9a-f:]+\])$"
 )
+DUP_GUARDED_HEADERS: tuple[str, ...] = (
+    "Content-Length", "Host", "Origin", "Authorization", "Content-Type",
+    "X-CompliAhead-CSRF", "X-Nomos-CSRF", "X-Telegram-Init-Data",
+    "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest",
+)
+MAX_JSON_NESTING: int = 64
+
+
+def constant_time_str_equal(left: str, right: str) -> bool:
+    """Constant-time compare on UTF-8 bytes so non-ASCII latin-1 HTTP headers never raise `TypeError`."""
+    return hmac.compare_digest(
+        left.encode("utf-8", "surrogatepass"),
+        right.encode("utf-8", "surrogatepass"),
+    )
+
+
+def parse_bounded_content_length(headers: Any, max_bytes: int) -> tuple[int, str | None]:
+    """Validate `Content-Length` with a 18-digit cap before `int()` to avoid Python 3.11+ 4300-digit `ValueError`."""
+    values = headers.get_all("Content-Length") if hasattr(headers, "get_all") else None
+    if values and len(values) > 1:
+        return 0, "DUPLICATE_HEADER_REJECTED:Content-Length"
+    raw_cl = (values[0] if values else (headers.get("Content-Length") or "0")).strip()
+    if raw_cl.startswith("-") and raw_cl[1:].isascii() and raw_cl[1:].isdigit():
+        return 0, "NEGATIVE_CONTENT_LENGTH"
+    if not (raw_cl.isascii() and raw_cl.isdigit() and len(raw_cl) <= 18):
+        return 0, "INVALID_CONTENT_LENGTH"
+    length = int(raw_cl)
+    if length > max_bytes:
+        return 0, f"PAYLOAD_TOO_LARGE:{length}>{max_bytes}"
+    return length, None
+
+
+def check_json_nesting_depth(payload: Any, max_depth: int = MAX_JSON_NESTING) -> bool:
+    """Iterative container nesting depth check (returns True when within `max_depth`)."""
+    level, depth = [payload] if isinstance(payload, (dict, list)) else [], 0
+    while level and depth < max_depth:
+        level = [
+            child
+            for node in level
+            for child in (node.values() if isinstance(node, dict) else node)
+            if isinstance(child, (dict, list))
+        ]
+        depth += 1
+    return not level
 
 
 class BoundedThreadingHTTPServer(ThreadingHTTPServer):
@@ -124,12 +168,11 @@ class LoopbackHttpSecurityGuard:
 
         if "content-length" in norm:
             raw_cl = norm["content-length"].strip()
-            try:
-                cl = int(raw_cl)
-            except ValueError:
-                return LoopbackGuardVerdict(400, "INVALID_CONTENT_LENGTH_HEADER")
-            if cl < 0:
+            if raw_cl.startswith("-") and raw_cl[1:].isascii() and raw_cl[1:].isdigit():
                 return LoopbackGuardVerdict(400, "NEGATIVE_CONTENT_LENGTH_REJECTED")
+            if not (raw_cl.isascii() and raw_cl.isdigit() and len(raw_cl) <= 18):
+                return LoopbackGuardVerdict(400, "INVALID_CONTENT_LENGTH_HEADER")
+            cl = int(raw_cl)
             if verb in ("GET", "HEAD") and cl > 0:
                 return LoopbackGuardVerdict(400, "NON_ZERO_CONTENT_LENGTH_ON_GET_REJECTED")
             if cl > max_body_bytes:
@@ -152,7 +195,7 @@ class LoopbackHttpSecurityGuard:
                 return LoopbackGuardVerdict(403, f"CROSS_ORIGIN_POST_BLOCKED:{norm['origin']}")
             if expected_csrf_token:
                 supplied_csrf = norm.get(csrf_header_name.lower(), "")
-                if not supplied_csrf or not hmac.compare_digest(supplied_csrf, expected_csrf_token):
+                if not supplied_csrf or not constant_time_str_equal(supplied_csrf, expected_csrf_token):
                     return LoopbackGuardVerdict(403, "CSRF_TOKEN_MISMATCH")
 
         if expected_bearer_token:
@@ -160,7 +203,7 @@ class LoopbackHttpSecurityGuard:
             if not auth_val.startswith("Bearer "):
                 return LoopbackGuardVerdict(401, "UNAUTHORIZED_BEARER_TOKEN")
             token_part = auth_val[len("Bearer ") :].strip()
-            if not token_part or not hmac.compare_digest(token_part, expected_bearer_token):
+            if not token_part or not constant_time_str_equal(token_part, expected_bearer_token):
                 return LoopbackGuardVerdict(401, "UNAUTHORIZED_BEARER_TOKEN")
 
         return LoopbackGuardVerdict(200, "OK")

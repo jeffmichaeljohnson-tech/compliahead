@@ -9,20 +9,25 @@ atomically (regular files, zero symlink traversal) inside the studio's target wo
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from bootstrap.fs_atomic_writer import write_regular_file_atomic
+
+if TYPE_CHECKING:
+    from apps.command_center.server import CommandCenterStudio
 
 inferred_anger_or_yelling: bool = False
 
 _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,253}\.[^@\s.]{2,63}$")
 MAX_NAME_CHARS = 128
 MAX_EMAIL_CHARS = 254
+TIER_RANKS: dict[str, int] = {"skip": 0, "shield": 1, "builder": 2, "enterprise": 3, "emergency": 4}
 
 
 def validate_accountable_identity(raw_name: Any, raw_email: Any) -> tuple[dict[str, str] | None, str]:
@@ -64,4 +69,161 @@ def persist_signed_covenant(
     return [str(p.relative_to(ws)) for p in (cv_path, cov_path, ident_path)]
 
 
-__all__ = ["persist_signed_covenant", "validate_accountable_identity"]
+def check_tier_downgrade_guard(workspace_root: Path, requested_tier: str, stepup_ticket_id: str) -> str | None:
+    """Block covenant tier downgrades unless a matching approved step-up ticket exists."""
+    from engine.integrity_ledger import PersistentWormLedgerFIM
+
+    cov_path = workspace_root / "governance" / "HUMAN_AI_COMPLIANCE_COVENANT.json"
+    if not cov_path.is_file() or cov_path.is_symlink():
+        return None
+    try:
+        existing = json.loads(cov_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    existing_tier = str(existing.get("compliance_tier", "")).strip().lower()
+    if TIER_RANKS.get(requested_tier, 1) >= TIER_RANKS.get(existing_tier, 0):
+        return None
+    if stepup_ticket_id:
+        ledger = PersistentWormLedgerFIM(workspace_root)
+        target_hash = hashlib.sha256(f"tier_downgrade:{existing_tier}->{requested_tier}".encode("utf-8")).hexdigest()
+        if ledger.is_ticket_approved(stepup_ticket_id, target_hash):
+            return None
+    return f"TIER_DOWNGRADE_STEPUP_REQUIRED:{existing_tier}->{requested_tier}"
+
+
+def evaluate_questionnaire_post(studio: "CommandCenterStudio", payload: dict[str, Any]) -> tuple[int, dict[str, str], bytes]:
+    """Evaluate discovery questionnaire choices and optionally sign/persist the 95/5 covenant."""
+    from apps.autopilot.binder_organizer import binder_synthesis_lock
+    from apps.command_center.onboarding_routes import limited_gate, project_folders
+    from bootstrap.publish_gate import evaluate_project_publish_readiness
+    from bootstrap.questionnaire_wizard import (
+        ACCEPTED_CONFIRMATION_TOKENS,
+        CORE_VALUES_MODES,
+        render_project_core_values,
+        sign_human_ai_covenant,
+        validate_core_values_mode,
+    )
+    from bootstrap.repo_recon import scan_target_project
+    from engine.integrity_ledger import PersistentWormLedgerFIM, derive_fim_hmac_key
+
+    try:
+        mode = validate_core_values_mode(payload.get("core_values_mode", "founder_default"))
+    except ValueError as exc:
+        return studio._safe_json({"error": f"INVALID_CORE_VALUES_MODE:{exc}"}, 400)
+
+    raw_dis = payload.get("disabled_core_values_sections")
+    if raw_dis is not None and not isinstance(raw_dis, list):
+        return studio._safe_json({"error": "INVALID_DISABLED_CORE_VALUES_SECTIONS"}, 400)
+    disabled_secs = [str(s).strip() for s in (raw_dis or []) if str(s).strip()]
+
+    raw_custom = payload.get("custom_core_values_text", "")
+    if raw_custom is not None and not isinstance(raw_custom, str):
+        return studio._safe_json({"error": "INVALID_CUSTOM_CORE_VALUES:must_be_string"}, 400)
+    try:
+        rendered_cv = render_project_core_values(
+            mode=mode, custom_text=raw_custom or "", disabled_sections=disabled_secs
+        )
+    except ValueError as exc:
+        return studio._safe_json({"error": f"INVALID_CUSTOM_CORE_VALUES:{exc}"}, 400)
+
+    cv_sha256 = hashlib.sha256(rendered_cv.encode("utf-8")).hexdigest()
+    tier = str(payload.get("compliance_tier", "shield")).strip().lower()[:32] or "shield"
+    if tier not in TIER_RANKS:
+        return studio._safe_json({"error": f"INVALID_COMPLIANCE_TIER:{tier}"}, 400)
+    proj_mode = str(payload.get("project_mode", "BROWNFIELD"))[:64]
+    actor_role = str(payload.get("actor_role", "deployer"))[:64]
+    raw_tracks = payload.get("regulatory_tracks")
+    raw_packs = payload.get("regional_industry_packs")
+    raw_surfs = payload.get("publishing_surfaces")
+    tracks = [str(x) for x in raw_tracks] if isinstance(raw_tracks, list) and raw_tracks else ["iso_42001_42005_42006", "gdpr_iso_27701"]
+    packs = [str(x) for x in raw_packs] if isinstance(raw_packs, list) and raw_packs else ["general_software"]
+    surfs = [str(x) for x in raw_surfs] if isinstance(raw_surfs, list) and raw_surfs else ["git_push"]
+
+    with binder_synthesis_lock(studio.workspace_root, studio.workspace_root / ".nomos42_data" / "autopilot"):
+        folders = project_folders(studio)
+        scan_res = scan_target_project(studio.workspace_root, selected_folders=folders)
+        pub_res = (
+            evaluate_project_publish_readiness(studio.workspace_root, "git push")
+            if folders is None
+            else limited_gate(folders)
+        )
+    mode_entry = next((m for m in CORE_VALUES_MODES if m.get("value") == mode or m.get("id") == mode), CORE_VALUES_MODES[0])
+
+    covenant_preview = {
+        "covenant_model": "95_5_HUMAN_AI_COMPLIANCE_COVENANT",
+        "project_mode": proj_mode,
+        "compliance_tier": tier,
+        "core_values_mode": mode,
+        "core_values_sha256": cv_sha256,
+        "disabled_core_values_sections": disabled_secs,
+        "actor_role": actor_role,
+        "regulatory_tracks": tracks,
+        "regional_industry_packs": packs,
+        "publishing_surfaces": surfs,
+        "beliefs_bound": list(mode_entry.get("invariants", [])),
+        "accessibility_neutrality": {"all_caps_visual_clarity_enabled": True, "inferred_anger_or_yelling": False},
+        "status": "READY_FOR_FOUNDER_SIGNATURE",
+    }
+    out: dict[str, Any] = {
+        "project_scan": scan_res,
+        "publish_readiness": pub_res,
+        "covenant_preview": covenant_preview,
+        "core_values_mode": mode,
+        "core_values_sha256": cv_sha256,
+        "rendered_core_values_md": rendered_cv,
+    }
+    if bool(payload.get("sign_covenant")):
+        identity, identity_err = validate_accountable_identity(
+            payload.get("accountable_human_name"), payload.get("accountable_human_email")
+        )
+        if identity_err:
+            return studio._safe_json({"error": identity_err}, 400)
+        downgrade_err = check_tier_downgrade_guard(
+            studio.workspace_root, tier, str(payload.get("stepup_ticket_id", "")).strip()
+        )
+        if downgrade_err:
+            return studio._safe_json({"error": downgrade_err}, 403)
+        confirm_raw = str(payload.get("covenant_confirmation", "")).strip()
+        norm_confirm = unicodedata.normalize("NFKC", confirm_raw).strip().casefold()
+        if norm_confirm not in ACCEPTED_CONFIRMATION_TOKENS:
+            return studio._safe_json({"error": "COVENANT_CONFIRMATION_REJECTED"}, 400)
+        all_caps = bool(confirm_raw) and confirm_raw == confirm_raw.upper() and any(c.isalpha() for c in confirm_raw)
+        q_for_sig = {
+            "project_mode": proj_mode,
+            "actor_role": actor_role,
+            "compliance_tier": tier,
+            "regulatory_tracks": tracks,
+            "regional_industry_packs": packs,
+            "publishing_surfaces": surfs,
+            "core_values_mode": mode,
+            "core_values_sha256": cv_sha256,
+            "covenant_accepted": True,
+            "accessibility_neutrality": {
+                "all_caps_input_detected": all_caps,
+                "inferred_anger_or_yelling": False,
+                "tone_penalty": 0.0,
+            },
+        }
+        ledger = PersistentWormLedgerFIM(studio.workspace_root)
+        raw_key = ledger.key_path.read_bytes()
+        hmac_key = derive_fim_hmac_key(raw_key[:32], raw_key[32:])
+        out["signed_covenant"] = sign_human_ai_covenant(q_for_sig, hmac_key=hmac_key, workspace_root=studio.workspace_root)
+        if identity is None:
+            out["covenant_persisted"] = False
+            out["covenant_persist_blocker"] = "ACCOUNTABLE_HUMAN_NAME_AND_EMAIL_REQUIRED"
+        else:
+            out["covenant_persisted"] = True
+            out["persisted_paths"] = persist_signed_covenant(
+                studio.workspace_root, rendered_cv, out["signed_covenant"], identity
+            )
+            out["accountable_human"] = identity
+    return studio._safe_json(out)
+
+
+__all__ = [
+    "TIER_RANKS",
+    "check_tier_downgrade_guard",
+    "evaluate_questionnaire_post",
+    "persist_signed_covenant",
+    "validate_accountable_identity",
+]

@@ -23,7 +23,6 @@ import importlib.util
 import json
 import os
 import stat
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -33,12 +32,11 @@ from apps.autopilot.binder_templates import package_auditor_zip
 from apps.autopilot.workspace_scope import ScanUnavailable
 from apps.autopilot.binder_verifier import CONFORMITY_BANNER
 from apps.command_center.auditor_surface_helpers import AUDITOR_GET_ROUTES, AUDITOR_VERIFY_ROUTES, auditor_get, auditor_verify_post
-from apps.command_center.ceremony_state import dispatch_ceremony_get, dispatch_ceremony_post
+from apps.command_center.ceremony_state import dispatch_ceremony_get, dispatch_ceremony_post, verify_hardware_passkey_post  # noqa: F401
 from apps.command_center.shield_lab import list_shields, run_shield
 from apps.verification.c2pa_pki_verifier import MAX_PEM_BYTES, verify_c2pa_certificate_chain
-from apps.verification.portal_server import CHALLENGE_TTL_SECONDS
-from apps.verification.webauthn_crypto import verify_webauthn_es256_assertion_typed
 from bootstrap.cli_v1_commands import PIN_REL, V1_SUBCOMMANDS, CliRefusal, binder_verification_status, resolve_noninteractive_authority_signer, statutory_delta_status
+from bootstrap.fs_atomic_writer import read_regular_file_bytes
 
 if TYPE_CHECKING:
     from apps.command_center.server import CommandCenterStudio
@@ -116,16 +114,15 @@ def build_surfaces_report(studio: "CommandCenterStudio", headers: dict[str, str]
 
 
 def _c2pa_trust_anchors() -> tuple[bytes, str]:
-    """`COMPLIAHEAD_C2PA_TRUST_ANCHORS_PEM`: a regular file <= 64 KiB, opened without following a symlink or blocking on a FIFO."""
+    """`COMPLIAHEAD_C2PA_TRUST_ANCHORS_PEM`: a regular non-symlink file <= 64 KiB."""
     env = os.environ.get("COMPLIAHEAD_C2PA_TRUST_ANCHORS_PEM", "").strip()
     if not env:
         return b"", "PKI_TRUST_ANCHORS_NOT_CONFIGURED"
     try:
-        with os.fdopen(os.open(Path(env).expanduser(), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)), "rb") as fh:
-            data = fh.read(MAX_PEM_BYTES + 1) if stat.S_ISREG(os.fstat(fh.fileno()).st_mode) else b""
-    except OSError:
+        data = read_regular_file_bytes(Path(env).expanduser(), max_bytes=MAX_PEM_BYTES, single_link=False, err_prefix="C2PA_ANCHORS")
+    except (OSError, PermissionError, ValueError):
         data = b""
-    return (data, "") if 0 < len(data) <= MAX_PEM_BYTES else (b"", "PKI_TRUST_ANCHORS_UNREADABLE")
+    return (data, "") if data else (b"", "PKI_TRUST_ANCHORS_UNREADABLE")
 
 
 def inspect_media_bytes(raw: bytes, filename: str, sidecar: Any = None) -> dict[str, Any]:
@@ -133,14 +130,32 @@ def inspect_media_bytes(raw: bytes, filename: str, sidecar: Any = None) -> dict[
     from apps.verification.c2pa_jumbf_parser import verify_c2pa_media
     anchors, reason = _c2pa_trust_anchors()
     c2pa = verify_c2pa_media(raw, trust_anchors_pem=anchors, trust_anchors_reason=reason)
-    scope = "C2PA 2.1 JUMBF, COSE_Sign1, data hash, and claim assertion hash verification performed." if c2pa["jumbf_present"] else "Byte-marker detection and optional signer X.509 chain check only. No COSE claim signature validation is performed."
-    out: dict[str, Any] = {**c2pa, "filename": filename[:128], "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "markers_found": [n for n, m in C2PA_MARKERS if m in raw], "scope": scope}
+    scope = (
+        "C2PA 2.1 JUMBF, COSE_Sign1, data hash, and claim assertion hash verification performed."
+        if c2pa["jumbf_present"]
+        else "Byte-marker detection and optional signer X.509 chain check only. No COSE claim signature validation is performed."
+    )
+    out: dict[str, Any] = {
+        **c2pa,
+        "filename": filename[:128],
+        "bytes": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "markers_found": [n for n, m in C2PA_MARKERS if m in raw],
+        "scope": scope,
+    }
     if not c2pa["jumbf_present"]:
-        out.pop("pki_chain_verified", None); out.pop("pki_reason", None)
-        try: side = json.loads(sidecar) if isinstance(sidecar, str) and len(sidecar) <= 4 * MAX_PEM_BYTES else sidecar
-        except ValueError: side = None
+        out.pop("pki_chain_verified", None)
+        out.pop("pki_reason", None)
+        try:
+            side = json.loads(sidecar) if isinstance(sidecar, str) and len(sidecar) <= 4 * MAX_PEM_BYTES else sidecar
+        except ValueError:
+            side = None
         if isinstance(side, dict) and isinstance(side.get("signer_cert_pem"), str):
-            pki = verify_c2pa_certificate_chain(side["signer_cert_pem"], str(side.get("chain_cert_pem") or ""), anchors) if anchors else {"pki_chain_verified": False, "pki_reason": reason}
+            pki = (
+                verify_c2pa_certificate_chain(side["signer_cert_pem"], str(side.get("chain_cert_pem") or ""), anchors)
+                if anchors
+                else {"pki_chain_verified": False, "pki_reason": reason}
+            )
             out.update({"pki_chain_verified": pki["pki_chain_verified"] is True, "pki_reason": str(pki["pki_reason"])})
     return out
 
@@ -254,58 +269,6 @@ def dispatch_surface_get(
         except (CliRefusal, ValueError, OSError) as exc:
             return studio._safe_json({"error": str(exc) or type(exc).__name__, "network_used": False}, 409)
     return dispatch_ceremony_get(studio, route)
-
-
-def verify_hardware_passkey_post(
-    studio: "CommandCenterStudio", payload: dict[str, Any]
-) -> tuple[int, dict[str, str], bytes]:
-    """Cryptographically verify a WebAuthn ES256 hardware assertion against an active single-use challenge."""
-    ch_id = str(payload.get("challenge_b64url", "")).strip()
-    if not ch_id:
-        return studio._safe_json({"verified": False, "reason": "CHALLENGE_REQUIRED"}, 400)
-    with studio.portal._challenges_lock:
-        challenge = studio.portal.active_challenges.get(ch_id)
-        if challenge is None or challenge.get("passkey_consumed") or challenge.get("passkey_verified"):
-            return studio._safe_json({"verified": False, "reason": "UNKNOWN_OR_REPLAYED_CHALLENGE"}, 400)
-        elapsed_s = time.monotonic() - float(challenge.get("issued_monotonic", 0.0))
-        if elapsed_s > CHALLENGE_TTL_SECONDS:
-            studio.portal.active_challenges.pop(ch_id, None)
-            return studio._safe_json({"verified": False, "reason": "CHALLENGE_EXPIRED"}, 403)
-        ticket_id = str(challenge.get("ticket_id", "")).strip()
-        min_dwell = float(challenge.get("min_dwell_ms", 1500.0))
-        if ticket_id and (elapsed_s * 1000.0) < min_dwell:
-            return studio._safe_json({"verified": False, "reason": "SERVER_MONOTONIC_DWELL_BELOW_MINIMUM"}, 403)
-        challenge["passkey_consumed"] = True
-
-    studio.portal._pin_guardians_beside_ledger()
-    assertion_obj = payload.get("webauthn_assertion")
-    telem = payload.get("client_telemetry") if isinstance(payload.get("client_telemetry"), dict) else None
-    contract = verify_webauthn_es256_assertion_typed(
-        assertion=assertion_obj if isinstance(assertion_obj, dict) else {},
-        expected_challenge_b64url=ch_id,
-        expected_rp_id=studio.rp_id,
-        expected_origin=studio.origin,
-        guardian_store=studio.portal.guardian_store,
-        client_telemetry=telem,
-    )
-    if not contract.verified:
-        return studio._safe_json({"verified": False, "reason": contract.reason}, 403)
-    with studio.portal._challenges_lock:
-        active_ch = studio.portal.active_challenges.get(ch_id)
-        if active_ch is None:
-            return studio._safe_json({"verified": False, "reason": "UNKNOWN_OR_REPLAYED_CHALLENGE"}, 400)
-        active_ch["passkey_verified"] = True
-        active_ch["verified_credential_id"] = contract.credential_id
-    return studio._safe_json(
-        {
-            "verified": True,
-            "reason": contract.reason,
-            "credential_id": contract.credential_id,
-            "guardian_label": contract.guardian_label,
-            "sign_count": contract.sign_count,
-            "user_verified": True,
-        }
-    )
 
 
 def dispatch_surface_post(

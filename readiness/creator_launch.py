@@ -247,8 +247,8 @@ def _scenario():
         (root / alternate.name).write_bytes(alternate.data)
         original = root / asset.name
         original.write_bytes(asset.data)
-        (root / "launch.receipt.json").write_text(json.dumps({"asset_sha256": asset.digest}))
-        (root / "package.json").write_text('{"name":"sample-launch","version":"1.0.0"}')
+        (root / "launch.receipt.json").write_text(json.dumps({"asset_sha256": asset.digest}), encoding="utf-8")
+        (root / "package.json").write_text('{"name":"sample-launch","version":"1.0.0"}', encoding="utf-8")
         bootstrap_project(root, answers_override=dict(
             project_mode="GREENFIELD", actor_role="creator", compliance_tier="shield",
             regulatory_tracks=["iso_42001_42005_42006"], regional_industry_packs=["general_software"],

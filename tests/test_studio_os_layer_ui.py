@@ -7,10 +7,13 @@ import sys
 import tempfile
 import unittest
 
-STATIC = Path(__file__).resolve().parents[1] / "apps/command_center/static"
-MAC = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-BROWSER = str(MAC) if MAC.is_file() else shutil.which("chromium") or shutil.which("google-chrome")
-LINUX_CHROME_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tests.studio_browser_support import find_chromium_binary, run_chromium_dom
+
+STATIC = ROOT / "apps/command_center/static"
+BROWSER = find_chromium_binary()
 
 FIXTURE = """
 const id = key => document.getElementById(key);
@@ -203,12 +206,7 @@ class StudioOSLayerUI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "example.html"
             page.write_text(html.replace("</body>", "<script>" + script + "</script></body>"), encoding="utf-8")
-            result = subprocess.run([
-                BROWSER, "--headless=new", *LINUX_CHROME_FLAGS, "--disable-background-networking", "--disable-extensions",
-                "--no-first-run", "--disable-sync", "--no-default-browser-check",
-                "--user-data-dir=" + str(Path(tmp) / "profile"), "--virtual-time-budget=3000",
-                "--dump-dom", page.as_uri() + "?host=tauri",
-            ], capture_output=True, text=True, timeout=45)
+            result = run_chromium_dom(BROWSER, Path(tmp) / "profile", page.as_uri() + "?host=tauri", budget_ms=3000)
             self.assertEqual(result.returncode, 0)
             marker = re.search(r'<body[^>]* data-regression="([^"]+)"', result.stdout)
             self.assertIsNotNone(marker, "OS Layer fixture did not finish")

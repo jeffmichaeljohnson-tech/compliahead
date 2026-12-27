@@ -523,15 +523,26 @@ class TestCustomerOnboardingAndRealtimeAdmin(unittest.TestCase):
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
             )
             try:
-                deadline = time.time() + 12.0
-                state = ""
-                while time.time() < deadline:
-                    state = observed(ws)
-                    if state == "running":
-                        break
-                    time.sleep(0.25)
-                self.assertEqual(state, "running", f"Expected external daemon running, got {state!r}")
-                before = AutopilotOrganizer.from_saved_state(ws).cached_summary().get("last_organized_epoch", 0)
+                if os.name == "posix":
+                    deadline = time.time() + 12.0
+                    state = ""
+                    while time.time() < deadline:
+                        state = observed(ws)
+                        if state == "running":
+                            break
+                        time.sleep(0.25)
+                    self.assertEqual(state, "running", f"Expected external daemon running, got {state!r}")
+                    before = AutopilotOrganizer.from_saved_state(ws).cached_summary().get("last_organized_epoch", 0)
+                else:
+                    self.assertEqual(observed(ws), "unobserved")
+                    deadline = time.time() + 12.0
+                    before = 0
+                    while time.time() < deadline:
+                        before = AutopilotOrganizer.from_saved_state(ws).cached_summary().get("last_organized_epoch", 0)
+                        if before:
+                            break
+                        time.sleep(0.25)
+                    self.assertGreater(before, 0, "Expected external daemon initial scan on non-POSIX")
                 time.sleep(1.1)
                 (ws / "src" / "app.py").write_text("import openai\nprint('v2')\n", encoding="utf-8")
                 deadline2 = time.time() + 8.0

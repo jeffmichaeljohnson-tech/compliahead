@@ -100,14 +100,18 @@ def _is_marked_shim(path: Path) -> bool:
 
 
 def _reject_bad_path(raw: str, label: str) -> None:
-    if not raw or not raw.strip() or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw): raise ValueError(f"INVALID_{label}_PATH")
+    if not raw or not raw.strip() or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError(f"INVALID_{label}_PATH")
+
 
 def _checked_shim_target(ws: Path, shim_dir: Path | None) -> tuple[Path, Path]:
     """Validate unresolved `shim_dir` and its ancestors against symlinks before resolving."""
-    if shim_dir is not None: _reject_bad_path(str(shim_dir), "SHIM_DIR")
+    if shim_dir is not None:
+        _reject_bad_path(str(shim_dir), "SHIM_DIR")
     raw_target = Path(shim_dir) if shim_dir is not None else default_shim_dir(ws)
     verify_no_symlink_ancestors(raw_target, boundary=ws if shim_dir is None else None)
-    if raw_target.is_symlink(): raise PermissionError("SHIM_DIR_SYMLINK_REJECTED")
+    if raw_target.is_symlink():
+        raise PermissionError("SHIM_DIR_SYMLINK_REJECTED")
     return raw_target, raw_target.resolve()
 
 
@@ -117,7 +121,8 @@ def _validated_workspace_and_shim_dir(workspace_root: Path, shim_dir: Path | Non
     raw_ws = Path(workspace_root)
     verify_no_symlink_ancestors(raw_ws)
     ws = raw_ws.resolve()
-    if require_dir and not ws.is_dir(): raise FileNotFoundError(f"WORKSPACE_NOT_DIRECTORY:{ws}")
+    if require_dir and not ws.is_dir():
+        raise FileNotFoundError(f"WORKSPACE_NOT_DIRECTORY:{ws}")
     raw_target, target = _checked_shim_target(ws, shim_dir)
     return ws, raw_target, target
 
@@ -259,18 +264,25 @@ def cli_run_publish_shims(argv: list[str] | None = None) -> int:
     pe.add_argument("cmd", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     if not args.workspace or not args.workspace.strip() or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in args.workspace):
-        sys.stderr.write("INVALID_WORKSPACE_PATH\n"); return 2
+        sys.stderr.write("INVALID_WORKSPACE_PATH\n")
+        return 2
     if args.shim_dir and (not args.shim_dir.strip() or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in args.shim_dir)):
-        sys.stderr.write("INVALID_SHIM_DIR_PATH\n"); return 2
+        sys.stderr.write("INVALID_SHIM_DIR_PATH\n")
+        return 2
     ws, sdir = Path(args.workspace), (Path(args.shim_dir) if args.shim_dir else None)
     if args.action == "install":
-        print(json.dumps(install_publish_shims(ws, shim_dir=sdir, tools=DEFAULT_SHIM_TOOLS if args.tools is None else args.tools), indent=2)); return 0
+        tools = DEFAULT_SHIM_TOOLS if args.tools is None else args.tools
+        print(json.dumps(install_publish_shims(ws, shim_dir=sdir, tools=tools), indent=2))
+        return 0
     if args.action == "uninstall":
-        print(json.dumps(uninstall_publish_shims(ws, shim_dir=sdir), indent=2)); return 0
+        print(json.dumps(uninstall_publish_shims(ws, shim_dir=sdir), indent=2))
+        return 0
     if args.action == "status":
-        print(json.dumps(publish_shims_status(ws, shim_dir=sdir), indent=2)); return 0
+        print(json.dumps(publish_shims_status(ws, shim_dir=sdir), indent=2))
+        return 0
     rc, rep = exec_shimmed_command(args.cmd, workspace_root=ws, shim_dir=sdir, dry_run=bool(args.dry_run))
-    if rc != 0 and not rep.get("blocked"): sys.stderr.write(json.dumps(rep) + "\n")
+    if rc != 0 and not rep.get("blocked"):
+        sys.stderr.write(json.dumps(rep) + "\n")
     return rc
 
 

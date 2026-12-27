@@ -129,3 +129,6 @@ def resolve_workspace_data_dir(workspace_root: Path, *, prefer_legacy_if_present
     if prefer_legacy_if_present and legacy_dir.is_dir():
         return legacy_dir
     return primary_dir
+
+
+PRODUCT_VERSION: str = str(DEFAULT_BRAND_TOKENS["version"])

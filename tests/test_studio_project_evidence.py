@@ -14,7 +14,9 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-LINUX_CHROME_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tests.studio_browser_support import find_chromium_binary, run_chromium_dom
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -33,9 +35,9 @@ class ProjectEvidence(unittest.TestCase):
 
     def sample(self):
         self.site.mkdir()
-        (self.site / "project_marker.py").write_text("import openai\n")
+        (self.site / "project_marker.py").write_text("import openai\n", encoding="utf-8")
         (self.site / "package.json").write_text(json.dumps({
-            "name": "internal-sample-package", "license": "MIT", "dependencies": {"openai": "1.2.3"}}))
+            "name": "internal-sample-package", "license": "MIT", "dependencies": {"openai": "1.2.3"}}), encoding="utf-8")
         (self.site / "example.png").write_bytes(b"synthetic media")
 
     def api(self, route, body=None, expected=200):
@@ -112,7 +114,7 @@ class ProjectEvidence(unittest.TestCase):
         saved = self.scan()
         self.assertNotIn("local_zip_b64", verify(use_local_binder=True))
         first = verify(use_local_binder=True, include_local_zip=True)
-        (self.site / "PRIVACY.md").write_text("Sample notice")
+        (self.site / "PRIVACY.md").write_text("Sample notice", encoding="utf-8")
         self.scan(again=saved["scan_scope"])
         second = verify(use_local_binder=True, include_local_zip=True)
         for result, count in ((first, 3), (second, 4)):
@@ -125,14 +127,13 @@ class ProjectEvidence(unittest.TestCase):
         self.assertEqual(uploaded["zip_sha256"], first["zip_sha256"])
 
     def test_offline_picker_drop_and_expected_key_invalidate_old_results(self):
-        mac = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-        browser = str(mac) if mac.is_file() else shutil.which("chromium") or shutil.which("google-chrome")
+        browser = find_chromium_binary()
         if not browser:
             self.skipTest("Chromium or Chrome required")
         self.sample()
         saved = self.scan(limited=True)
         first = base64.b64encode(self.raw).decode()
-        (self.site / "extra.py").write_text("item = 1")
+        (self.site / "extra.py").write_text("item = 1", encoding="utf-8")
         self.scan(again=saved["scan_scope"])
         second = base64.b64encode(self.raw).decode()
         static = ROOT / "apps/command_center/static"
@@ -185,11 +186,7 @@ class ProjectEvidence(unittest.TestCase):
   } catch(e) { document.body.dataset.review=e.message; }
 });"""
         (base / "exercise.js").write_text(exercise.replace("FIRST_ARCHIVE", first).replace("SECOND_ARCHIVE", second), encoding="utf-8")
-        result = subprocess.run([
-            browser, "--headless=new", *LINUX_CHROME_FLAGS, "--disable-background-networking", "--disable-extensions", "--no-first-run",
-            "--disable-sync", "--no-default-browser-check", "--user-data-dir=" + str(base / "profile"),
-            "--virtual-time-budget=11000", "--dump-dom", page.as_uri(),
-        ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=55)
+        result = run_chromium_dom(browser, base / "profile", page.as_uri(), budget_ms=11000, timeout=55)
         self.assertEqual(result.returncode, 0)
         marker = re.search(r'<body[^>]* data-review="([^"]+)"', result.stdout)
         self.assertIsNotNone(marker, "Fixture did not finish")
@@ -220,8 +217,8 @@ class ProjectEvidence(unittest.TestCase):
         def states():
             return {item["id"]: item["state"] for item in self.m["scan_evidence"]["project_checks"]}
         self.assertEqual(states(), {"privacy": "review", "terms": "review", "media": "review"})
-        (self.site / "PRIVACY.md").write_text("Information we collect for our AI service.")
-        (self.site / "TERMS.md").write_text("Terms of use for our AI feature.")
+        (self.site / "PRIVACY.md").write_text("Information we collect for our AI service.", encoding="utf-8")
+        (self.site / "TERMS.md").write_text("Terms of use for our AI feature.", encoding="utf-8")
         self.scan(again=saved["scan_scope"])
         self.assertEqual(states(), {"privacy": "observed", "terms": "observed", "media": "review"})
         self.assertEqual(self.docs["01"]["observations"]["policy_documents"], 2)
@@ -229,21 +226,21 @@ class ProjectEvidence(unittest.TestCase):
 
     def test_sdk_markers_match_direct_evidence_in_all_drafts_and_after_rescan(self):
         self.sample()
-        (self.site / "project_marker.py").write_text("# import openai\nfrom google import genai\nimport langgraph")
-        (self.site / "example.ts").write_text("import 'replicate';\nimport '@anthropic-ai/sdk';\n// import 'openai';")
-        (self.site / "package.json").write_text('{"private":true,"dependencies":{"@langchain/core":"1","@vapi-ai/web":"2"}}')
-        (self.site / "requirements.txt").write_text("google_genai>=1\ntransformers\n# elevenlabs")
-        (self.site / "notes.md").write_text("openai and elevenlabs")
+        (self.site / "project_marker.py").write_text("# import openai\nfrom google import genai\nimport langgraph", encoding="utf-8")
+        (self.site / "example.ts").write_text("import 'replicate';\nimport '@anthropic-ai/sdk';\n// import 'openai';", encoding="utf-8")
+        (self.site / "package.json").write_text('{"private":true,"dependencies":{"@langchain/core":"1","@vapi-ai/web":"2"}}', encoding="utf-8")
+        (self.site / "requirements.txt").write_text("google_genai>=1\ntransformers\n# elevenlabs", encoding="utf-8")
+        (self.site / "notes.md").write_text("openai and elevenlabs", encoding="utf-8")
         saved = self.scan(limited=True)
         expected = ["anthropic", "google-genai", "langchain", "langgraph", "replicate", "transformers", "vapi"]
         self.assertEqual(saved["detected_stack"]["ai_sdks"], expected)
         for key in ("01", "02", "04"):
             self.assertEqual(self.docs[key]["observations"]["sdk_markers"], expected)
         self.assertNotIn(b"example.ts", self.body)
-        (self.site / "project_marker.py").write_text("from google import local as genai\nfrom .google import genai")
-        (self.site / "example.ts").write_text("const message = 'import openai';")
-        (self.site / "package.json").write_text('{"private":true,"description":"anthropic"}')
-        (self.site / "requirements.txt").write_text("# transformers")
+        (self.site / "project_marker.py").write_text("from google import local as genai\nfrom .google import genai", encoding="utf-8")
+        (self.site / "example.ts").write_text("const message = 'import openai';", encoding="utf-8")
+        (self.site / "package.json").write_text('{"private":true,"description":"anthropic"}', encoding="utf-8")
+        (self.site / "requirements.txt").write_text("# transformers", encoding="utf-8")
         current = self.scan(again=saved["scan_scope"])
         self.assertEqual(current["detected_stack"]["ai_sdks"], [])
         self.assertEqual([r["id"] for r in current["scan_evidence"]["project_checks"]], ["media"])
@@ -258,7 +255,7 @@ class ProjectEvidence(unittest.TestCase):
                                  ("const user_email = sample;\nlet customerEmail = sample;", 1),
                                  ("let unrelated = sample;", 0)):
             with self.subTest(source=source):
-                (self.root / "form.ts").write_text(source)
+                (self.root / "form.ts").write_text(source, encoding="utf-8")
                 scope = self.scan(again=scope)["scan_scope"]
                 observed = self.docs["01"]["observations"]["data_field_pattern_count"]
                 self.assertEqual(observed, expected)
@@ -269,9 +266,9 @@ class ProjectEvidence(unittest.TestCase):
 
     def test_studio_keeps_source_and_history_local(self):
         self.sample()
-        (self.root / "index.html").write_text("<html><body>synthetic_page_marker</body></html>")
-        (self.site / "PRIVACY.md").write_text("synthetic_notice_marker")
-        (self.site / "package.json").write_text('{"license":"private_license_marker"}')
+        (self.root / "index.html").write_text("<html><body>synthetic_page_marker</body></html>", encoding="utf-8")
+        (self.site / "PRIVACY.md").write_text("synthetic_notice_marker", encoding="utf-8")
+        (self.site / "package.json").write_text('{"license":"private_license_marker"}', encoding="utf-8")
         PersistentWormLedgerFIM(self.root).create_checkpoint()
         saved = self.scan()
         self.assertTrue(saved["local_review_sources"])
@@ -286,7 +283,7 @@ class ProjectEvidence(unittest.TestCase):
 
     def test_restricted_scan_omits_folder_names_and_outside_files(self):
         self.sample()
-        (self.root / "outside.py").write_text("import anthropic")
+        (self.root / "outside.py").write_text("import anthropic", encoding="utf-8")
         self.scan(limited=True)
         self.assertEqual(self.m["scan_scope"], {"mode": "workspace_only", "folder_count": 1})
         self.assertEqual(self.m["scan_evidence"]["files_seen"], 3)
@@ -375,7 +372,7 @@ class ProjectEvidence(unittest.TestCase):
         org = AutopilotOrganizer.from_saved_state(self.root)
         data = json.loads(org.summary_path.read_bytes())
         del data["report_format"]
-        org.summary_path.write_text(json.dumps(data))
+        org.summary_path.write_text(json.dumps(data), encoding="utf-8")
         self.assertEqual(self.api("binder.zip", expected=409)["error"], "SCAN_REQUIRED")
 
     def test_empty_history_is_unknown_and_different_histories_still_fail(self):
@@ -497,8 +494,8 @@ class ProjectEvidence(unittest.TestCase):
         from bootstrap.scan_findings import SDK_MARKERS
 
         self.sample()
-        (self.site / "extra.ts").write_text("import sdk from '@anthropic-ai/sdk';")
-        (self.site / "requirements.txt").write_text("openai")
+        (self.site / "extra.ts").write_text("import sdk from '@anthropic-ai/sdk';", encoding="utf-8")
+        (self.site / "requirements.txt").write_text("openai", encoding="utf-8")
         self.scan()
         for case in ("known_markers", "reorder", "disagree", "duplicate", "nonstring", "missing", "unknown", "manifest_type",
                      "manifest_count", "license_count", "duplicate_license", "storage"):

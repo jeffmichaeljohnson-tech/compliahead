@@ -30,6 +30,7 @@ from apps.command_center.autopilot_detail_routes import (
     load_covenant_status,
     resolve_existing_fim_key_path,
 )
+from apps.command_center.passkey_routes import verify_hardware_passkey_post  # noqa: F401
 from apps.verification.portal_server import CHALLENGE_TTL_SECONDS
 from engine.integrity_ledger import PersistentWormLedgerFIM, derive_fim_hmac_key
 from engine.policy_gate import PolicyGate
@@ -341,5 +342,5 @@ def dispatch_ceremony_post(
 
 __all__ = [
     "AUTHORIZE_ROUTE", "CHANGED_CODE", "SNAPSHOT_ROUTE", "VERIFY_ROUTE", "authorize_release_ceremony", "build_live_snapshot",
-    "dispatch_ceremony_get", "dispatch_ceremony_post", "verify_release_snapshot",
+    "dispatch_ceremony_get", "dispatch_ceremony_post", "verify_hardware_passkey_post", "verify_release_snapshot",
 ]

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-import base64, hashlib, hmac, json, os, secrets, stat, sys
+import base64, hashlib, hmac, json, os, secrets, sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
+from bootstrap.fs_atomic_writer import (
+    read_regular_file_bytes,
+    verify_no_symlink_ancestors,
+    write_regular_file_atomic,
+)
 from bootstrap.fs_file_lock import exclusive_file_lock
 from cloud.zk_crypto import aes256_ctr_crypt, compute_aead_tag, hkdf_sha256
 
@@ -51,17 +55,7 @@ def _vault_paths(workspace_root: Path) -> tuple[Path, Path, Path, Path]:
 
 
 def _read_regular_bytes(ws: Path, path: Path, max_bytes: int, err_prefix: str) -> bytes:
-    verify_no_symlink_ancestors(path, boundary=ws)
-    if not os.path.lexists(path):
-        raise FileNotFoundError(f"{err_prefix}_MISSING")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(path, flags), "rb") as fh:
-        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
-            raise PermissionError(f"{err_prefix}_NOT_REGULAR_FILE")
-        raw = fh.read(max_bytes + 1)
-    if len(raw) > max_bytes:
-        raise ValueError(f"{err_prefix}_OVERSIZED")
-    return raw
+    return read_regular_file_bytes(path, max_bytes=max_bytes, boundary=ws, err_prefix=err_prefix)
 
 
 def _load_or_create_kek(ws: Path, kek_path: Path, *, create: bool) -> bytes:

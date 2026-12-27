@@ -10,12 +10,20 @@ body <= 4 MiB, `.zip` packs via `binder_path` / `binder_zip_b64`) needs the Bear
 
 from __future__ import annotations
 
-import hashlib, hmac, http.server, importlib, importlib.util, json, os, secrets, time, urllib.parse  # noqa: E401
+import hashlib, http.server, importlib, importlib.util, json, os, secrets, time, urllib.parse  # noqa: E401
 from pathlib import Path
 from typing import Any, Iterable
 
 from apps.autopilot.binder_verifier import recompute_worm_chain
-from apps.verification.loopback_http_guard import BoundedThreadingHTTPServer, LoopbackHttpSecurityGuard
+from apps.verification.loopback_http_guard import (
+    BoundedThreadingHTTPServer,
+    DUP_GUARDED_HEADERS,
+    MAX_JSON_NESTING,
+    LoopbackHttpSecurityGuard,
+    check_json_nesting_depth,
+    constant_time_str_equal,
+    parse_bounded_content_length,
+)
 from engine import ScanContext, WORKSPACE_ROOT
 from engine.exporters import EvidenceExporter
 from engine.integrity_ledger import PersistentWormLedgerFIM
@@ -28,7 +36,6 @@ inferred_anger_or_yelling: bool = False
 DEFAULT_MAX_BODY_BYTES = 262_144
 VERIFY_BINDER_MAX_BODY_BYTES = 4 * 1024 * 1024  # binder routes only; every other route keeps DEFAULT_MAX_BODY_BYTES
 VERIFY_BINDER_ROUTES = frozenset({"/v1/verify-binder", "/api/v1/verify_binder"})
-MAX_JSON_NESTING = 64  # `json.loads` accepts ~100k levels, but `str()` on a value that deep overflows the C stack in a handler
 
 def locate_compliahead_mcp(package_names: tuple[str, ...] = ("mcp", "compliahead_mcp")) -> tuple[str, str]:
     """`(package, module)` of this project's MCP server: `mcp/` in a checkout, `compliahead_mcp/` in a wheel or editable install.
@@ -57,14 +64,8 @@ _MINI_APP_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "
     "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://web.telegram.org"
 )
-_DUP_GUARDED_HEADERS: tuple[str, ...] = (
-    "Content-Length", "Host", "Origin", "Authorization", "Content-Type", "X-CompliAhead-CSRF", "X-Nomos-CSRF", "X-Telegram-Init-Data", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest",
-)
-
-
-def _same_secret(provided: str, expected: str) -> bool:
-    """Constant-time compare on UTF-8 bytes: `hmac.compare_digest` raises `TypeError` on non-ASCII `str` input."""
-    return hmac.compare_digest(provided.encode("utf-8", "surrogatepass"), expected.encode("utf-8", "surrogatepass"))
+_DUP_GUARDED_HEADERS = DUP_GUARDED_HEADERS
+_same_secret = constant_time_str_equal
 
 
 def _json_object_body(body_bytes: bytes) -> tuple[dict[str, Any], tuple[int, dict[str, Any]] | None]:
@@ -73,10 +74,7 @@ def _json_object_body(body_bytes: bytes) -> tuple[dict[str, Any], tuple[int, dic
         payload = json.loads(body_bytes.decode("utf-8") or "{}")
     except (UnicodeDecodeError, ValueError, RecursionError):
         return {}, (400, {"error": "INVALID_JSON_PAYLOAD"})
-    level, depth = [payload] if isinstance(payload, (dict, list)) else [], 0
-    while level and depth < MAX_JSON_NESTING:  # one level of containers per pass, so the check itself never recurses
-        level, depth = [c for n in level for c in (n.values() if isinstance(n, dict) else n) if isinstance(c, (dict, list))], depth + 1
-    if level:
+    if not check_json_nesting_depth(payload, MAX_JSON_NESTING):
         return {}, (400, {"error": "JSON_NESTING_TOO_DEEP"})
     return (payload, None) if isinstance(payload, dict) else ({}, (400, {"error": "JSON_OBJECT_REQUIRED"}))
 
@@ -310,6 +308,8 @@ class DualModeOpenApiMcpGateway:
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                if code >= 400:
+                    self.close_connection = True
 
             def _send_json(self, code: int, resp: dict[str, Any]) -> None:
                 encoded = json.dumps(resp, sort_keys=True).encode("utf-8")
@@ -323,18 +323,24 @@ class DualModeOpenApiMcpGateway:
                     if len(self.headers.get_all(hname) or []) > 1:
                         self._send_json(400, {"error": f"DUPLICATE_HEADER_REJECTED:{hname}"})
                         return
-                raw_len = str(self.headers.get("Content-Length", "0") or "0").strip()
-                if raw_len.startswith("-") and raw_len[1:].isdigit():
-                    self._send_json(400, {"error": "NEGATIVE_CONTENT_LENGTH"})
-                    return
-                if not (raw_len.isascii() and raw_len.isdigit() and len(raw_len) <= 18):  # `int()` refuses > 4300 digits with ValueError
-                    self._send_json(400, {"error": "INVALID_CONTENT_LENGTH"})
-                    return
-                length, route_only = int(raw_len), urllib.parse.urlparse(self.path).path
-                # The larger binder cap applies only once the Bearer token checks out: an anonymous caller is read <= 256 KiB.
+                route_only = urllib.parse.urlparse(self.path).path
+                # The larger binder cap applies only once the Bearer token checks out: an anonymous caller is limited to 256 KiB.
                 big = route_only.rstrip("/") in VERIFY_BINDER_ROUTES and gateway.verify_bearer(str(self.headers.get("Authorization", "")))
                 max_body_bytes = VERIFY_BINDER_MAX_BODY_BYTES if big else DEFAULT_MAX_BODY_BYTES
-                raw = self.rfile.read(min(max(0, length), max_body_bytes + 1)) if length > 0 else b""
+                length, cl_err = parse_bounded_content_length(self.headers, max_body_bytes)
+                if cl_err is not None:
+                    if cl_err.startswith("PAYLOAD_TOO_LARGE"):
+                        verdict = LoopbackHttpSecurityGuard.validate_request(
+                            method=method, headers=dict(self.headers), body_bytes=b"", max_body_bytes=max_body_bytes,
+                        )
+                        if verdict.status_code == 403:
+                            self._send_json(403, {"error": "DNS_REBINDING_BLOCKED"})
+                            return
+                        self._send_json(413, {"error": "PAYLOAD_TOO_LARGE"})
+                        return
+                    self._send_json(400, {"error": cl_err})
+                    return
+                raw = self.rfile.read(length) if length > 0 else b""
                 verdict = LoopbackHttpSecurityGuard.validate_request(
                     method=method,
                     headers=dict(self.headers),

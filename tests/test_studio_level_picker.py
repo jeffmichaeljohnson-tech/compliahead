@@ -9,14 +9,15 @@ from unittest.mock import patch
 import sys
 import json
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 from apps.command_center.server import CommandCenterStudio
 from apps.autopilot.binder_organizer import AutopilotOrganizer
+from tests.studio_browser_support import find_chromium_binary, run_chromium_dom
 
-STATIC = Path(__file__).resolve().parents[1] / "apps/command_center/static"
-MAC = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-BROWSER = str(MAC) if MAC.is_file() else shutil.which("chromium") or shutil.which("google-chrome")
-LINUX_CHROME_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
+STATIC = ROOT / "apps/command_center/static"
+BROWSER = find_chromium_binary()
 
 class LevelPersistenceTests(unittest.TestCase):
     def setUp(self):
@@ -160,12 +161,15 @@ class StudioLevelPickerTests(unittest.TestCase):
                 modal.group() + '<script>' + SCENARIO + '\n' + script + '</script>', encoding="utf-8")
             for size in ("390,640", "1360,880"):
                 with self.subTest(size=size):
-                    result = subprocess.run([
-                        BROWSER, "--headless=new", *LINUX_CHROME_FLAGS, "--disable-background-networking", "--disable-sync",
-                        "--disable-extensions", "--no-first-run", "--no-default-browser-check",
-                        "--use-mock-keychain", "--user-data-dir=" + str(Path(folder) / size),
-                        "--window-size=" + size, "--virtual-time-budget=2200", "--dump-dom", fixture.as_uri()
-                    ], capture_output=True, text=True, timeout=45, check=True)
+                    result = run_chromium_dom(
+                        BROWSER,
+                        Path(folder) / size,
+                        fixture.as_uri(),
+                        window_size=size,
+                        budget_ms=2200,
+                        extra_flags=("--use-mock-keychain",),
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
                     outcome = re.search(r'<body[^>]*data-result="([^"]+)"', result.stdout)
                     self.assertIsNotNone(outcome, "Picker did not complete")
                     self.assertEqual(outcome[1], "pass")

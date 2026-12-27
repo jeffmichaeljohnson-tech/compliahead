@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import plistlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -194,9 +195,9 @@ class TestPhase14OnboardingAndAutopilotServices(unittest.TestCase):
             get_or_create_background_worker(ws, auto_start=False).terminate_worker()
 
     def test_03_onboarding_js_dom_pill_selection_and_slide_navigation(self) -> None:
-        node_bin = Path("/opt/homebrew/bin/node")
-        if not node_bin.exists():
-            return
+        node_bin = shutil.which("node") or "/opt/homebrew/bin/node"
+        if not Path(node_bin).is_file():
+            self.skipTest("node is required")
         js_path = ROOT / "apps/command_center/static/onboarding.js"
         harness = r"""
 const fs = require("fs");
@@ -373,9 +374,9 @@ async function click(target) {
         self.assertEqual(out["postedSurface"], "media_voice")
 
     def test_04_obsidian_lime_six_slide_card_flow_and_custom_folders(self) -> None:
-        node_bin = Path("/opt/homebrew/bin/node")
-        if not node_bin.exists():
-            return
+        node_bin = shutil.which("node") or "/opt/homebrew/bin/node"
+        if not Path(node_bin).is_file():
+            self.skipTest("node is required")
         js_path = ROOT / "apps/command_center/static/onboarding.js"
         harness = r"""
 const fs = require("fs");

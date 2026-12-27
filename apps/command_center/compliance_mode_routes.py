@@ -9,6 +9,7 @@ Exposes:
 from __future__ import annotations
 
 import re
+import sqlite3
 from typing import TYPE_CHECKING, Any
 
 from bootstrap.compliance_modes import (
@@ -52,7 +53,7 @@ def _current_worm_seq(studio: "CommandCenterStudio") -> int:
     try:
         verify_no_symlink_ancestors(db, boundary=ws)
         verify_no_symlink_ancestors(key, boundary=ws)
-    except Exception:
+    except (OSError, PermissionError, ValueError):
         return 0
     if not db.is_file() or db.is_symlink() or not key.is_file() or key.is_symlink():
         return 0
@@ -61,7 +62,7 @@ def _current_worm_seq(studio: "CommandCenterStudio") -> int:
         with ledger._locked_db() as conn:
             row = conn.execute("SELECT COALESCE(MAX(seq_no), 0) FROM worm_fim_checkpoints;").fetchone()
             return int(row[0]) if row else 0
-    except Exception:
+    except (OSError, sqlite3.Error, ValueError, PermissionError):
         return 0
 
 
@@ -111,7 +112,7 @@ def _recent_notify_alerts(workspace_root: Path, limit: int = 8) -> list[dict[str
                 "count": int(details.get("count") or 0),
                 "ts_epoch": int(r[2] or 0) // 10**9 if len(r) > 2 else 0,
             })
-    except Exception:
+    except (OSError, sqlite3.Error, ValueError, PermissionError):
         return []
     return out
 
@@ -126,7 +127,7 @@ def _sync_autopilot_profile_tier(workspace_root: Path, tier: str) -> None:
             prof["compliance_tier"] = tier
             state["onboarding_profile"] = prof
             persist_autopilot_state(workspace_root, state)
-    except Exception:
+    except (OSError, ValueError, PermissionError):
         return
 
 
@@ -233,7 +234,7 @@ def dispatch_compliance_mode_post(
                 return studio._safe_json({"ok": False, "allowed": False, "error": "NO_FOLDERS"}, 409)
             res = evaluate_mode_aware_gate(studio.workspace_root, command_line=cmd,
                                            override_mode=override_mode, log_worm=log_worm)
-        except Exception:
+        except (OSError, sqlite3.Error, ValueError, PermissionError, RuntimeError):
             return studio._safe_json({"ok": False, "allowed": False, "error": "CHECK_UNAVAILABLE"}, 503)
         # Screen both payload_text AND command_line against Shield security patterns.
         combined_text = f"{cmd}\n{action_text}" if action_text else cmd

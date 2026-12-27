@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from bootstrap.distribution_rules import PROMOTION
 from bootstrap import jurisdiction_additions
-from bootstrap.jurisdiction_topics import TOPICS as BASE_TOPICS, ReviewTopic
+from bootstrap.jurisdiction_topics import TOPICS as BASE_TOPICS
 
 STATE_NAMES = dict(pair.split(" ", 1) for pair in (
     "AL Alabama", "AK Alaska", "AZ Arizona", "AR Arkansas", "CA California", "CO Colorado",

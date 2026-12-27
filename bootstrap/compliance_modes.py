@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import time
 from pathlib import Path
 from typing import Any
@@ -62,7 +63,7 @@ def _draft_file(workspace_root: Path) -> Path:
 def _read_json_regular(path: Path, *, root_boundary: Path) -> dict[str, Any]:
     try:
         verify_no_symlink_ancestors(path, boundary=root_boundary)
-    except Exception:
+    except (OSError, PermissionError, ValueError):
         return {}
     if not path.is_file() or path.is_symlink():
         return {}
@@ -80,12 +81,12 @@ def _ledger_if_present(workspace_root: Path) -> PersistentWormLedgerFIM | None:
     try:
         verify_no_symlink_ancestors(db_path, boundary=workspace_root)
         verify_no_symlink_ancestors(key_path, boundary=workspace_root)
-    except Exception:
+    except (OSError, PermissionError, ValueError):
         return None
     if db_path.is_file() and not db_path.is_symlink() and key_path.is_file() and not key_path.is_symlink():
         try:
             return PersistentWormLedgerFIM(workspace_root)
-        except Exception:
+        except (OSError, sqlite3.Error, ValueError, PermissionError):
             return None
     return None
 
@@ -100,7 +101,7 @@ def _count_notify_events(workspace_root: Path) -> int:
                 "SELECT COUNT(*) FROM worm_audit_events WHERE event_type = 'NOTIFY_ONLY_COMPLIANCE_VIOLATION';"
             ).fetchone()
             return int(row[0]) if row else 0
-    except Exception:
+    except (OSError, sqlite3.Error, ValueError, PermissionError):
         return 0
 
 
@@ -224,7 +225,7 @@ def save_workspace_compliance_mode(
                 "COMPLIANCE_MODE_SELECTED",
                 {"compliance_mode": target, "source": str(source or "ui")[:48], "shield_floor_blocking": True},
             )
-        except Exception:
+        except (OSError, sqlite3.Error, ValueError, PermissionError):
             pass
     return load_workspace_compliance_mode(ws)
 
@@ -245,7 +246,7 @@ def _append_notify_worm_event(workspace_root: Path, mode: str, command_line: str
             },
         )
         return True
-    except Exception:
+    except (OSError, sqlite3.Error, ValueError, PermissionError):
         return False
 
 
