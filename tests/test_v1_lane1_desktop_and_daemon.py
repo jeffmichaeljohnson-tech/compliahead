@@ -42,7 +42,7 @@ class TestCleanVenvServiceManifests(unittest.TestCase):
         args = plistlib.loads(out["macos_launchagent_plist"].encode("utf-8"))["ProgramArguments"]
         self.assertEqual(args[:4], [str(self.venv_py), "-I", "-m", "bootstrap.cli_main"])
         self.assertNotEqual(args[0], str(self.venv_py.resolve()))
-        self.assertIn(f"ExecStart={shlex.quote(str(self.venv_py))} -I -m bootstrap.cli_main", out["linux_systemd_unit"])
+        self.assertIn(f"ExecStart={sm._systemd_quote_arg(str(self.venv_py), is_command=True)} -I -m bootstrap.cli_main", out["linux_systemd_unit"])
         self.assertIn(f"<Command>{self.venv_py}</Command>", out["windows_task_xml"])
         (odd := self.tmp / "ws%h$HOME").mkdir()
         unit = sm.render_os_service_manifests(odd, force_module_mode=True)["linux_systemd_unit"]

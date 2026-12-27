@@ -42,7 +42,7 @@ class TestWave3OsServicesAndShims(unittest.TestCase):
             odd.mkdir()
             unit = render_os_service_manifests(odd)["linux_systemd_unit"]
             exec_line = next(line for line in unit.splitlines() if line.startswith("ExecStart="))
-            self.assertIn(f'"{odd.resolve()}"', exec_line)
+            self.assertIn(_systemd_quote_arg(str(odd.resolve())), exec_line)
             self.assertNotIn("'\"'\"'", exec_line)
 
     def test_windows_task_xml_escapes_special_chars(self) -> None:
@@ -190,7 +190,7 @@ if (missing.length) process.exit(1);
             m = re.search(r'EXPECTED_VERSION\s*=\s*"([^"]+)"', txt)
             self.assertIsNotNone(m, host)
             self.assertEqual(m.group(1), EXPECTED_VERSION, host)
-            proc = subprocess.run(["/opt/homebrew/bin/python3", "-I", "-B", str(bridge)], input=req, capture_output=True, text=True, timeout=15, env=env, check=False)
+            proc = subprocess.run([sys.executable, "-I", "-B", str(bridge)], input=req, capture_output=True, text=True, timeout=15, env=env, check=False)
             self.assertEqual(proc.returncode, 0, f"{host}: {proc.stderr}")
             by_id = {r["id"]: r for r in (json.loads(ln) for ln in proc.stdout.splitlines() if ln.strip()) if "id" in r}
             self.assertEqual(by_id[1]["result"]["serverInfo"]["version"], EXPECTED_VERSION, host)

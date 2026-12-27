@@ -3,12 +3,14 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 STATIC = Path(__file__).resolve().parents[1] / "apps/command_center/static"
 MAC = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 BROWSER = str(MAC) if MAC.is_file() else shutil.which("chromium") or shutil.which("google-chrome")
+LINUX_CHROME_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
 
 FIXTURE = """
 const id = key => document.getElementById(key);
@@ -202,7 +204,7 @@ class StudioOSLayerUI(unittest.TestCase):
             page = Path(tmp) / "example.html"
             page.write_text(html.replace("</body>", "<script>" + script + "</script></body>"), encoding="utf-8")
             result = subprocess.run([
-                BROWSER, "--headless=new", "--disable-background-networking", "--disable-extensions",
+                BROWSER, "--headless=new", *LINUX_CHROME_FLAGS, "--disable-background-networking", "--disable-extensions",
                 "--no-first-run", "--disable-sync", "--no-default-browser-check",
                 "--user-data-dir=" + str(Path(tmp) / "profile"), "--virtual-time-budget=3000",
                 "--dump-dom", page.as_uri() + "?host=tauri",

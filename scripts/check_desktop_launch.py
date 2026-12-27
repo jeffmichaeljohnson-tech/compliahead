@@ -50,24 +50,36 @@ def launch(runtime: Path, project: Path) -> None:
                LOCALAPPDATA=str(project.parent), PYTHONDONTWRITEBYTECODE="1")
     cmd = [sys.executable, "-I", "-B", "-u", str(runtime / "bootstrap/cli_main.py"),
            "studio", "--host", "127.0.0.1", "--port", str(port)]
-    with ThreadPoolExecutor(max_workers=1) as pool, subprocess.Popen(
-        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=project, env=env
+    with tempfile.TemporaryFile() as err_file, ThreadPoolExecutor(max_workers=1) as pool, subprocess.Popen(
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err_file, cwd=project, env=env
     ) as child:
+        primary_error: BaseException | None = None
         try:
             line = pool.submit(child.stdout.readline, 16385).result(timeout=25)
             if not line or len(line) > 16384:
-                raise RuntimeError("Studio did not report startup")
+                err_file.seek(0)
+                err_tail = err_file.read(2048).decode("utf-8", errors="replace").strip()
+                raise RuntimeError(f"Studio did not report startup{(': ' + err_tail) if err_tail else ''}")
             probe(port, json.loads(line))
             if child.poll() is not None:
                 raise RuntimeError("Studio exited before verification")
+        except BaseException as exc:
+            primary_error = exc
+            raise
         finally:
-            child.stdin.close()
+            if child.stdin:
+                child.stdin.close()
             try:
                 child.wait(timeout=8)
             except subprocess.TimeoutExpired:
                 child.terminate()
-                child.wait(timeout=5)
-                raise RuntimeError("Studio did not stop when its parent pipe closed") from None
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=5)
+                if primary_error is None:
+                    raise RuntimeError("Studio did not stop when its parent pipe closed") from None
     if child.returncode:
         raise RuntimeError(f"Studio exited with code {child.returncode}")
 

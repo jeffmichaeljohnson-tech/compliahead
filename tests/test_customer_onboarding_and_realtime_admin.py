@@ -7,12 +7,17 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from unittest import mock
 import zipfile
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from apps.autopilot.background_status import observed
 from apps.autopilot.binder_organizer import AutopilotOrganizer
@@ -327,7 +332,7 @@ class TestCustomerOnboardingAndRealtimeAdmin(unittest.TestCase):
             # Hardcoded secret STILL blocks pre-commit even in skip mode
             (ws_s / "src" / "leak.py").write_text("API_KEY = 'sk-" + ("X" * 32) + "'\n", encoding="utf-8")
             pc = subprocess.run(
-                ["/opt/homebrew/bin/python3", "-I", "-B", str(Path(__file__).resolve().parents[1] / "bootstrap" / "publish_gate.py"),
+                [sys.executable, "-I", "-B", str(Path(__file__).resolve().parents[1] / "bootstrap" / "publish_gate.py"),
                  "--project-root", str(ws_s), "--git-hook", "pre-commit"],
                 capture_output=True, text=True, timeout=20,
             )
@@ -514,7 +519,7 @@ class TestCustomerOnboardingAndRealtimeAdmin(unittest.TestCase):
                 f"raise SystemExit(cli_run_autopilot(['daemon', '--workspace', {str(ws)!r}, '--cpu-mode', 'balanced', '--watch-scope', 'all_files']))"
             )
             proc = subprocess.Popen(
-                ["/opt/homebrew/bin/python3", "-I", "-B", "-c", script],
+                [sys.executable, "-I", "-B", "-c", script],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
             )
             try:

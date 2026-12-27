@@ -3,12 +3,26 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 STATIC = Path(__file__).resolve().parents[1] / "apps/command_center/static"
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 BROWSER = str(MAC_CHROME) if MAC_CHROME.is_file() else shutil.which("chromium") or shutil.which("google-chrome")
+LINUX_CHROME_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
+
+
+def _run_chromium(user_data_dir: Path, url: str, *, window_size: str | None = None, budget_ms: int = 2500, timeout: int = 45) -> subprocess.CompletedProcess[str]:
+    argv = [
+        BROWSER, "--headless=new", *LINUX_CHROME_FLAGS, "--disable-background-networking", "--disable-extensions",
+        "--no-first-run", "--disable-sync", "--no-default-browser-check",
+        "--user-data-dir=" + str(user_data_dir),
+    ]
+    if window_size:
+        argv.append(f"--window-size={window_size}")
+    argv.extend([f"--virtual-time-budget={budget_ms}", "--dump-dom", url])
+    return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 MOCK = """
 const seen = [], checked = [];
@@ -193,21 +207,21 @@ window.addEventListener('load',async()=>{
 
 
 def fixture():
-    html = (STATIC / "index.html").read_text()
-    css = "\n".join((STATIC / name).read_text() for name in re.findall(r'href="/static/([\w.-]+\.css)', html))
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    css = "\n".join((STATIC / name).read_text(encoding="utf-8") for name in re.findall(r'href="/static/([\w.-]+\.css)', html))
     html = re.sub(r'<link [^>]+>|<script[^>]*>.*?</script>', '', html, flags=re.S)
     html = html.replace("</head>", "<style>" + css + "</style></head>")
     html = html.replace('id="studio-start"', 'id="studio-start" hidden')
     html = html.replace('id="studio-session" hidden', 'id="studio-session"')
-    script = MOCK + "\n" + (STATIC / "onboarding.js").read_text() + "\n" + (STATIC / "organizer_detail.js").read_text() + "\n" + EXERCISE
+    script = MOCK + "\n" + (STATIC / "onboarding.js").read_text(encoding="utf-8") + "\n" + (STATIC / "organizer_detail.js").read_text(encoding="utf-8") + "\n" + EXERCISE
     return html.replace("</body>", "<script>" + script + "</script></body>")
 
 
 @unittest.skipUnless(BROWSER, "Chromium or Google Chrome required for layout checks")
 class StudioUI(unittest.TestCase):
     def test_auditor_drops_previous_results_and_ignores_late_reads(self):
-        html = re.sub(r'<link [^>]+>|<script[^>]*>.*?</script>', '', (STATIC / "auditor.html").read_text(), flags=re.S)
-        script = (STATIC / "auditor.js").read_text() + """
+        html = re.sub(r'<link [^>]+>|<script[^>]*>.*?</script>', '', (STATIC / "auditor.html").read_text(encoding="utf-8"), flags=re.S)
+        script = (STATIC / "auditor.js").read_text(encoding="utf-8") + """
 const id = name => document.getElementById(name);
 const tick = () => new Promise(resolve => setTimeout(resolve, 15));
 const report = {integrity_ok:true, digests_ok:true, chain_binding_ok:true, conformity:"sample verdict", zip_sha256:"a".repeat(64)};
@@ -275,12 +289,7 @@ const good = {arrayBuffer:async()=>new ArrayBuffer(1)};
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "audit.html"
             page.write_text(html.replace("</body>", "<script>" + script + "</script></body>"), encoding="utf-8")
-            result = subprocess.run([
-                BROWSER, "--headless=new", "--disable-background-networking", "--disable-extensions",
-                "--no-first-run", "--disable-sync", "--no-default-browser-check",
-                "--user-data-dir=" + str(Path(tmp) / "profile"), "--virtual-time-budget=2500",
-                "--dump-dom", page.as_uri(),
-            ], capture_output=True, text=True, timeout=45)
+            result = _run_chromium(Path(tmp) / "profile", page.as_uri(), budget_ms=2500)
             self.assertEqual(result.returncode, 0)
             self.assertTrue(re.search(r'<body[^>]*data-verdict="pass"', result.stdout), "Auditor display failed")
 
@@ -517,12 +526,7 @@ window.addEventListener('load', async()=>{
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "recovery.html"
             page.write_text(fixture().replace(EXERCISE, exercise), encoding="utf-8")
-            result = subprocess.run([
-                BROWSER, "--headless=new", "--disable-background-networking", "--disable-extensions",
-                "--no-first-run", "--disable-sync", "--no-default-browser-check",
-                "--user-data-dir=" + str(Path(tmp) / "profile"),
-                "--virtual-time-budget=2500", "--dump-dom", page.as_uri() + query,
-            ], capture_output=True, text=True, timeout=45)
+            result = _run_chromium(Path(tmp) / "profile", page.as_uri() + query, budget_ms=2500)
             self.assertEqual(result.returncode, 0)
             marker = re.search(r'<body[^>]*data-recovery="([^"]+)"', result.stdout)
             self.assertIsNotNone(marker, "Recovery UI did not finish")
@@ -538,20 +542,17 @@ window.addEventListener('load', async()=>{
                     wrapper.write_text(
                         '<!DOCTYPE html><body><script>addEventListener("message", event=>{'
                         'if(event.source===frames[0])document.body.dataset.result=event.data;});</script>'
-                        f'<iframe width="{width}" height="920" src="example.html?tab=shields"></iframe></body>')
-                    result = subprocess.run([
-                        BROWSER, "--headless=new", "--disable-background-networking", "--disable-extensions",
-                        "--no-first-run", "--disable-sync", "--no-default-browser-check",
-                        "--user-data-dir=" + str(Path(tmp) / str(width)), f"--window-size={width},960",
-                        "--virtual-time-budget=2500", "--dump-dom", wrapper.as_uri(),
-                    ], capture_output=True, text=True, timeout=45)
+                        f'<iframe width="{width}" height="920" src="example.html?tab=shields"></iframe></body>',
+                        encoding="utf-8",
+                    )
+                    result = _run_chromium(Path(tmp) / str(width), wrapper.as_uri(), window_size=f"{width},960", budget_ms=2500)
                     self.assertEqual(result.returncode, 0)
                     marker = re.search(r'<body[^>]* data-result="([^"]+)"', result.stdout)
                     self.assertIsNotNone(marker, "Fixture did not finish")
                     self.assertEqual(marker[1], f"pass-{width}")
 
     def test_worker_status_requires_observation_and_uses_scan_count(self):
-        html = re.sub(r'<link [^>]+>|<script[^>]*>.*?</script>', '', (STATIC / "os_layer.html").read_text(), flags=re.S)
+        html = re.sub(r'<link [^>]+>|<script[^>]*>.*?</script>', '', (STATIC / "os_layer.html").read_text(encoding="utf-8"), flags=re.S)
         mock = """
 const mode = location.search.slice(1);
 const status = {
@@ -563,7 +564,7 @@ window.fetch = async url => new Response(JSON.stringify(url === '/api/autopilot/
     {status: mode === 'offline' ? 503 : 200});
 """
         with tempfile.TemporaryDirectory() as tmp:
-            script = mock + (STATIC / "os_layer.js").read_text()
+            script = mock + (STATIC / "os_layer.js").read_text(encoding="utf-8")
             page = Path(tmp) / "status.html"
             page.write_text(html.replace("</body>", "<script>" + script + "</script></body>"), encoding="utf-8")
             for mode, title, count in (("running", "Monitoring active", "7"),
@@ -575,12 +576,7 @@ window.fetch = async url => new Response(JSON.stringify(url === '/api/autopilot/
                                        ("failed", "Background monitoring failed", "7"),
                                        ("offline", "Worker status unavailable", "--")):
                 with self.subTest(mode=mode):
-                    result = subprocess.run([
-                        BROWSER, "--headless=new", "--disable-background-networking", "--disable-extensions",
-                        "--no-first-run", "--disable-sync", "--no-default-browser-check",
-                        "--user-data-dir=" + str(Path(tmp) / "profile"),
-                        "--virtual-time-budget=1500", "--dump-dom", page.as_uri() + "?" + mode,
-                    ], capture_output=True, text=True, timeout=45)
+                    result = _run_chromium(Path(tmp) / "profile", page.as_uri() + "?" + mode, budget_ms=1500)
                     self.assertEqual(result.returncode, 0)
                     for field, expected in (("guardian-title", title), ("telemetry-sources", count)):
                         value = re.search(f'id="{field}">([^<]+)<', result.stdout)

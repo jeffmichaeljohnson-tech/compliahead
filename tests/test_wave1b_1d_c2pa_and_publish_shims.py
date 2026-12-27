@@ -144,17 +144,18 @@ class TestWave1DPublishShims(unittest.TestCase):
             env = dict(os.environ)
             env["PATH"] = f"{shim_dir}{os.pathsep}{fake_bin}{os.pathsep}{env.get('PATH', '')}"
 
-            p_test = subprocess.run([str(shim_dir / "npm"), "test"], env=env, capture_output=True, text=True, check=False)
-            self.assertEqual(p_test.returncode, 0, p_test.stderr)
-            self.assertIn("test", marker.read_text(encoding="utf-8"))
+            if os.name != "nt":
+                p_test = subprocess.run([str(shim_dir / "npm"), "test"], env=env, capture_output=True, text=True, check=False)
+                self.assertEqual(p_test.returncode, 0, p_test.stderr)
+                self.assertIn("test", marker.read_text(encoding="utf-8"))
 
-            p_blk = subprocess.run([str(shim_dir / "npm"), "publish"], env=env, capture_output=True, text=True, check=False)
-            self.assertEqual(p_blk.returncode, 2)
-            self.assertNotIn("publish", marker.read_text(encoding="utf-8"))
+                p_blk = subprocess.run([str(shim_dir / "npm"), "publish"], env=env, capture_output=True, text=True, check=False)
+                self.assertEqual(p_blk.returncode, 2)
+                self.assertNotIn("publish", marker.read_text(encoding="utf-8"))
 
-            rc_dry, rep_dry = exec_shimmed_command(["npm", "test"], workspace_root=ws, shim_dir=shim_dir, dry_run=True)
-            self.assertEqual(rc_dry, 0)
-            self.assertTrue(rep_dry["dry_run"])
+                rc_dry, rep_dry = exec_shimmed_command(["npm", "test"], workspace_root=ws, shim_dir=shim_dir, dry_run=True)
+                self.assertEqual(rc_dry, 0)
+                self.assertTrue(rep_dry["dry_run"])
 
             un = uninstall_publish_shims(ws, shim_dir=shim_dir)
             self.assertIn("npm", un["removed"])

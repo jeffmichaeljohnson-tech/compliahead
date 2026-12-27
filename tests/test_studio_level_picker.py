@@ -16,6 +16,7 @@ from apps.autopilot.binder_organizer import AutopilotOrganizer
 STATIC = Path(__file__).resolve().parents[1] / "apps/command_center/static"
 MAC = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 BROWSER = str(MAC) if MAC.is_file() else shutil.which("chromium") or shutil.which("google-chrome")
+LINUX_CHROME_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
 
 class LevelPersistenceTests(unittest.TestCase):
     def setUp(self):
@@ -160,7 +161,7 @@ class StudioLevelPickerTests(unittest.TestCase):
             for size in ("390,640", "1360,880"):
                 with self.subTest(size=size):
                     result = subprocess.run([
-                        BROWSER, "--headless=new", "--disable-background-networking", "--disable-sync",
+                        BROWSER, "--headless=new", *LINUX_CHROME_FLAGS, "--disable-background-networking", "--disable-sync",
                         "--disable-extensions", "--no-first-run", "--no-default-browser-check",
                         "--use-mock-keychain", "--user-data-dir=" + str(Path(folder) / size),
                         "--window-size=" + size, "--virtual-time-budget=2200", "--dump-dom", fixture.as_uri()

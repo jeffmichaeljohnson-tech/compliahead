@@ -78,7 +78,8 @@ mod tests {
 import tempfile
 known_local_folder()
 with tempfile.TemporaryDirectory() as tmp:
-    base = Path(tmp)
+    base = Path(tmp) / "local"
+    make_directory(base)
     target = base / "CompliAhead" / "workspace"
     prepare_private(base, target)
     prepare_private(base, target)

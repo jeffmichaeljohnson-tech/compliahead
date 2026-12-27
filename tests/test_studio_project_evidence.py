@@ -14,6 +14,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+LINUX_CHROME_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -138,9 +139,9 @@ class ProjectEvidence(unittest.TestCase):
         base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         for name in ("offline_auditor_verifier.js", "offline_auditor_verifier.css"):
             (base / name).write_bytes((static / name).read_bytes())
-        html = (static / "CompliAhead_Stage2_Offline_Auditor_Verifier.html").read_text()
+        html = (static / "CompliAhead_Stage2_Offline_Auditor_Verifier.html").read_text(encoding="utf-8")
         page = base / "audit.html"
-        page.write_text(html.replace("</body>", '<script src="exercise.js"></script></body>'))
+        page.write_text(html.replace("</body>", '<script src="exercise.js"></script></body>'), encoding="utf-8")
         exercise = """window.addEventListener('load', async () => {
   const id = key => document.getElementById('oav-'+key), input = id('file'), key = id('key-id');
   // Chrome can advance virtual timers before file reads and verification finish.
@@ -183,12 +184,12 @@ class ProjectEvidence(unittest.TestCase):
     document.body.dataset.review='pass';
   } catch(e) { document.body.dataset.review=e.message; }
 });"""
-        (base / "exercise.js").write_text(exercise.replace("FIRST_ARCHIVE", first).replace("SECOND_ARCHIVE", second))
+        (base / "exercise.js").write_text(exercise.replace("FIRST_ARCHIVE", first).replace("SECOND_ARCHIVE", second), encoding="utf-8")
         result = subprocess.run([
-            browser, "--headless=new", "--disable-background-networking", "--disable-extensions", "--no-first-run",
+            browser, "--headless=new", *LINUX_CHROME_FLAGS, "--disable-background-networking", "--disable-extensions", "--no-first-run",
             "--disable-sync", "--no-default-browser-check", "--user-data-dir=" + str(base / "profile"),
             "--virtual-time-budget=11000", "--dump-dom", page.as_uri(),
-        ], capture_output=True, text=True, timeout=55)
+        ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=55)
         self.assertEqual(result.returncode, 0)
         marker = re.search(r'<body[^>]* data-review="([^"]+)"', result.stdout)
         self.assertIsNotNone(marker, "Fixture did not finish")

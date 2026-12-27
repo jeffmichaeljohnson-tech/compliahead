@@ -12,6 +12,7 @@ from __future__ import annotations
 import hmac
 import re
 import socket
+import socketserver
 import urllib.parse
 from dataclasses import dataclass
 from http.server import ThreadingHTTPServer
@@ -31,6 +32,13 @@ class BoundedThreadingHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128
     request_socket_timeout = 10.0
+
+    def server_bind(self) -> None:
+        """Bind loopback socket without calling `socket.getfqdn()` (avoids 25-30s macOS CI reverse-DNS stalls)."""
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host or "127.0.0.1"
+        self.server_port = port
 
     def get_request(self) -> tuple[socket.socket, Any]:
         conn, addr = super().get_request()

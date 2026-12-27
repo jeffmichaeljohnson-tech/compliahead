@@ -131,7 +131,8 @@ class TestWave2DGdprSubjectVault(unittest.TestCase):
             res = store_subject_record(ws, "user-42@example.org", {"name": "Ada", "consent": True})
             self.assertTrue(res["kek_wrapped_dek"])
             kek_path = ws / ".nomos42_data" / "anchors" / "gdpr_vault_kek.key"
-            self.assertEqual(stat.S_IMODE(kek_path.stat().st_mode), 0o600)
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(kek_path.stat().st_mode), 0o600)
 
             dec = decrypt_subject_record(ws, "user-42@example.org")
             self.assertEqual(dec["payload"], {"name": "Ada", "consent": True})

@@ -69,8 +69,8 @@ class FirstRun(unittest.TestCase):
         before = self.request("status")["state_markets"]
         self.assertEqual(len(before["options"]), 51)
         (self.root / "site").mkdir()
-        (self.root / "site" / "sample.py").write_text("example = 1")
-        (self.root / "outside.py").write_text("other = 2")
+        (self.root / "site" / "sample.py").write_text("example = 1", encoding="utf-8")
+        (self.root / "outside.py").write_text("other = 2", encoding="utf-8")
         markets = {"states": ["CA", "CO", "DC"], "revision": before["revision"]}
         request = {"cpu_mode": "balanced", "first_scope": self.scope, "state_markets": markets}
         response = self.request("scan-now", request)
@@ -124,9 +124,9 @@ class FirstRun(unittest.TestCase):
         org = AutopilotOrganizer.from_saved_state(self.root)
         self.assertEqual(len(result["organizer"]["staged_fixes"]), 4)
         privacy = org.fixes_dir / "PRIVACY_AI_DISCLOSURE_SYNC.md"
-        self.assertIn("Confirm the data", privacy.read_text())
-        self.assertIn("Check each output", (org.fixes_dir / "TERMS_TRANSPARENCY_CLAUSE.md").read_text())
-        privacy.write_text("changed since scan")
+        self.assertIn("Confirm the data", privacy.read_text(encoding="utf-8"))
+        self.assertIn("Check each output", (org.fixes_dir / "TERMS_TRANSPARENCY_CLAUSE.md").read_text(encoding="utf-8"))
+        privacy.write_text("changed since scan", encoding="utf-8")
         self.request("apply-fixes", {}, 409)
         self.assertFalse((org.applied_dir / privacy.name).exists())
         self.request("onboard-install", {"watch_scope": "all_files", "auto_stage_fixes": False})
@@ -158,8 +158,8 @@ class FirstRun(unittest.TestCase):
 
     def test_draft_and_missing_summary_do_not_start_a_scan(self):
         (self.root / "site").mkdir()
-        (self.root / "site" / "included.py").write_text("sample = 1")
-        (self.root / "outside.py").write_text("other = 1")
+        (self.root / "site" / "included.py").write_text("sample = 1", encoding="utf-8")
+        (self.root / "outside.py").write_text("other = 1", encoding="utf-8")
         self.request("onboarding-state", {"state": {"watch_scope": "workspace_only", "selected_folders": ["site"]}})
         self.check_no_implicit_scan()
         org = AutopilotOrganizer.from_saved_state(self.root)
@@ -208,7 +208,7 @@ class FirstRun(unittest.TestCase):
     def test_replacing_a_directory_at_the_same_path_requires_a_new_scan(self):
         site = self.root / "site"
         site.mkdir()
-        (site / "sample.py").write_text("sample = 1")
+        (site / "sample.py").write_text("sample = 1", encoding="utf-8")
         self.request("scan-now", {"first_scope": self.scope, "cpu_mode": "balanced"})
         manifest = self.binder_zip(200)
         self.assertNotIn("_folder_stamp", manifest)
@@ -230,7 +230,7 @@ class FirstRun(unittest.TestCase):
         org = AutopilotOrganizer.from_saved_state(self.root)
         summary = json.loads(org.summary_path.read_bytes())
         summary["binder_deliverables"].append(summary["binder_deliverables"][0])
-        org.summary_path.write_text(json.dumps(summary))
+        org.summary_path.write_text(json.dumps(summary), encoding="utf-8")
         with patch("apps.autopilot.binder_templates.build_manifest_signature", return_value=b"{}") as sign, \
                 patch("apps.command_center.surface_routes.resolve_noninteractive_authority_signer",
                       return_value=(object(), "OK")):
@@ -250,11 +250,11 @@ class FirstRun(unittest.TestCase):
         return json.loads(raw)
 
     def test_failed_rescan_blocks_cached_download_and_local_verification_until_success(self):
-        (self.root / "one.py").write_text("x = 1")
+        (self.root / "one.py").write_text("x = 1", encoding="utf-8")
         self.request("onboard-install", {"watch_scope": "all_files"})
         self.assertEqual(self.binder_zip(200)["scan_evidence"]["source_file_count"], 1)
         scope = self.request("status")["organizer"]["scan_scope"]
-        (self.root / "two.py").write_text("y = 2")
+        (self.root / "two.py").write_text("y = 2", encoding="utf-8")
         with patch.object(AutopilotOrganizer, "_scan", side_effect=OSError("synthetic")):
             self.request("scan-now", {"expected_scope": scope}, 503)
         self.studio = CommandCenterStudio(self.root)
@@ -275,8 +275,8 @@ class FirstRun(unittest.TestCase):
     def test_missing_saved_folder_blocks_rescan_and_export_until_restored_and_rescanned(self):
         for name in ("site", "assets"):
             (self.root / name).mkdir()
-            (self.root / name / "sample.py").write_text("x = 1")
-        (self.root / "unselected.py").write_text("other = 2")
+            (self.root / name / "sample.py").write_text("x = 1", encoding="utf-8")
+        (self.root / "unselected.py").write_text("other = 2", encoding="utf-8")
         selected = dict(self.scope, selected_folders=["site", "assets"])
         initial = self.request("scan-now", {"cpu_mode": "balanced", "first_scope": selected})
         scope = initial["organizer"]["scan_scope"]
@@ -308,7 +308,7 @@ class FirstRun(unittest.TestCase):
 
     def test_first_scan_retry_completes_only_for_successful_saved_scope(self):
         (self.root / "site").mkdir()
-        (self.root / "site" / "example.py").write_text("x = 1")
+        (self.root / "site" / "example.py").write_text("x = 1", encoding="utf-8")
         payload = {"cpu_mode": "balanced", "first_scope": self.scope,
                    "state_markets": {"states": ["CO"], "revision": None}}
         with patch.object(AutopilotOrganizer, "_scan", side_effect=OSError("synthetic")):
@@ -383,15 +383,15 @@ class FirstRun(unittest.TestCase):
         site.mkdir()
         self.request("scan-now", {"cpu_mode": "balanced", "first_scope": self.scope})
         site.rename(self.root / "original")
-        site.write_text("regular file")
+        site.write_text("regular file", encoding="utf-8")
         self.binder_zip(409)
         self.assertFalse(self.request("status")["organizer"]["binder_deliverables"])
 
     def test_launch_and_connections(self):
-        popup = (ROOT / "platforms/browser_extension/popup.html").read_text()
+        popup = (ROOT / "platforms/browser_extension/popup.html").read_text(encoding="utf-8")
         url = popup.split('id="openStudioDeepLink" href="')[1].split('"')[0]
         self.assertEqual(studio_navigation_path(parse_and_validate_deep_link(url)), "/?view=onboarding")
-        markup = (ROOT / "apps/command_center/static/index.html").read_text()
+        markup = (ROOT / "apps/command_center/static/index.html").read_text(encoding="utf-8")
         self.assertNotIn("data-cloud-scope", markup)
         self.assertIn('id="setup-editors"', markup)
         self.assertIn('id="setup-destinations"', markup)
