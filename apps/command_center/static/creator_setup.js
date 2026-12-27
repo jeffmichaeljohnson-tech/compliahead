@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  const editors = {codex: "Codex", cursor: "Cursor", grok: "Grok", windsurf: "Windsurf"};
+  const editors = {codex: "Codex", cursor: "Cursor", grok: "Grok", windsurf: "Windsurf", claude: "Claude", vscode: "VS Code", antigravity: "Antigravity"};
   const locations = {codex: "~/.codex/config.toml", cursor: "~/.cursor/mcp.json"};
   const messages = {
     configured: "Settings saved. Restart or reconnect the editor and run compliahead_readiness_status to verify it.",

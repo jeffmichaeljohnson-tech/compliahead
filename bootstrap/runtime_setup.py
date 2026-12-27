@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import sys
 
-from bootstrap.editor_status import HOSTS
+from bootstrap.editor_status import HOSTS, MANUAL_MCP_HOSTS
 from bootstrap.runtime_status import ROOT, VERSION, installation
 
 
@@ -48,7 +48,7 @@ def _path(value):
 
 def connection_settings(project, editor):
     """Build one local stdio entry only. The selected project never chooses the server script."""
-    if editor not in HOSTS or installation() != ("available", VERSION):
+    if editor not in (*HOSTS, *MANUAL_MCP_HOSTS) or installation() != ("available", VERSION):
         raise ValueError("Check the runtime installation")
     project = Path(project)
     project_path = _path(project)

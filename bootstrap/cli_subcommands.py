@@ -94,19 +94,34 @@ def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -
     )
 
     s_zk = sub.add_parser("zk-bridge")
-    s_zk.add_argument("zk_action", nargs="?", default="status", choices=("status", "pair"))
-    s_zk.add_argument("--session-id", default="local_status")
+    s_zk.add_argument("zk_action", nargs="?", default="status", choices=("status", "pair", "push", "pull", "shred"))
+    s_zk.add_argument("--session-id", default="")
     s_zk.add_argument("--workspace", default="")
     s_zk.add_argument("--pub-sha256", default="")
+    s_zk.add_argument("--output-pem", default="")
+    s_zk.add_argument("--peer-pub", default="")
+    s_zk.add_argument("--seq-no", type=int, default=1)
+    s_zk.add_argument("--envelope-file", default="")
+    s_zk.add_argument("--relay-url", default="")
+    s_zk.add_argument("--write-token", default="")
+    s_zk.add_argument("--replace", action="store_true")
+    s_zk.add_argument("--enable-network", action="store_true")
     s_zk.set_defaults(
         func=lambda a: importlib.import_module("cloud.zk_local_bridge").cli_run_zk_bridge(
             [
                 a.zk_action,
-                "--session-id",
-                a.session_id,
                 "--workspace",
                 a.workspace or str(resolve_ws_fn()),
+                *(["--session-id", a.session_id] if a.session_id else []),
                 *(["--pub-sha256", a.pub_sha256] if a.pub_sha256 and a.zk_action == "pair" else []),
+                *(["--output-pem", a.output_pem] if a.output_pem else []),
+                *(["--peer-pub", a.peer_pub] if a.peer_pub else []),
+                *(["--seq-no", str(a.seq_no)] if a.zk_action == "push" else []),
+                *(["--envelope-file", a.envelope_file] if a.envelope_file else []),
+                *(["--relay-url", a.relay_url] if a.relay_url else []),
+                *(["--write-token", a.write_token] if a.write_token else []),
+                *(["--replace"] if a.replace else []),
+                *(["--enable-network"] if a.enable_network else []),
             ]
         )
     )
@@ -170,6 +185,20 @@ def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -
                 a.sha,
                 *(["--dry-os"] if a.dry_os else []),
             ]
+        )
+    )
+
+    s_ps = sub.add_parser("publish-shims")
+    s_ps.add_argument("ps_args", nargs=argparse.REMAINDER)
+    s_ps.set_defaults(
+        func=lambda a: importlib.import_module("bootstrap.publish_shims").cli_run_publish_shims(a.ps_args)
+    )
+
+    s_gdpr = sub.add_parser("gdpr")
+    s_gdpr.add_argument("gdpr_args", nargs=argparse.REMAINDER)
+    s_gdpr.set_defaults(
+        func=lambda a: importlib.import_module("bootstrap.gdpr_subject_vault").cli_run_gdpr_vault(
+            [*a.gdpr_args, *([] if any(x == "--workspace" or x.startswith("--workspace=") for x in a.gdpr_args) else ["--workspace", str(resolve_ws_fn())])]
         )
     )
 

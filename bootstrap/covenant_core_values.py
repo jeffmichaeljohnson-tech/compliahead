@@ -191,6 +191,10 @@ def sign_human_ai_covenant(
     }
     if "core_values_sha256" in questionnaire_result:
         payload["core_values_sha256"] = str(questionnaire_result["core_values_sha256"])
+    if questionnaire_result.get("fim_scope") in ("whole_tree", "governance_and_supply_chain"):
+        payload["fim_scope"] = str(questionnaire_result["fim_scope"])
+    if isinstance(questionnaire_result.get("git_hook_digests"), dict) and questionnaire_result["git_hook_digests"]:
+        payload["git_hook_digests"] = {str(k): str(v) for k, v in questionnaire_result["git_hook_digests"].items()}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     payload_sha256 = hashlib.sha256(canonical).hexdigest()
     sig_hmac = hmac.new(hmac_key, payload_sha256.encode("utf-8"), hashlib.sha256).hexdigest()

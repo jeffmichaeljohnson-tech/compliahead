@@ -16,9 +16,9 @@ const scope = {mode: 'all_files', selected_folders: []};
 const organizer = {status:'SCAN_COMPLETE', scan_scope:scope, last_organized_iso:'2026-12-23T06:17:36Z',
   scan_evidence: {files_seen:0,text_files_read:0,source_file_count:0,media_count:0,policy_count:0,
     unreadable_count:0,oversized_count:0,control_count:0,verified_count:0},
-  binder_deliverables: [{filename:'03_report.json',title:'Control report',standard:'Review only'}],
+  binder_deliverables: [{filename:'03_report.json',sha256:'b'.repeat(64),title:'Control report',standard:'Review only'}],
   staged_fixes: ['PRIVACY_AI_DISCLOSURE_SYNC.md', 'A'.repeat(150)+'.html'].map((filename,i) =>
-    ({fix_id:'draft'+i, filename, standard:'Sample', title:'Review a suggested change'}))};
+    ({fix_id:'draft'+i, filename, sha256:'a'.repeat(16), standard:'Sample', title:'Review a suggested change'}))};
 const market = {states:[], revision:null, options:{CA:'California',DC:'District of Columbia'}};
 const model = {selected_compliance_mode:'emergency', can_start_scan: true, project_name:'Example', state_markets:market,
   service:{watch_scope:'all_files'}, organizer:{status:'WAITING_FOR_SCAN'}, onboarding_state:{}};
@@ -31,13 +31,14 @@ window.fetch = async (url, init={}) => {
   if (url.includes('/fix-preview?')) {
     const fix = url.split('=')[1];
     if (fix === 'draft0') await new Promise(resolve => setTimeout(resolve,70));
-    result = {title:fix, standard:'Example', fix_id:fix, staged_sha256:'sample', unified_diff:fix};
+    result = {title:fix, standard:'Example', fix_id:fix, staged_sha256:'a'.repeat(64), unified_diff:fix};
   }
   if (url === '/api/autopilot/scan-now') {
     const body = JSON.parse(init.body);
     seen.push(body);
     Object.assign(model,{organizer,can_start_scan:false,ok:true,state_markets:{...market,...body.state_markets,revision:1}});
   }
+  if (url.endsWith('/onboarding-state')) result={ok:true};
   return {status:200,ok:true,json:async()=>result};
 };
 """
@@ -94,14 +95,33 @@ window.addEventListener('load',async()=>{
       evidence:'OpenAI import found.',action:'Compare the notice with actual data use.'};
     Object.assign(organizer.scan_evidence, {files_seen:2,source_file_count:1,text_files_read:2,
       result:'PROJECT_CHECKS',project_checks:[prompt]});
+    organizer.scan_evidence.files_seen = 3;
+    model.worker = {metadata_limit:2};
     organizer.local_review_sources = {privacy:[ref, '<img src=x>']};
     await window.CompliAheadOnboarding.refreshStatus();
     check(panel.textContent.includes('1 to review') && panel.textContent.includes(prompt.action)
       && panel.textContent.includes(ref) && !panel.querySelector('img'),'Review evidence missing');
-    check(within(panel.querySelector('bdi'),panel) && panel.scrollWidth<=panel.clientWidth+1,'Source reference overflow');
-    organizer.scan_evidence.project_checks = [null];
+    check(panel.textContent.includes('first 2 files plus policy documents'),'Missing background coverage limit');
+    model.worker.metadata_limit = 3;
     await window.CompliAheadOnboarding.refreshStatus();
-    check(panel.textContent.includes('unavailable') && !panel.textContent.includes(ref),'Malformed report');
+    check(!panel.textContent.includes('plus policy documents'),'Stale coverage limit');
+    check(panel.textContent.includes('Supported media files 0') &&
+      panel.textContent.includes('MP4, MOV, PNG, WebP, WAV and MP3') &&
+      panel.textContent.includes('first and last 64 KiB'),'Missing media sample limits');
+    check(within(panel.querySelector('bdi'),panel) && panel.scrollWidth<=panel.clientWidth+1,'Source reference overflow');
+    organizer.scan_evidence.project_checks = [{id:'manifest', title:'Review the dependency file',
+      state:'unknown', evidence:'Could not parse a package manifest as JSON.', action:'Check the file format.'}];
+    organizer.local_review_sources = {manifest:['site/package.json']};
+    await window.CompliAheadOnboarding.refreshStatus();
+    check(panel.textContent.includes('1 unconfirmed') && panel.textContent.includes('site/package.json') &&
+      panel.textContent.includes('Check the file format.'),'Dependency file recovery missing');
+    organizer.local_review_sources = {privacy:[ref]};
+    for (const rows of [[null], [prompt, prompt], [{...prompt, state:['review']}],
+        [{...prompt, evidence:' '}], [{...prompt, source_path:'local'}], [{...prompt, id:'media'}]]) {
+      organizer.scan_evidence.project_checks = rows;
+      await window.CompliAheadOnboarding.refreshStatus();
+      check(panel.textContent.includes('unavailable') && !panel.textContent.includes(ref),'Malformed report');
+    }
     organizer.scan_evidence.project_checks = [prompt];
     organizer.status = 'SCAN_ERROR';
     await window.CompliAheadOnboarding.refreshStatus();
@@ -115,6 +135,21 @@ window.addEventListener('load',async()=>{
       check(within(button,id('org-fixes-list')),'Review button outside list');
     }
     check(document.documentElement.scrollWidth<=innerWidth+1,'Organizer overflow');
+    const fetchSaved = window.fetch;
+    window.fetch = async (url, init) => {
+      if (url.includes('/fix-preview?')) return {status:200,json:async()=>({
+        fix_id:'draft1',staged_sha256:'c'.repeat(64),unified_diff:'other revision'})};
+      if (url.includes('/deliverable?')) return {status:200,json:async()=>({
+        id:'03_report.json',sha256_recorded:'c'.repeat(64),sha256_computed:'c'.repeat(64),
+        digest_matches_manifest:true,text:'other report'})};
+      return fetchSaved(url,init);
+    };
+    for (const control of [buttons[1], document.querySelector('[data-deliverable-id]')]) {
+      await click(control);
+      check(!id('org-detail-body').textContent && id('org-detail-title').textContent.includes('changed') &&
+        id('btn-org-apply-fix').classList.contains('is-hidden'),'Preview from a different scan');
+    }
+    window.fetch = fetchSaved;
     await click(buttons[0]); await click(buttons[1]);
     await new Promise(resolve=>setTimeout(resolve,90));
     check(id('org-detail-body').textContent==='draft1','Previous diff replaced current selection');
@@ -175,7 +210,7 @@ class StudioUI(unittest.TestCase):
         script = (STATIC / "auditor.js").read_text() + """
 const id = name => document.getElementById(name);
 const tick = () => new Promise(resolve => setTimeout(resolve, 15));
-const report = {integrity_ok:true, digests_ok:true, chain_binding_ok:true, conformity:"sample verdict"};
+const report = {integrity_ok:true, digests_ok:true, chain_binding_ok:true, conformity:"sample verdict", zip_sha256:"a".repeat(64)};
 let status = 200;
 window.fetch = async url => ({ok:status===200, status,
   json:async()=>status===200 ? report : {error:"BINDER_CHANGED"}, arrayBuffer:async()=>new ArrayBuffer(1)});
@@ -205,7 +240,32 @@ const good = {arrayBuffer:async()=>new ArrayBuffer(1)};
   choose(good); button.click(); await tick();
   status=409; id("btn-auditor-verify-local").click(); await tick();
   if(!clean() || !id("auditor-integrity").textContent.toLowerCase().includes("scan")) return;
-  status=200; report.integrity_ok=false; report.chain_binding_ok=false;
+  status=200;
+  const local = id("btn-auditor-verify-local");
+  let reads=0, observed=0, mismatch=false;
+  window.fetch=async (url,init) => {
+    if(url.endsWith("bootstrap-meta")) return {ok:true,json:async()=>({})};
+    reads++;
+    const body=JSON.parse(init.body);
+    if(!body.use_local_binder || !body.include_local_zip) throw Error("snapshot required");
+    return {ok:true,json:async()=>({...report,local_zip_b64:"Aw=="})};
+  };
+  window.CompliAheadOfflineVerifier.verifyBinderZip=async bytes=>{
+    observed=bytes[0];
+    return mismatch ? {...report,zip_sha256:"b".repeat(64)} : report;
+  };
+  local.click(); await tick();
+  if(reads!==1 || observed!==3 || id("auditor-output").textContent.includes("Aw==") ||
+     !id("auditor-integrity").classList.contains("badge-success")) return;
+  mismatch=true; local.click(); await tick();
+  if(!clean() || !id("auditor-integrity").textContent.includes("same ZIP")) return;
+  let finish;
+  window.CompliAheadOfflineVerifier.verifyBinderZip=()=>new Promise(resolve=>{finish=resolve;});
+  local.click(); await tick(); choose(null); finish(report); await tick();
+  if(!clean()) return;
+  report.integrity_ok=false; report.chain_binding_ok=false;
+  window.fetch=async()=>({ok:true,json:async()=>report});
+  window.CompliAheadOfflineVerifier.verifyBinderZip=async()=>report;
   choose(good); button.click(); await tick();
   const message=id("auditor-integrity").textContent.toLowerCase();
   if(message.includes("match") && message.includes("ledger") &&
@@ -223,6 +283,192 @@ const good = {arrayBuffer:async()=>new ArrayBuffer(1)};
             ], capture_output=True, text=True, timeout=45)
             self.assertEqual(result.returncode, 0)
             self.assertTrue(re.search(r'<body[^>]*data-verdict="pass"', result.stdout), "Auditor display failed")
+
+    def test_empty_markets_and_organizer_saved_selection(self):
+        exercise = """
+const original=window.fetch;
+let requests=0;
+window.fetch=async(url,init)=>{
+  if(url.endsWith("onboard-install") || url.endsWith("scan-now")) requests++;
+  return original(url,init);
+};
+window.addEventListener("load",async()=>{
+  const wait=()=>new Promise(resolve=>setTimeout(resolve,30));
+  const el=s=>document.querySelector(s);
+  const click=async s=>{el(s).click(); await wait();};
+  const check=(ok,msg)=>{ if(!ok) throw Error(msg); };
+  try {
+    await wait();
+    await click("[data-region=us]");await click("[data-region=eu]");
+    check(el("#btn-first-scan").disabled && el("#btn-card-primary").disabled,"empty market scan enabled");
+    await click('[data-slide-jump="5"]');
+    document.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight"}));
+    await click("#btn-card-primary");
+    check(!requests && el("#onboard-slide-1").offsetWidth,"empty markets accepted");
+    await click("[data-region=us]");
+    await click('[data-slide-jump="2"]');
+    check(!el("#btn-first-scan").disabled && el("#onboard-slide-2").offsetWidth,"market recovery");
+    model.organizer={...organizer,regions:["eu"]};
+    model.can_start_scan=false;
+    model.service.onboarding_profile={scale:"enterprise",regions:["eu"]};
+    model.onboarding_state={scale:"solo",regions:["us"]};
+    await window.CompliAheadOnboarding.refreshStatus();
+    await new Promise(resolve=>setTimeout(resolve,320));
+    check(el("#org-pill-markets").textContent.endsWith("EU") &&
+          el("#org-pill-team").textContent==="Team: Enterprise · Draft team: Solo / Indie","draft replaced saved markets");
+    check(el("#adv-onboarding-summary").textContent.includes("Markets: US"),"draft lost");
+    model.organizer.regions=["global"];
+    await window.CompliAheadOnboarding.refreshSavedScan();
+    check(!requests && el("#org-pill-markets").textContent.endsWith("Global"),"saved markets stale");
+    document.body.dataset.recovery="pass";
+  } catch(error) {document.body.dataset.recovery=error.message;}
+});
+"""
+        self.check_recovery(exercise, "?view=onboarding")
+
+    def test_delayed_setup_restores_scoped_profile_and_retries_only_draft(self):
+        self.check_recovery("""
+model.can_start_scan=false;
+model.service={watch_scope:"workspace_only",onboarding_profile:{
+  scale:"enterprise", regions:["eu"], selected_folders:["site/"], always_on:true
+}};
+model.onboarding_state={slide:1, always_on:true};
+const get = key=>document.getElementById(key), original=window.fetch;
+let resolveStatus;
+const waiting = new Promise(resolve=>{resolveStatus=resolve;});
+const writes=[];
+window.fetch=async (url,opts)=>{
+  if(url.endsWith("/autopilot/status")) await waiting;
+  if(opts?.method==="POST") {
+    writes.push([url, JSON.parse(opts.body).state]);
+    if(writes.length===1) return {status:503,json:async()=>({})};
+  }
+  return original(url,opts);
+};
+window.addEventListener("load",async()=>{
+  const check=(ok,msg)=>{if(!ok) throw Error(msg);};
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  try {
+    document.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight"}));
+    get("btn-card-primary").click();
+    await wait(320);
+    check(!writes.length && get("setup-card").hidden,"defaults saved before status");
+    resolveStatus();
+    await wait(30);
+    check(get("onboard-slide-1").offsetWidth && get("slide1-selection-summary").textContent.includes("Enterprise"),"profile");
+    get("btn-card-primary").click();
+    await wait(320);
+    check(get("ca-scope-label").textContent==="1 folder selected" &&
+      document.querySelector("[data-folder-chip]").textContent==="site/","saved folders");
+    const retry=get("btn-save-draft");
+    check(retry.offsetWidth && get("setup-draft-status").textContent.includes("unconfirmed") &&
+      !get("org-worker-heartbeat").textContent.includes("saved"),"save failure missing");
+    retry.click(); await wait(30);
+    check(writes.length===2 && writes.every(([url,d])=>url.endsWith("/onboarding-state") &&
+      d.watch_scope==="workspace_only" && d.selected_folders.join()==="site/" &&
+      d.regions.join()==="eu" && !d.always_on) && retry.hidden && !get("setup-draft-status").textContent,"retry");
+    document.body.dataset.recovery="pass";
+  } catch(error) {document.body.dataset.recovery=error.message;}
+});
+""", "?view=onboarding")
+
+    def test_malformed_draft_requires_new_market_and_scope_choices(self):
+        self.check_recovery("""
+model.onboarding_state={regions:"eu", selected_folders:null, slide:3.5};
+window.addEventListener("load",async()=>{
+  const get=id=>document.getElementById(id);
+  try {
+    if(!get("onboard-slide-1").offsetWidth || !get("btn-card-primary").disabled ||
+       !get("setup-error").textContent) throw Error("missing recovery");
+    document.querySelector("[data-region=us]").click();
+    get("btn-card-primary").click();
+    if(!get("onboard-slide-2").offsetWidth || !get("btn-first-scan").disabled ||
+       get("ca-scope-label").textContent!=="No project files selected") throw Error("scope expanded");
+    get("btn-toggle-scope").click();
+    if(get("btn-first-scan").disabled || seen.length) throw Error("explicit selection unavailable");
+    document.body.dataset.recovery="pass";
+  } catch(error) {document.body.dataset.recovery=error.message;}
+});
+""", "?view=onboarding")
+
+    def test_recover_first_scan_and_confirm_monitor_changes(self):
+        exercise = """
+const id = key=>document.getElementById(key);
+const wait = ()=>new Promise(resolve=>setTimeout(resolve,35));
+const check = (ok,msg)=>{ if(!ok) throw Error(msg); };
+const original = window.fetch;
+let available=false, scans=0, toggles=0, release, rejected=0;
+window.addEventListener("unhandledrejection", ev=>{rejected++;ev.preventDefault();});
+window.fetch=async (url,opts)=>{
+  if(url.endsWith("/autopilot/status") && !available) throw Error("offline");
+  if(url.endsWith("/scan-now")) {
+    scans++;
+    await original(url,opts);
+    available=false;
+    throw Error("no response");
+  }
+  if(url.endsWith("/cpu-mode")) throw Error("lost settings response");
+  if(url.endsWith("/toggle-service")) {
+    toggles++;
+    if(toggles===1) { await new Promise(done=>{release=done;}); throw Error("no reply"); }
+    if(toggles===2) return {status:409,json:async()=>({ok:false})};
+    model.service.installed=JSON.parse(opts.body).enable;
+    model.worker={worker_running:model.service.installed, activity:model.service.installed?"running":"unobserved"};
+    return {status:200,json:async()=>({ok:true})};
+  }
+  return original(url,opts);
+};
+window.addEventListener("load",async()=>{
+  const click=async el=>{el.click();await wait();};
+  try {
+    await wait();
+    const retry=id("btn-check-scan-status"), review=id("btn-review-saved-scan"), load=id("btn-load-setup");
+    check(!load.hidden && id("setup-card").hidden && !retry.hidden && id("first-scan").hidden,"initial status unavailable");
+    available=true;
+    model.can_start_scan="true";
+    await click(load);
+    check(!scans && !load.hidden && !retry.hidden && id("first-scan").hidden,"invalid permission enabled scan");
+    model.can_start_scan=true;
+    model.onboarding_state={watch_scope:"workspace_only", selected_folders:["site/"],regions:["eu"]};
+    await click(load);
+    await click(document.querySelector('[data-slide-jump="2"]'));
+    check(!scans && retry.hidden && !id("first-scan").hidden,"status retry started scan");
+    check(id("ca-scope-label").textContent==="1 folder selected","retry lost scope");
+    await click(id("btn-first-scan"));
+    check(scans===1 && !retry.hidden && id("first-scan").hidden,"lost scan response");
+    available=true;
+    await click(retry);
+    check(!review.hidden && id("first-scan").hidden,"saved scan recovery");
+    check(seen[0].first_scope.selected_folders.join()==="site/" && seen[0].first_scope.regions.join()==="eu","scan scope changed");
+    await click(review);
+    check(scans===1 && id("view-organizer").offsetWidth>0,"opened saved results");
+    const balanced=document.querySelector('[data-org-cpu-mode="balanced"]');
+    await click(balanced);
+    check(!balanced.disabled && id("org-cpu-status").textContent.includes("confirm"),"CPU failure recovery");
+    const power=id("btn-toggle-daemon-power"), label=id("org-monitor-status");
+    power.click(); power.click(); await wait();
+    check(toggles===1 && power.disabled,"duplicate request");
+    release(); await wait();
+    check(!rejected && label.textContent.includes("confirm") && !power.disabled,"lost toggle response");
+    await click(power);
+    check(toggles===2 && label.textContent.includes("confirm") && power.textContent.includes("Enable"),"refused toggle");
+    await click(power);
+    check(label.textContent.includes("started") && power.textContent.includes("Stop"),"start confirmation");
+    for(const [state,word] of [["starting","starting"],["waiting","Waiting"],["stale","out of date"],["unknown","unavailable"]]){
+      model.worker.activity=state;
+      await window.CompliAheadOnboarding.refreshStatus();
+      const badge=id("org-pill-daemon");
+      check(badge.textContent.includes(word) && !badge.classList.contains("badge-success"),"monitor label "+state);
+    }
+    available=false; await click(power);
+    check(label.textContent.includes("confirm") && power.disabled && !id("btn-check-organizer-status").hidden,"unconfirmed stop");
+    available=true; await click(id("btn-check-organizer-status"));
+    check(!power.disabled && power.textContent.includes("Enable") && scans===1 && toggles===4,"status replayed change");
+    document.body.dataset.recovery="pass";
+  } catch(error) {document.body.dataset.recovery=error.message;}
+});
+"""
+        self.check_recovery(exercise, "?view=onboarding")
 
     def test_rescan_failure_disables_downloads_until_success(self):
         exercise = """
@@ -265,6 +511,9 @@ window.addEventListener('load', async()=>{
     document.body.dataset.recovery='pass';
 });
 """
+        self.check_recovery(exercise, "?view=organizer")
+
+    def check_recovery(self, exercise, query):
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "recovery.html"
             page.write_text(fixture().replace(EXERCISE, exercise), encoding="utf-8")
@@ -272,10 +521,12 @@ window.addEventListener('load', async()=>{
                 BROWSER, "--headless=new", "--disable-background-networking", "--disable-extensions",
                 "--no-first-run", "--disable-sync", "--no-default-browser-check",
                 "--user-data-dir=" + str(Path(tmp) / "profile"),
-                "--virtual-time-budget=2500", "--dump-dom", page.as_uri() + "?view=organizer",
+                "--virtual-time-budget=2500", "--dump-dom", page.as_uri() + query,
             ], capture_output=True, text=True, timeout=45)
             self.assertEqual(result.returncode, 0)
-            self.assertTrue(re.search(r'<body[^>]*data-recovery="pass"', result.stdout), "Recovery UI did not finish")
+            marker = re.search(r'<body[^>]*data-recovery="([^"]+)"', result.stdout)
+            self.assertIsNotNone(marker, "Recovery UI did not finish")
+            self.assertEqual(marker[1], "pass")
 
     def test_steps_and_review_buttons(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -304,7 +555,7 @@ window.addEventListener('load', async()=>{
         mock = """
 const mode = location.search.slice(1);
 const status = {
-  worker: {worker_running: mode === 'running', last_error: mode === 'failed' ? 'example' : ''},
+  worker: {worker_running: ['running','stale','waiting','starting'].includes(mode), activity: mode, last_error: mode === 'failed' ? 'example' : ''},
   organizer: {status: 'SCAN_COMPLETE', binder_deliverables: [{filename: '01_record.md'}],
     scan_evidence: mode === 'legacy' ? undefined : {files_seen: 7}}
 };
@@ -316,6 +567,9 @@ window.fetch = async url => new Response(JSON.stringify(url === '/api/autopilot/
             page = Path(tmp) / "status.html"
             page.write_text(html.replace("</body>", "<script>" + script + "</script></body>"), encoding="utf-8")
             for mode, title, count in (("running", "Monitoring active", "7"),
+                                       ("starting", "Background worker starting", "7"),
+                                       ("waiting", "Waiting for a background scan", "7"),
+                                       ("stale", "Background status out of date", "7"),
                                        ("idle", "Studio worker inactive", "7"),
                                        ("legacy", "Studio worker inactive", "--"),
                                        ("failed", "Background monitoring failed", "7"),

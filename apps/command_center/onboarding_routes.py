@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from apps.command_center.inchat_cards import build_inchat_simulation_response
 from bootstrap import policy_review
+from bootstrap.runtime_status import worker_state
 from bootstrap.compliance_modes import check_mode_downgrade_allowed
 from apps.command_center.compliance_mode_routes import selected_level, setup_level
 from apps.command_center.policy_routes import market_options, market_change, questionnaire_scope
@@ -26,7 +27,7 @@ from apps.autopilot.os_service import (
     scope_details, uninstall_persistent_os_services,
 )
 from apps.autopilot.workspace_scope import (
-    FolderScopeError, ScanUnavailable, check_scan_folders, first_scan_settings, load_saved_autopilot_settings,
+    ALLOWED_REGIONS, FolderScopeError, ScanUnavailable, check_scan_folders, first_scan_settings, load_saved_autopilot_settings,
     normalize_selected_folders, validate_regions,
 )
 from bootstrap.fs_atomic_writer import write_regular_file_atomic
@@ -119,6 +120,7 @@ def dispatch_autopilot_get(
         svc = get_autopilot_service_state(ws)
         cpu_mode = str(svc.get("cpu_mode", "all_cores"))
         worker = background_worker_status(ws)
+        worker = {**worker, "activity": worker_state(worker, int(time.time()))}
         organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).cached_summary()
         # A monitor cycle can fail before scanning. The saved summary tracks interrupted scans.
         return studio._safe_json(
@@ -163,7 +165,7 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
         cv_mode = validate_core_values_mode(payload.get("core_values_mode", "founder_default"))
     except ValueError as exc:
         return studio._safe_json({"error": f"INVALID_CORE_VALUES_MODE:{exc}"}, 400)
-    regions, region_err = validate_regions(payload.get("regions"))
+    regions, region_err = validate_regions(payload.get("regions", list(ALLOWED_REGIONS)))
     if regions is None:
         return studio._safe_json({"error": region_err}, 400)
     try:
@@ -208,10 +210,8 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
     always_on = payload.get("always_on", False)
     auto_stage_fixes = bool(payload.get("auto_stage_fixes", True))
     profile_meta = {
-        "scale": scale,
-        "compliance_tier": tier,
-        "surface": surface,
-        "regions": regions,
+        "scale": scale, "compliance_tier": tier,
+        "surface": surface, "regions": regions,
         "core_values_mode": cv_mode,
         "core_values_sha256": preview["core_values_sha256"],
         "always_on": always_on,
@@ -223,8 +223,7 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
         try:  # temp/disabled paths return a REFUSED_* mode; a symlinked or missing workspace raises before any write
             svc = install_persistent_os_services(
                 ws, cpu_mode=cpu_mode, watch_scope=watch_scope, cloud_scopes=cloud_scopes,
-                onboarding_profile=profile_meta,
-                dry_os_register=dry_os,
+                onboarding_profile=profile_meta, dry_os_register=dry_os,
             )
         except PermissionError as exc:
             return studio._safe_json({"ok": False, "error": str(exc)}, 409)
@@ -242,6 +241,8 @@ def _onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> 
             ):
                 return studio._safe_json({"error": "REVIEW_EXISTING_MONITORING_SCOPE"}, 409)
             profile_meta = {**prior, "selected_folders": selected_folders}
+            if "regions" in payload:
+                profile_meta["regions"] = regions
             cloud_scopes = svc.get("cloud_scopes", [])
         else:
             svc["cpu_mode"] = cpu_mode
@@ -322,7 +323,10 @@ def dispatch_autopilot_post(
                     folders = normalize_selected_folders(ws, draft.get("selected_folders"))
                 except FolderScopeError:
                     return studio._safe_json({"error": "INVALID_SELECTED_FOLDERS"}, 400)
-                profile = {"selected_folders": folders, "always_on": False}
+                regions, error = validate_regions(draft.get("regions", list(ALLOWED_REGIONS)))
+                if regions is None:
+                    return studio._safe_json({"error": error}, 400)
+                profile = {"selected_folders": folders, "always_on": False, "regions": regions}
             if profile is not None:
                 svc.update(scope_details(ws, scope, profile, []))
                 svc.update(cpu_mode=cpu_mode, onboarding_profile=profile)
@@ -356,9 +360,7 @@ def dispatch_autopilot_post(
         if enable:
             try:  # same contract as onboard-install: JSON refusal, never an unhandled PermissionError
                 svc = install_persistent_os_services(
-                    ws,
-                    cpu_mode=cpu_mode,
-                    watch_scope=str(svc_cur.get("watch_scope", "workspace_only")),
+                    ws, cpu_mode=cpu_mode, watch_scope=str(svc_cur.get("watch_scope", "workspace_only")),
                     cloud_scopes=list(svc_cur.get("cloud_scopes", [])),
                     onboarding_profile=svc_cur.get("onboarding_profile") if isinstance(svc_cur.get("onboarding_profile"), dict) else None,
                     dry_os_register=dry_os,
@@ -371,6 +373,8 @@ def dispatch_autopilot_post(
             worker.terminate_worker()
             deregister_background_worker(ws)
             svc = uninstall_persistent_os_services(ws, dry_os_register=dry_os)
+            if svc.get("host_service_skipped") == "REMOVAL_UNCONFIRMED" or svc.get("installed") is not False:
+                return studio._safe_json({"ok": False, "error": "REMOVAL_UNCONFIRMED"}, 409)
         return studio._safe_json({"ok": True, "service": svc, "worker": worker.status_dict()})
 
     return None

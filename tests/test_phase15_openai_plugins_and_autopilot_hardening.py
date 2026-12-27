@@ -409,7 +409,8 @@ class TestPhase15OpenAIPluginsAndAutopilotHardening(unittest.TestCase):
             # Verify wheel/module-mode fallback and control-character path rejection
             mod_manifests = render_os_service_manifests(ws, force_module_mode=True)
             self.assertIn("-m bootstrap.cli_main", mod_manifests["linux_systemd_unit"])
-            self.assertIn('WorkingDirectory="', mod_manifests["linux_systemd_unit"])
+            self.assertIn("WorkingDirectory=/", mod_manifests["linux_systemd_unit"])
+            self.assertNotIn('WorkingDirectory="', mod_manifests["linux_systemd_unit"])
             with self.assertRaises(ValueError):
                 render_os_service_manifests(Path("/tmp/bad\nnewline"))
 

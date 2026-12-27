@@ -15,7 +15,8 @@ inferred_anger_or_yelling: bool = False
 
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
 from bootstrap.policy_monitor import POLICY_LIMIT, policy_location, policy_snapshot, read_policy_document
-from bootstrap.scan_findings import collect_signals
+from bootstrap.scan_findings import classify_sample, collect_signals
+from bootstrap.recon_lockfile_scanner import build_redacted_secret_exposures, extract_manifest_and_lockfile_licenses
 from bootstrap.recon_signatures import (
     AI_SDK_SIGNATURES,
     DEPLOYMENT_CONFIG_PATHS,
@@ -62,34 +63,22 @@ def media_signals(media_path: Path, *, boundary: Path | None = None) -> tuple[bo
     with os.fdopen(os.open(media_path, flags), "rb") as fh:
         if not os.path.samestat(info, os.fstat(fh.fileno())):
             raise ValueError("Media changed")
-        head = fh.read(65536)
-        tail = b""
-        if info.st_size > 65536:
-            fh.seek(max(65536, info.st_size - 65536))
-            tail = fh.read(65536)
-        raw = head + tail
-        if not raw or len(raw) != min(info.st_size, 131072):
+        # Never form a marker across a gap between the two samples.
+        chunks = [fh.read(131072 if info.st_size <= 131072 else 65536)]
+        if info.st_size > 131072:
+            fh.seek(info.st_size - 65536)
+            chunks.append(fh.read(65536))
+        if not info.st_size or sum(map(len, chunks)) != min(info.st_size, 131072):
             raise ValueError("Incomplete media sample")
-        sample = raw.lower()
-        jumbf = b"jumb" in sample and (C2PA_JUMBF_UUID_BYTES in raw or b"urn:c2pa:" in sample
-                                      or b"c2pa.claim" in sample)
-        return marked or jumbf or bool(ISCC_URI_RE.search(sample)), generated or generation_hint(sample)
+        samples = [chunk.lower() for chunk in chunks]
+        jumbf = any(b"jumb" in s for s in samples) and any(
+            C2PA_JUMBF_UUID_BYTES in raw or b"urn:c2pa:" in s or b"c2pa.claim" in s for raw, s in zip(chunks, samples, strict=True))
+        marked = marked or jumbf or any(ISCC_URI_RE.search(s) for s in samples)
+        return marked, generated or any(generation_hint(s) for s in samples)
 
 
 def _extract_manifest_licenses(rel_path: str, text: str) -> list[str]:
-    found: list[str] = []
-    name = Path(rel_path).name
-    if name == "package.json":
-        try:
-            pkg = json.loads(text)
-            lic = pkg.get("license") if isinstance(pkg, dict) else None
-            if isinstance(lic, str) and lic.strip():
-                found.append(lic.strip())
-        except (ValueError, RecursionError):
-            pass
-    elif name in ("pyproject.toml", "Cargo.toml"):
-        for match in re.finditer(r'^\s*license\s*=\s*(?:\{\s*text\s*=\s*)?["\']([^"\']+)["\']', text, re.M):
-            found.append(match.group(1).strip())
+    found = extract_manifest_and_lockfile_licenses(rel_path, text)
     for match in re.finditer(r"SPDX-License-Identifier:\s*([A-Za-z0-9.\-]+)", text, re.I):
         found.append(match.group(1).strip())
     return found
@@ -114,11 +103,8 @@ def selected_folder_parts(item: str) -> tuple[str, ...]:
 
 
 def _scan_directory_allowed(parent: Path, name: str) -> bool:
-    return (
-        name not in IGNORED_SCAN_DIRS
-        and (parent.as_posix() != ".github" or name == "workflows")
-        and (not name.startswith(".") or name == ".github")
-    )
+    return (name not in IGNORED_SCAN_DIRS and (parent.as_posix() != ".github" or name == "workflows")
+            and (not name.startswith(".") or name == ".github"))
 
 
 def selected_folder_roots(
@@ -169,7 +155,8 @@ def selected_folder_roots(
 
 
 def iter_scan_files(root: Path, scan_roots: list[Path], *, restricted: bool, on_error,
-                     policies_only: bool = False) -> Iterator[tuple[Path, os.stat_result]]:
+                    policies_only: bool = False, metadata_limit: int | None = None) -> Iterator[tuple[Path, os.stat_result]]:
+    count = 0
     for scan_root in scan_roots:
         for dirpath, dirnames, filenames in os.walk(scan_root, topdown=True, followlinks=False, onerror=on_error):
             current = Path(dirpath)
@@ -186,7 +173,8 @@ def iter_scan_files(root: Path, scan_roots: list[Path], *, restricted: bool, on_
                 if name == ".DS_Store" or name.endswith(".pyc"):
                     continue
                 path = current / name
-                if policies_only and not policy_location(path.relative_to(root).as_posix()):
+                capped = metadata_limit is not None and count >= metadata_limit
+                if (policies_only or capped) and not policy_location(path.relative_to(root).as_posix()):
                     continue
                 try:
                     info = path.lstat()
@@ -194,6 +182,7 @@ def iter_scan_files(root: Path, scan_roots: list[Path], *, restricted: bool, on_
                     on_error(error)
                     continue
                 if stat.S_ISREG(info.st_mode):
+                    count += 1
                     yield path, info
                 elif policy_location(path.relative_to(root).as_posix()):
                     on_error(OSError("Unsupported document type"))
@@ -225,10 +214,8 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
     secret_exposures: list[dict[str, str]] = []
 
     has_git_repo = not restricted and (root / ".git").exists()
-
     unreadable = 0
     files_seen = text_read = oversized = 0
-
     def count_error(_error: OSError) -> None:
         nonlocal unreadable
         unreadable += 1
@@ -239,8 +226,8 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
         rel_posix = full_p.relative_to(root).as_posix()
         ext = full_p.suffix.lower()
         upper_name = fname.upper()
-
-        if fname in MANIFEST_FILENAMES or (fname.startswith("requirements") and ext == ".txt"):
+        manifest = fname in MANIFEST_FILENAMES or (fname.startswith("requirements") and ext == ".txt")
+        if manifest:
             detected_manifests.append(rel_posix)
         if rel_posix in DEPLOYMENT_CONFIG_PATHS:
             deployment_configs.append(rel_posix)
@@ -281,11 +268,7 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
             if not provider:
                 legal_policy_files[kind].append(rel_posix)
             if ext in (".md", ".txt") or (provider and ext in (".htm", ".html")):
-                # Descriptions of a provider's features are not project imports.
-                for sec_kind, sec_re in SECRET_SCAN_REGEXES:
-                    if sec_re.search(text):
-                        secret_exposures.append({"path": rel_posix, "kind": sec_kind,
-                                                 "classification": "SUSPECTED_SECURITY_EXPOSURE"})
+                secret_exposures.extend(build_redacted_secret_exposures(rel_posix, text, SECRET_SCAN_REGEXES))
                 continue
         else:
             if st.st_size > POLICY_LIMIT:
@@ -294,13 +277,16 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
             try:
                 if restricted:
                     verify_no_symlink_ancestors(full_p, boundary=root)
-                text = full_p.read_text(encoding="utf-8", errors="ignore")
-                text_read += 1
+                text, readable = classify_sample(full_p.read_text(encoding="utf-8-sig", errors="surrogateescape"))
+                text_read += int(readable)
+                if not readable and (ext in SOURCE_CODE_EXTENSIONS or fname in MANIFEST_FILENAMES
+                                     or ext in (".md", ".txt")):
+                    unreadable += 1
             except OSError as error:
                 count_error(error)
                 continue
 
-        if not location and (ext in SOURCE_CODE_EXTENSIONS or fname == "package.json"):
+        if not location and readable and (ext in SOURCE_CODE_EXTENSIONS or manifest):
             collect_signals(review_signals, rel_posix, text)
         for lic in _extract_manifest_licenses(rel_posix, text):
             detected_licenses.add(lic)
@@ -323,15 +309,7 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
                 personal_data_handlers.add(pd_name)
 
         if not rel_posix.startswith(".github/workflows/nomos42-"):
-            for sec_kind, sec_re in SECRET_SCAN_REGEXES:
-                if sec_re.search(text):
-                    secret_exposures.append(
-                        {
-                            "path": rel_posix,
-                            "kind": sec_kind,
-                            "classification": "SUSPECTED_SECURITY_EXPOSURE",
-                        }
-                    )
+            secret_exposures.extend(build_redacted_secret_exposures(rel_posix, text, SECRET_SCAN_REGEXES))
 
     project_mode = "GREENFIELD" if len(source_files) < 2 else "BROWNFIELD"
     has_terms = len(legal_policy_files["terms"]) > 0

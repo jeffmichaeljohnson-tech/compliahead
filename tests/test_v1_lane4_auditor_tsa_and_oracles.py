@@ -60,7 +60,7 @@ def _manifest_with(zip_bytes: bytes, path: str, new_bytes: bytes) -> bytes:
         doc["worm_snapshot_sha256"] = hashlib.sha256(new_bytes).hexdigest()
     for item in doc.get("binder_deliverables", []):
         if f"audit_binder/{item['filename']}" == path:
-            item["sha256"] = hashlib.sha256(new_bytes).hexdigest()
+            item.update(bytes=len(new_bytes), sha256=hashlib.sha256(new_bytes).hexdigest())
     return (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 def _set_declared_size(zip_bytes: bytes, name: str, size: int) -> bytes:

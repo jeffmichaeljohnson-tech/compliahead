@@ -310,7 +310,8 @@ const ctx = {
       json: async () => ({
         csrf_token: "tok123",
         host: { cpu_cores_total: 8, cpu_cores_balanced: 4 },
-        service: { installed: true, allocated_cpu_cores: 8, cloud_scopes: ["openai_zk_sync"] },
+        can_start_scan: false,
+        service: { watch_scope: "all_files", installed: true, allocated_cpu_cores: 8, cloud_scopes: ["openai_zk_sync"] },
         worker: { worker_running: true, pid: 4242 },
         organizer: { status: "SCAN_COMPLETE", binder_deliverables: [], staged_fixes: [] },
       }),
@@ -326,6 +327,7 @@ async function click(target) {
 }
 
 (async () => {
+  await new Promise(setImmediate);
   await click(pillSolo);
   await click(pillMedia);
   await click(regEu);
@@ -481,7 +483,8 @@ const isoRow = binder.appendChild(el("li", { "data-binder-doc": "iso" }));
 const listeners = {};
 let posted = null;
 let finishInitialStatus;
-const initialStatus = new Promise((resolve) => { finishInitialStatus = resolve; });
+let statusReads = 0;
+const delayedStatus = new Promise((resolve) => { finishInitialStatus = resolve; });
 const reports = [
   { filename: "02_AI_SBOM_SPDX3.json" },
   { filename: "03_ISO_42001_SOA_AND_READINESS.json" },
@@ -500,7 +503,11 @@ const ctx = {
   URLSearchParams,
   fetch: async (url, opts) => {
     if (url === "/api/bootstrap-meta") return response({ csrf_token: "t" });
-    if (url === "/api/autopilot/status") return initialStatus;
+    if (url === "/api/autopilot/status") return statusReads++ ? delayedStatus : response({
+      can_start_scan: true, service: {watch_scope: "all_files"},
+      organizer: {status: "WAITING_FOR_SCAN"},
+      onboarding_state: {watch_scope: "all_files", selected_folders: ["src/", "governance/", "models/"]},
+    });
     if (url !== "/api/autopilot/onboard-install" || opts.method !== "POST") {
       throw new Error("Unexpected fetch: " + url);
     }
@@ -519,6 +526,10 @@ async function click(target) {
 }
 
 (async () => {
+  await new Promise(setImmediate);
+  ctx.window.CompliAheadOnboarding.refreshStatus();
+  await new Promise(setImmediate);
+  if (statusReads !== 2) throw new Error("Missing delayed refresh");
   await click(primBtn); // 1 -> 2
   const s2Label = primLbl.textContent;
   await click(scopeToggle); // switch to custom folders
@@ -543,6 +554,7 @@ async function click(target) {
   const s6ReportState = sbomState.textContent;
   const s6ReportsVisible = [sbomRow, isoRow].every((row) => !row.classList.contains("is-hidden"));
   finishInitialStatus(response({
+    can_start_scan: false,
     service: { installed: true },
     worker: { worker_running: true },
     organizer: { status: "WAITING_FOR_SCAN", binder_deliverables: [] },

@@ -341,3 +341,12 @@ class OAuthPkceManager:
     def verify_bearer_header(self, auth_header: str, *, now: float | None = None) -> bool:
         """Verify Authorization Bearer token with TTL expiration and constant-time comparison."""
         return self.get_bearer_scopes(auth_header, now=now) is not None
+
+    def verify_owner_header(self, auth_header: str) -> bool:
+        """Accept strictly the owner `master_token`, never delegated OAuth `ca_tok_*` tokens."""
+        if not isinstance(auth_header, str) or not auth_header.startswith("Bearer "):
+            return False
+        tok = auth_header[len("Bearer ") :].strip()
+        if not tok:
+            return False
+        return hmac.compare_digest(tok.encode("utf-8", "surrogatepass"), self.master_token.encode("utf-8", "surrogatepass"))

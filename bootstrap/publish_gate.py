@@ -46,6 +46,7 @@ from bootstrap.publish_gate_evidence import (  # noqa: E402
     _scan_forbidden_licenses,
     _verify_charter_structure,
 )
+from bootstrap.gate2_fim_scope import evaluate_gate2_fim  # noqa: E402
 from bootstrap.questionnaire_wizard import verify_human_ai_covenant  # noqa: E402
 from bootstrap.repo_recon import scan_target_project  # noqa: E402
 from engine.integrity_ledger import PersistentWormLedgerFIM, derive_fim_hmac_key  # noqa: E402
@@ -139,7 +140,7 @@ def evaluate_project_publish_readiness_typed(
     ledger: PersistentWormLedgerFIM | None = None
     if _is_regular_non_symlink(db_path) and _is_regular_non_symlink(anchor_path) and _is_regular_non_symlink(key_path):
         ledger = PersistentWormLedgerFIM(root)
-        fim_alerts = ledger.verify_and_self_heal(auto_restore=False, fast_path=False)
+        fim_alerts = evaluate_gate2_fim(root, ledger, covenant_data if covenant_ok else {}, tier)
         if not fim_alerts:
             gates_passed += 1
         else:
@@ -359,10 +360,16 @@ def main() -> int:
         if crit:
             sys.stderr.write("NOMOS_PRE_COMMIT_BLOCKED:\n  " + "\n  ".join(crit) + "\n")
             return 2
+        if res.get("notifications"):
+            rids = ", ".join(str(n.get("rule_id", "")) for n in res["notifications"][:5])
+            sys.stderr.write(f"NOMOS_NOTIFY_ONLY_ADVISORY: {len(res['notifications'])} item(s) ({rids}) — Fix: run ./compliahead publish-check\n")
         return 0
     if not res["allowed"]:
         sys.stderr.write(json.dumps(res, indent=2, sort_keys=True) + "\n")
         return 2
+    if args.git_hook == "pre-push" and res.get("notifications"):
+        rids = ", ".join(str(n.get("rule_id", "")) for n in res["notifications"][:5])
+        sys.stderr.write(f"NOMOS_NOTIFY_ONLY_ADVISORY: {len(res['notifications'])} compliance item(s) ({rids}) — Fix: open Studio (/studio?view=organizer) or run ./compliahead publish-check\n")
     sys.stdout.write(json.dumps(res, indent=2, sort_keys=True) + "\n")
     return 0
 

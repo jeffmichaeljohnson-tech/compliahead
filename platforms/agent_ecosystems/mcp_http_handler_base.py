@@ -22,9 +22,10 @@ from platforms.agent_ecosystems.mcp_studio_assets import API_CSP
 inferred_anger_or_yelling: bool = False
 
 DUP_GUARDED_HEADERS: tuple[str, ...] = (
-    "Content-Length", "Host", "Origin", "Authorization", "Content-Type", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest",
+    "Content-Length", "Host", "Origin", "Authorization", "Content-Type", "X-CompliAhead-CSRF", "X-Nomos-CSRF", "X-Telegram-Init-Data", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest",
 )
 MAX_BODY_BYTES: int = 262_144
+MAX_JSON_NESTING: int = 64
 
 
 class GuardedJsonHandlerBase(http.server.BaseHTTPRequestHandler):
@@ -63,7 +64,7 @@ class GuardedJsonHandlerBase(http.server.BaseHTTPRequestHandler):
         if not self._check_header_framing():
             return None
         raw_cl = (self.headers.get("Content-Length") or "0").strip()
-        if not raw_cl.isascii() or not (raw_cl.isdigit() or (raw_cl.startswith("-") and raw_cl[1:].isdigit())):
+        if not raw_cl.isascii() or len(raw_cl) > 18 or not (raw_cl.isdigit() or (raw_cl.startswith("-") and raw_cl[1:].isdigit())):
             self._send_json(400, {"error": "INVALID_CONTENT_LENGTH"})
             return None
         length = int(raw_cl)
@@ -99,7 +100,7 @@ class GuardedJsonHandlerBase(http.server.BaseHTTPRequestHandler):
             return False
         return True
 
-    def _parse_post_payload(self, raw: bytes, is_form: bool) -> dict[str, Any] | None:
+    def _parse_post_payload(self, raw: bytes, is_form: bool, *, allow_list: bool = False) -> Any:
         if is_form:
             try:
                 return dict(urllib.parse.parse_qsl(raw.decode("utf-8"), keep_blank_values=True, strict_parsing=False))
@@ -108,10 +109,16 @@ class GuardedJsonHandlerBase(http.server.BaseHTTPRequestHandler):
                 return None
         try:
             payload = json.loads(raw.decode("utf-8") or "{}") if raw else {}
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
             self._send_json(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
             return None
-        if not isinstance(payload, dict):
+        level, depth = [payload] if isinstance(payload, (dict, list)) else [], 0
+        while level and depth < MAX_JSON_NESTING:
+            level, depth = [c for n in level for c in (n.values() if isinstance(n, dict) else n) if isinstance(c, (dict, list))], depth + 1
+        if level:
+            self._send_json(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "JSON_NESTING_TOO_DEEP"}})
+            return None
+        if not isinstance(payload, dict) and not (allow_list and isinstance(payload, list) and payload and all(isinstance(item, dict) for item in payload)):
             err = {"code": -32600, "message": "Invalid Request: JSON object expected"}
             self._send_json(400, {"jsonrpc": "2.0", "id": None, "error": err})
             return None

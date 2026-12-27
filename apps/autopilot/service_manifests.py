@@ -31,7 +31,7 @@ HOMEBREW_PYTHON = "/opt/homebrew/bin/python3"
 
 
 def _reject_ctrl(value: str, field: str) -> str:
-    if any(ch in value for ch in ("\x00", "\n", "\r")):
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
         raise ValueError(f"INVALID_CONTROL_CHAR_IN_{field.upper()}")
     return value
 
@@ -69,13 +69,41 @@ def select_service_python(use_script: bool) -> str:
     return fallback
 
 
+def _systemd_quote_arg(arg: str, *, is_command: bool = False) -> str:
+    _reject_ctrl(arg, "systemd_arg")
+    if arg == "":
+        return '""'
+    escaped = arg.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
+    needs_quote = any(ch in arg for ch in (" ", "\t", '"', "'", "\\", ";")) or (is_command and arg.startswith(("@", "-", "+", "!", ":")))
+    return f'"{escaped}"' if needs_quote else escaped
+
+
+def _win_quote_arg(arg: str) -> str:
+    """Quote one argument for Windows `CommandLineToArgvW`."""
+    if not arg or any(ch in arg for ch in (" ", "\t", '"')):
+        out, bs = ['"'], 0
+        for ch in arg:
+            if ch == "\\":
+                bs += 1
+            elif ch == '"':
+                out.append("\\" * (bs * 2 + 1) + '"')
+                bs = 0
+            else:
+                out.append("\\" * bs + ch)
+                bs = 0
+        out.append("\\" * (bs * 2) + '"')
+        return "".join(out)
+    return arg
+
+
 def _validate_workspace_path(workspace_root: Path) -> Path:
-    raw = str(workspace_root)
-    if any(ch in raw for ch in ("\x00", "\n", "\r")):
-        raise ValueError("INVALID_CONTROL_CHAR_IN_WORKSPACE_PATH")
+    if not str(workspace_root).strip():
+        raise ValueError("INVALID_EMPTY_WORKSPACE_PATH")
+    _reject_ctrl(str(workspace_root), "workspace_path")
     ws = workspace_root.resolve()
-    if any(ch in str(ws) for ch in ("\x00", "\n", "\r")):
-        raise ValueError("INVALID_CONTROL_CHAR_IN_WORKSPACE_PATH")
+    _reject_ctrl(str(ws), "workspace_path")
+    if os.name != "nt" and str(ws).endswith("\\"):
+        raise ValueError("INVALID_TRAILING_BACKSLASH_IN_WORKSPACE_PATH")
     return ws
 
 
@@ -163,30 +191,29 @@ def render_os_service_manifests(
     }
     plist_xml = plistlib.dumps(plist_dict, sort_keys=True).decode("utf-8")
 
-    entry_sh = " ".join(shlex.quote(a) for a in entry_args)
-    exec_cmd = (
-        f"{shlex.quote(str(py_bin))} -I {entry_sh} "
-        f"autopilot daemon --workspace {shlex.quote(str(ws))} "
-        f"--cpu-mode {shlex.quote(cpu_mode)} --watch-scope {shlex.quote(watch_scope)}"
+    exec_systemd = " ".join(
+        _systemd_quote_arg(a, is_command=(idx == 0))
+        for idx, a in enumerate((str(py_bin), "-I", *entry_args, "autopilot", "daemon", "--workspace", str(ws), "--cpu-mode", cpu_mode, "--watch-scope", watch_scope))
     )
-    ws_systemd = str(ws).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
-    exec_systemd = exec_cmd.replace("%", "%%").replace("$", "$$")  # systemd specifier + env-var expansion
+    ws_systemd = str(ws).replace("%", "%%")  # systemd WorkingDirectory= does NOT unescape \x20 or \\
+    if ws_systemd.endswith("\\"):
+        raise ValueError("INVALID_TRAILING_BACKSLASH_IN_SYSTEMD_WORKDIR")
     systemd_unit = (
         "[Unit]\nDescription=CompliAhead 24/7 Autonomous Compliance & Audit Organizer\nAfter=default.target\n\n"
-        f'[Service]\nType=simple\nEnvironment=PYTHONSAFEPATH=1\nEnvironment=PYTHONNOUSERSITE=1\n'
-        f'WorkingDirectory="{ws_systemd}"\nNice={nice_val}\nExecStart={exec_systemd}\nRestart=on-failure\nRestartSec=5\n\n'
+        f"[Service]\nType=simple\nEnvironment=PYTHONSAFEPATH=1\nEnvironment=PYTHONNOUSERSITE=1\n"
+        f"WorkingDirectory={ws_systemd}\nNice={nice_val}\nExecStart={exec_systemd}\nRestart=on-failure\nRestartSec=5\n\n"
         "[Install]\nWantedBy=default.target\n"
     )
 
-    ws_win = str(ws).rstrip("\\") if len(str(ws)) > 3 else str(ws)
-    entry_win = f'"{cli_path}"' if use_script else "-m bootstrap.cli_main"
+    ws_win = str(ws)
+    win_entry = [str(cli_path)] if use_script else ["-m", "bootstrap.cli_main"]
     esc_py = html.escape(str(py_bin), quote=True)
     esc_args = html.escape(
-        f'-I {entry_win} autopilot daemon --workspace "{ws_win}" --cpu-mode {cpu_mode} --watch-scope {watch_scope}',
+        " ".join(_win_quote_arg(a) for a in ("-I", *win_entry, "autopilot", "daemon", "--workspace", ws_win, "--cpu-mode", cpu_mode, "--watch-scope", watch_scope)),
         quote=True,
     )
     win_xml = (
-        '<?xml version="1.0" encoding="UTF-16"?>\n'
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<Task version="1.4" xmlns="https://schemas.microsoft.com/windows/2004/02/mit/task">\n'
         "  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>\n"
         "  <Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>"
@@ -204,12 +231,18 @@ def render_os_service_manifests(
         f"{py_env}{shlex.quote(str(py_bin))} -I "
         f"{gate_sh} --project-root {shlex.quote(str(ws))} --git-hook pre-push\n"
     )
+    git_pre_commit = (
+        "#!/bin/sh\nset -eu\n"
+        f"{py_env}{shlex.quote(str(py_bin))} -I "
+        f"{gate_sh} --project-root {shlex.quote(str(ws))} --git-hook pre-commit\n"
+    )
 
     return {
         "macos_launchagent_plist": plist_xml,
         "linux_systemd_unit": systemd_unit,
         "windows_task_xml": win_xml,
         "git_pre_push_hook": git_hook,
+        "git_pre_commit_hook": git_pre_commit,
     }
 
 

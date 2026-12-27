@@ -169,7 +169,7 @@ def install_persistent_os_services(
     write_regular_file_atomic(systemd_local, manifests["linux_systemd_unit"], root_boundary=ws)
     write_regular_file_atomic(win_local, manifests["windows_task_xml"], root_boundary=ws)
     write_regular_file_atomic(pre_push_local, manifests["git_pre_push_hook"], executable=True, root_boundary=ws)
-    write_regular_file_atomic(pre_commit_local, manifests["git_pre_push_hook"], executable=True, root_boundary=ws)
+    write_regular_file_atomic(pre_commit_local, manifests["git_pre_commit_hook"], executable=True, root_boundary=ws)
 
     blocked = "" if dry_os_register else os_registration_block_reason(ws)
     os_registration_mode = "DRY_RUN_VERIFIED" if dry_os_register else (f"REFUSED_{blocked}" if blocked else "WORKSPACE_DAEMON_ACTIVE")

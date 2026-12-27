@@ -68,11 +68,17 @@
 
     <section class="card" aria-labelledby="autopilotHeading">
       <h2 id="autopilotHeading" class="section-title">Local tools · Requires Studio</h2>
+      <div class="kv-row">
+        <label for="extStudioPort">Studio port</label>
+        <input id="extStudioPort" type="number" min="1024" max="65535" step="1" value="8432" aria-label="Local Studio port" />
+      </div>
       <div class="button-row">
-        <a class="studio-link" id="openAutopilotBinder" href="http://localhost:8432/?view=organizer" target="_blank" rel="noopener noreferrer">Audit Binder</a>
+        <a class="studio-link" id="openAutopilotBinder" href="compliahead://studio?view=organizer" target="_blank" rel="noopener noreferrer">Audit Binder</a>
         <a class="studio-link" id="openStagedFixes" href="http://localhost:8432/?view=organizer" target="_blank" rel="noopener noreferrer">Staged Fixes</a>
+        <a class="studio-link" id="openC2paSandbox" href="http://localhost:8432/sandbox/c2pa-media" target="_blank" rel="noopener noreferrer">C2PA Sandbox</a>
         <a class="studio-link" id="openOsLayerGuardian" href="http://localhost:8432/os-layer" target="_blank" rel="noopener noreferrer">OS settings</a>
       </div>
+      <p class="ext-edu-note">Gate 4 tip: keep a <code>.c2pa.json</code> sidecar beside exported AI media files.</p>
     </section>
 
     <footer class="popup-footer">

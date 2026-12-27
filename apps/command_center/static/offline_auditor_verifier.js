@@ -540,6 +540,143 @@
   function decodeJson(raw) { try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)); } catch (e) { return undefined; } }
   function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
   /* binder_verifier._has_path: dict-only traversal; null, "", [] and {} count as absent. */
+  function sameJson(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+    var keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(function (key) {
+      return Object.prototype.hasOwnProperty.call(b, key) && sameJson(a[key], b[key]);
+    });
+  }
+
+  var scanFields = ["files_seen", "source_file_count", "text_files_read", "unreadable_count",
+                    "oversized_count", "verified_count", "control_count", "media_count", "policy_count"];
+
+  function projectChecksMatch(e) {
+    var rows = e.project_checks;
+    var remaining = new Set(["credentials", "privacy", "terms", "package", "media", "manifest"]);
+    var fixed = {credentials: "review", package: "review", manifest: "unknown"};
+    return Array.isArray(rows) && rows.length <= remaining.size && (!rows.length || e.files_seen > 0) &&
+      rows.every(function (row) {
+        return row && typeof row === "object" && !Array.isArray(row) && Object.keys(row).length === 5 &&
+          remaining.delete(row.id) && ["review", "unknown", "observed"].includes(row.state) &&
+          (!fixed[row.id] || row.state === fixed[row.id]) &&
+          ["title", "evidence", "action"].every(function (key) {
+            return typeof row[key] === "string" && row[key].length <= 400 &&
+              /[^\s\u001c-\u001f\u0085]/.test(row[key]);
+          });
+      }) && remaining.has("media") === (e.media_count === 0);
+  }
+
+  function scanResult(e, limited) {
+    if (e.unreadable_count || e.oversized_count) return "INCOMPLETE";
+    if (!e.files_seen) return "EMPTY";
+    if (limited) return "SELECTED_FOLDERS";
+    if (e.control_count) return "CONTROLS_CHECKED";
+    return e.project_checks.length ? "PROJECT_CHECKS" : "INVENTORY_ONLY";
+  }
+
+  function outsideMarkets(filename, regions) {
+    var region = filename.startsWith("05_") ? "us" : /^(01|04)_/.test(filename) ? "eu" : null;
+    return region && Array.isArray(regions) && regions.every(function (r) { return typeof r === "string"; }) &&
+      !regions.includes("global") && !regions.includes(region);
+  }
+
+  function draftInventoryMatches(m, checks, entries) {
+    var rows = m.binder_deliverables, excluded = m.excluded_deliverables, regions = m.regions;
+    if (!Array.isArray(regions) || !regions.length || regions.length > 3 || new Set(regions).size !== regions.length ||
+        !regions.every(function (r) { return ["us", "eu", "global"].includes(r); }) ||
+        !Array.isArray(rows) || !Array.isArray(excluded) || rows.length + excluded.length !== checks.length) return false;
+    var expected = new Set(), omitted = new Set(excluded);
+    if (omitted.size !== excluded.length) return false;
+    checks.forEach(function (c) {
+      if (outsideMarkets(c[1], regions)) omitted.delete(c[1]);
+      else expected.add(c[1]);
+    });
+    var status = m.status === "PARTIAL" ? "PARTIAL" : "AUTO_GENERATED";
+    return !omitted.size && rows.length === expected.size && rows.every(function (row) {
+      if (!isObj(row) || !expected.delete(row.filename)) return false;
+      var raw = entries["audit_binder/" + row.filename];
+      return raw && row.bytes === raw.length && row.status === status;
+    });
+  }
+
+  function coverageMatches(m) {
+    var scope = m.scan_scope, e = m.scan_evidence, stamp = m.last_organized_iso;
+    if (!isObj(scope) || !["workspace_only", "all_files"].includes(scope.mode) ||
+        !Array.isArray(m.regions) || !m.regions.length || !m.regions.every(function (r) { return ["us", "eu", "global"].includes(r); }) ||
+        !Array.isArray(m.excluded_deliverables) || !m.excluded_deliverables.every(function (f) { return typeof f === "string"; }) ||
+        typeof stamp !== "string" || stamp.length !== 20 || stamp.startsWith("0000") || !Number.isFinite(Date.parse(stamp)) ||
+        new Date(stamp).toISOString().replace(".000Z", "Z") !== stamp ||
+        !Number.isSafeInteger(m.last_organized_epoch) || m.last_organized_epoch < 0 ||
+        Date.parse(stamp) / 1000 !== m.last_organized_epoch ||
+        !isObj(e) || !scanFields.every(function (k) { return Number.isSafeInteger(e[k]) && e[k] >= 0; })) return false;
+    var limited = scope.mode === "workspace_only", n = scope.folder_count, pct = m.completion_percent;
+    return Number.isSafeInteger(n) && n >= 0 && n <= 64 && (n > 0) === limited &&
+      (!limited || !e.control_count) && m.status === (limited ? "PARTIAL" : "SCAN_COMPLETE") &&
+      m.total_count === e.control_count && e.verified_count <= e.control_count && e.source_file_count <= e.files_seen &&
+      e.policy_count <= e.text_files_read && e.text_files_read + e.media_count + e.oversized_count <= e.files_seen &&
+      projectChecksMatch(e) && e.result === scanResult(e, limited) &&
+      (!e.control_count ? pct === null : Number.isFinite(pct) && pct >= 0 && pct <= 100 &&
+        Math.abs(pct - e.verified_count * 100 / e.control_count) <= 0.005000001);
+  }
+
+  function releaseMatches(gate, e, limited) {
+    if (!isObj(gate)) return false;
+    var reason = limited ? "LIMITED_SCOPE" : e.result;
+    if (limited || reason === "EMPTY" || reason === "INCOMPLETE" || !e.control_count) {
+      if (!limited && reason !== "EMPTY" && reason !== "INCOMPLETE") reason = "NO_CONTROL_RESULTS";
+      return sameJson(gate, {status: "NOT_EVALUATED", reason: reason, allowed: false, readiness_score_pct: null});
+    }
+    return gate.status === "CHECKED" && gate.scope === "Local publication checks only" &&
+      Number.isFinite(gate.readiness_score_pct) && gate.readiness_score_pct >= 0 && gate.readiness_score_pct <= 100 &&
+      Number.isSafeInteger(gate.blocking_count) && gate.blocking_count >= 0 && gate.allowed === (gate.blocking_count === 0);
+  }
+
+  var knownMarkers = {
+    sdk: ["openai", "anthropic", "google-genai", "google-generativeai", "langchain", "langgraph",
+      "elevenlabs", "replicate", "transformers", "vapi"],
+    storage: ["pgvector", "milvus", "pinecone", "qdrant", "chromadb"],
+    manifest: ["package.json", "pyproject.toml", "requirements.txt", "Cargo.toml", "go.mod"],
+    license: ["MIT", "Apache-2.0", "GPL-3.0", "AGPL-3.0", "BSD-3-Clause", "CC-BY-NC"]
+  };
+
+  function markerList(values, known) {
+    return Array.isArray(values) && values.length <= known.length && new Set(values).size === values.length &&
+      values.every(function (value) { return known.includes(value); });
+  }
+
+  function draftMatchesScan(doc, m, filename, inventory) {
+    if (!isObj(doc) || !coverageMatches(m) || m.excluded_deliverables.includes(filename) ||
+        doc.generated_at !== m.last_organized_iso || !sameJson(doc.scan_scope, m.scan_scope) ||
+        !sameJson(doc.scan_evidence, m.scan_evidence) || !isObj(doc.observations)) return false;
+    var obs = doc.observations, e = m.scan_evidence, oracle = doc.iso_42001_controls_oracle;
+    var limited = m.scan_scope.mode === "workspace_only";
+    if (doc.reason !== (limited ? "LIMITED_SCOPE" : e.result) || ![doc.subject, doc.next_step].every(function (field) {
+      return typeof field === "string" && /[^\s\u001c-\u001f\u0085]/.test(field);
+    })) return false;
+    if (/^(01|02|04)_/.test(filename)) {
+      if (!markerList(obs.sdk_markers, knownMarkers.sdk)) return false;
+      var markers = obs.sdk_markers.slice().sort();
+      if (inventory.sdk && !sameJson(inventory.sdk, markers)) return false;
+      inventory.sdk = markers;
+    }
+    if (filename.startsWith("01_")) return obs.policy_documents === e.policy_count &&
+      Number.isSafeInteger(obs.data_field_pattern_count) && obs.data_field_pattern_count >= 0 && obs.data_field_pattern_count <= 2;
+    if (filename.startsWith("02_")) return markerList(obs.manifest_types, knownMarkers.manifest) &&
+      markerList(obs.license_markers, knownMarkers.license) &&
+      Number.isSafeInteger(obs.other_license_marker_count) && obs.other_license_marker_count >= 0 &&
+      Number.isSafeInteger(obs.manifest_count) && obs.manifest_count >= obs.manifest_types.length && obs.manifest_count <= e.files_seen;
+    if (filename.startsWith("04_")) return obs.media_files === e.media_count && markerList(obs.storage_markers, knownMarkers.storage);
+    if (filename.startsWith("05_")) return obs.source_files === e.source_file_count && obs.mapped_framework_controls === 0 &&
+      Number.isSafeInteger(obs.workflow_files) && obs.workflow_files >= 0 && obs.workflow_files <= e.files_seen;
+    if (!releaseMatches(doc.publish_gate_readiness, e, limited)) return false;
+    return isObj(oracle) && oracle.total_count === e.control_count && oracle.verified_count === e.verified_count &&
+      obs.requirements_checked === e.control_count && obs.requirements_verified === e.verified_count &&
+      typeof oracle.all_verified === "boolean" && (!oracle.all_verified || (e.control_count > 0 && e.control_count === e.verified_count)) &&
+      oracle.completion_percent === m.completion_percent;
+  }
+
   function hasPath(doc, dotted) {
     var node = doc;
     dotted.split(".").forEach(function (part) { node = isObj(node) && Object.prototype.hasOwnProperty.call(node, part) ? node[part] : null; });
@@ -613,7 +750,7 @@
       }
 
       var chain = entries[SNAPSHOT] ? await verifySnapshot(entries[SNAPSHOT]) : { status: "UNKNOWN", reason: "NO_EMBEDDED_SNAPSHOT", checkpoints: 0, chain_hashes: [] };
-      var tips = {}, clauses = [];
+      var tips = {}, clauses = [], inventory = {};
       var draftFormat = "studio-project-review-v1";
       res.project_review_draft = manifest.report_format === draftFormat;
       var checks = CLAUSE_CHECKS;
@@ -624,11 +761,13 @@
           var shared = ["subject", "generated_at", "scan_scope.mode", "scan_evidence.result", "next_step", "worm_binding", fields[i]];
           return [c[0], c[1], i === 0 ? shared.concat(c[2]) : shared];
         });
+        res.draft_inventory_ok = draftInventoryMatches(manifest, checks, entries);
       }
       checks.forEach(function (c) {
         var fn = c[1], raw = entries["audit_binder/" + fn], row = { framework: c[0], filename: fn, missing_sections: [] };
         if (!raw) {
-          var excluded = Array.isArray(manifest.excluded_deliverables) && manifest.excluded_deliverables.indexOf(fn) >= 0;
+          var excluded = outsideMarkets(fn, manifest.regions) &&
+            Array.isArray(manifest.excluded_deliverables) && manifest.excluded_deliverables.includes(fn);
           row.status = res.project_review_draft && !excluded ? "SECTIONS_MISSING" : "NOT_IN_BINDER";
           clauses.push(row);
           return;
@@ -637,14 +776,21 @@
         tips[fn] = !!b && typeof b.chain_tip_hash === "string" && chain.chain_hashes.indexOf(b.chain_tip_hash) >= 0;
         if (doc === undefined) { clauses.push(Object.assign(row, { status: "UNPARSEABLE" })); return; }
         row.missing_sections = c[2].filter(function (pth) { return !hasPath(doc, pth); });
-        if (res.project_review_draft && (!isObj(doc) || doc.report_format !== draftFormat || doc.status !== "NOT_EVALUATED")) {
+        if (res.project_review_draft && !draftMatchesScan(doc, manifest, fn, inventory)) {
+          row.missing_sections.push("scan_consistency");
+        } else if (res.project_review_draft && (doc.report_format !== draftFormat || doc.status !== "NOT_EVALUATED")) {
           row.missing_sections.push("draft_metadata");
         }
         clauses.push(Object.assign(row, { status: row.missing_sections.length ? "SECTIONS_MISSING" : "SECTIONS_PRESENT" }));
       });
       var tipVals = Object.keys(tips).map(function (k) { return tips[k]; });
       res.clauses = clauses;
-      res.clauses_ok = clauses.every(function (c) { return c.status === "SECTIONS_PRESENT" || c.status === "NOT_IN_BINDER"; });
+      res.clauses_ok = res.draft_inventory_ok !== false && clauses.every(function (c) { return c.status === "SECTIONS_PRESENT" || c.status === "NOT_IN_BINDER"; });
+      if (res.project_review_draft && res.digests_ok && res.clauses_ok) {
+        res.reported_scan = { scanned_at: manifest.last_organized_iso, scope: manifest.scan_scope.mode,
+          folder_count: manifest.scan_scope.folder_count, regions: manifest.regions, result: manifest.scan_evidence.result };
+        scanFields.forEach(function (k) { res.reported_scan[k] = manifest.scan_evidence[k]; });
+      }
       res.worm_chain = { status: chain.status, reason: chain.reason, checkpoints: chain.checkpoints, hmac_checked: false, merkle_checked: !!chain.merkle_checked, source: chain.source || "" };
       res.binder_tips_found_in_snapshot_chain = tips;
       res.chain_binding_ok = chain.status === "INTACT" && tipVals.length > 0 && tipVals.every(Boolean);
@@ -664,7 +810,28 @@
   }
 
   /* ---------- Rendering (textContent / createElement only) ---------- */
+  function coverageText(report) {
+    var e = report.reported_scan;
+    if (!e) return "Scan coverage unavailable. Check the report details.";
+    var parts = [report.manifest_authenticated ? "Signed manifest" : "Unconfirmed manifest"];
+    if (e.scanned_at) parts.push("Saved scan " + e.scanned_at.replace("T", " ").replace("Z", " UTC"));
+    if (e.scope === "workspace_only") parts.push("Selected folders (" + e.folder_count + ")");
+    if (e.scope === "all_files") parts.push("Whole project");
+    if (Array.isArray(e.regions)) parts.push("Markets " + e.regions.map(function (r) {
+      return r === "global" ? "Global" : r.toUpperCase();
+    }).join(", "));
+    if (e.unreadable_count || e.oversized_count) parts.push("Incomplete scan");
+    parts.push("Files seen " + e.files_seen, "Text files read " + e.text_files_read, "Source files " + e.source_file_count,
+      "Supported media files " + e.media_count, "Policy documents " + e.policy_count, "Read errors " + e.unreadable_count,
+      "Over size limit " + e.oversized_count,
+      e.control_count ? e.verified_count + " of " + e.control_count + " project requirements verified" : "No controls checked");
+    return parts.join(" · ") + (e.files_seen ?
+      ". Media checks cover MP4, MOV, PNG, WebP, WAV and MP3. For files over 128 KiB, only the first and last 64 KiB and available sidecars are checked." :
+      ". Check the project folder and scan again.");
+  }
+
   function renderReport(res, els) {
+    if (els.coverage) els.coverage.textContent = coverageText(res);
     if (els.integrity) {
       var unsigned = !!res.integrity_ok && !res.manifest_authenticated;
       if (!res.integrity_ok) els.integrity.textContent = STATUS_FAIL + ": integrity check did not pass" + (res.error ? ": " + res.error : "");
@@ -674,6 +841,10 @@
         els.integrity.textContent += ". No ledger checkpoints to verify.";
       if (res.digests_ok && res.worm_chain && res.worm_chain.reason === "NO_EMBEDDED_SNAPSHOT")
         els.integrity.textContent += ". Ledger history is unavailable in this ZIP.";
+      if (res.draft_inventory_ok === false)
+        els.integrity.textContent += " Report list does not match the saved markets, scope or files. Request a new ZIP.";
+      else if (res.clauses && res.clauses.some(function (row) { return row.missing_sections.includes("scan_consistency"); }))
+        els.integrity.textContent += " Cannot confirm that the reports describe the same scan. Request a new ZIP.";
       if (res.project_review_draft) els.integrity.textContent += " Project draft. Frameworks have not been assessed.";
       els.integrity.className = !res.integrity_ok ? els.failClass : unsigned ? (els.warnClass || els.failClass) : els.okClass;
     }
@@ -695,9 +866,11 @@
     var input = doc.getElementById("oav-file");
     var button = doc.getElementById("oav-verify");
     var drop = doc.getElementById("oav-drop");
+    var keyEl = doc.getElementById("oav-key-id");
     if (!input || !button) return;
     var els = {
       integrity: doc.getElementById("oav-integrity"), conformity: doc.getElementById("oav-conformity"), origin: doc.getElementById("oav-origin"),
+      coverage: doc.getElementById("oav-coverage"),
       list: doc.getElementById("oav-files"), output: doc.getElementById("oav-output"), okClass: "oav-badge oav-badge-ok", failClass: "oav-badge oav-badge-fail",
       warnClass: "oav-badge oav-badge-warn"
     };
@@ -706,6 +879,7 @@
       if (els.integrity) { els.integrity.textContent = message; els.integrity.className = els.failClass; }
       if (els.conformity) els.conformity.textContent = BANNER_FAIL;
       if (els.origin) els.origin.textContent = "";
+      if (els.coverage) els.coverage.textContent = "";
       if (els.list) while (els.list.firstChild) els.list.removeChild(els.list.firstChild);
     }
     /* Each run first clears the previous verdict; only the latest run may render, and any error renders as a failure. */
@@ -714,27 +888,57 @@
       resetBadge(file ? "Verifying…" : "No file selected");
       if (!file) { els.output.textContent = "Choose an Evidence Binder ZIP first."; return; }
       els.output.textContent = "Verifying locally. No data leaves this page.";
-      var keyEl = doc.getElementById("oav-key-id"), pinText = keyEl ? String(keyEl.value || "").trim() : "", res;
+      var pinText = keyEl ? String(keyEl.value || "").trim() : "", res;
       /* Pasted fim_authority_pub.json JSON pins the full (qx, qy); 32 hex characters pin the key ID only. */
       var pinOpts = pinText.charAt(0) === "{" ? { expectedAuthorityPub: pinText } : { expectedKeyId: pinText.toLowerCase() };
       try {
-        res = await verifyBinderZip(await file.arrayBuffer(), pinOpts);
+        var bytes = await file.arrayBuffer();
+        if (token !== runSeq) return;
+        res = await verifyBinderZip(bytes, pinOpts);
       } catch (e) {
         res = { integrity_ok: false, conformity: BANNER_FAIL, origin: "Origin NOT authenticated", error: "FILE_UNREADABLE:" + String(e && e.name || "Error"), files: [] };
       }
       if (token === runSeq) renderReport(res, els);
     }
+    function invalidate(message) {
+      ++runSeq;
+      resetBadge(message);
+      els.output.textContent = "No current result.";
+    }
+    input.addEventListener("change", function () {
+      invalidate(input.files.length ? "ZIP selected. Verify to see results." : "No file selected");
+    });
+    if (keyEl) keyEl.addEventListener("input", function () {
+      invalidate("Expected key changed. Verify again.");
+    });
     button.addEventListener("click", function () { run(input.files[0]); });
     if (drop) {
       drop.addEventListener("dragover", function (ev) { ev.preventDefault(); drop.className = "oav-drop oav-drop-active"; });
       drop.addEventListener("dragleave", function () { drop.className = "oav-drop"; });
-      drop.addEventListener("drop", function (ev) { ev.preventDefault(); drop.className = "oav-drop"; run(ev.dataTransfer && ev.dataTransfer.files[0]); });
+      drop.addEventListener("drop", function (ev) {
+        ev.preventDefault();
+        drop.className = "oav-drop";
+        var files = ev.dataTransfer && ev.dataTransfer.files;
+        input.value = "";
+        if (!files || files.length !== 1) return invalidate("Choose one ZIP to verify.");
+        // Keep the picker and subsequent Verify clicks on the same file after a drop.
+        try {
+          var selection = new DataTransfer();
+          selection.items.add(files[0]);
+          input.files = selection.files;
+        } catch (_) {
+          return invalidate("Use the file picker to choose a ZIP.");
+        }
+        if (input.files.length !== 1) return invalidate("Use the file picker to choose a ZIP.");
+        run(input.files[0]);
+      });
     }
   }
 
   var api = {
     verifyBinderZip: verifyBinderZip,
     parseAuthorityPin: parseAuthorityPin,
+    coverageText: coverageText,
     renderReport: renderReport,
     wirePage: wirePage,
     parseCentralDirectory: parseCentralDirectory,

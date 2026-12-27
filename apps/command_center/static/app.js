@@ -15,6 +15,7 @@
   let lastAudioEvidence = null;
   let lastWebAuthnAssertion = null;
   let lastOrbTrack = null;
+  let activePairSessionId = "";
   let handoffTimer = null;
   let readinessRequest = 0;
   let brandRequest = 0;
@@ -87,12 +88,27 @@
   };
 
   function applyUrlTabParam() {
-    const raw = new URLSearchParams(window.location.search).get("tab") || "";
+    const params = new URLSearchParams(window.location.search);
+    const pairSid = (params.get("pair_session_id") || "").trim();
+    if (pairSid && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(pairSid)) {
+      activePairSessionId = pairSid;
+      const badge = document.getElementById("quorum-handoff-status");
+      if (badge) {
+        badge.className = "badge badge-warn";
+        badge.textContent = "ZK Pairing Session: " + pairSid;
+      }
+    }
+    const raw = params.get("tab") || "";
     const panelId = TAB_ALIASES[raw] || raw;
     if (!panelId || !/^tab-[a-z]+$/.test(panelId)) return;
     const panel = document.getElementById(panelId);
     const navBtn = document.querySelector('.nav-item[data-tab="' + panelId + '"]');
     if (panel && navBtn) {
+      const advView = document.getElementById("view-advanced-studio");
+      const onbView = document.getElementById("view-onboarding");
+      if (advView && advView.classList && typeof advView.classList.remove === "function") advView.classList.remove("is-hidden");
+      if (onbView && onbView.classList && typeof onbView.classList.add === "function") onbView.classList.add("is-hidden");
+      if (typeof ensureAdvancedStudioLoaded === "function") ensureAdvancedStudioLoaded();
       navBtn.click();
     }
   }
@@ -391,7 +407,7 @@
       clearElement(resultsContainer);
       const loading = document.createElement("div");
       loading.className = "text-sky";
-      loading.textContent = "Analyzing 21-feature IPA phonetics and USPTO clearance...";
+      loading.textContent = "Running offline 21-feature IPA phonetic pre-check...";
       resultsContainer.appendChild(loading);
     }
 
@@ -420,7 +436,7 @@
         const badge = document.createElement("span");
         const isCleared = data.brand_clearance && data.brand_clearance.cleared;
         badge.className = isCleared ? "badge badge-success" : "badge badge-danger";
-        badge.textContent = isCleared ? "BRAND STATUS: TRADEMARK CLEARED" : "BRAND STATUS: CONFLICT IDENTIFIED";
+        badge.textContent = isCleared ? "OFFLINE PRE-CHECK: NO LOCAL FLAGS (NOT LEGAL CLEARANCE)" : "OFFLINE PRE-CHECK: LOCAL CONFLICT FLAGGED";
 
         const ipaText = document.createElement("span");
         ipaText.className = "ipa-meta-text";
@@ -508,6 +524,60 @@
     }
   }
 
+  async function screenOfflineDocket() {
+    const out = document.getElementById("docket-screen-results");
+    if (!out) return;
+    clearElement(out);
+    const registry = (document.getElementById("docket-registry") || {}).value || "USPTO";
+    const candidate = (document.getElementById("input-candidate-brand") || {}).value || "";
+    const sourceUrl = (document.getElementById("docket-source-url") || {}).value || "";
+    const docketPayload = (document.getElementById("docket-payload") || {}).value || "";
+    const status = document.createElement("div");
+    status.className = "text-sky";
+    status.textContent = "Screening pasted docket offline (zero network)...";
+    out.appendChild(status);
+    try {
+      const res = await fetch("/api/trademark-docket/screen-offline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CompliAhead-CSRF": csrfToken, "X-Nomos-CSRF": csrfToken },
+        body: JSON.stringify({ registry, candidate, source_url: sourceUrl, docket_payload: docketPayload })
+      });
+      const data = await res.json();
+      clearElement(out);
+      const summary = document.createElement("div");
+      summary.className = res.ok ? "ipa-meta-text" : "text-danger";
+      if (!res.ok) {
+        summary.textContent = String((data && data.error) || ("HTTP " + res.status));
+        out.appendChild(summary);
+        return;
+      }
+      const appNo = (data.docket && data.docket.application_number) || "unknown";
+      const conflicts = Array.isArray(data.candidate_conflicts) ? data.candidate_conflicts : [];
+      summary.textContent = "Mode: " + String(data.mode || "OFFLINE_PASTED_PAYLOAD") +
+        " | Network used: " + String(Boolean(data.network_used)) +
+        " | Legal conclusion: " + String(Boolean(data.legal_conclusion)) +
+        " | Application: " + String(appNo) +
+        " | Conflicts: " + String(data.candidate_conflict_count ?? conflicts.length);
+      out.appendChild(summary);
+      if (conflicts.length) {
+        const list = document.createElement("ul");
+        list.className = "mt-6";
+        conflicts.forEach(function (c) {
+          const li = document.createElement("li");
+          li.textContent = typeof c === "string" ? c : JSON.stringify(c);
+          list.appendChild(li);
+        });
+        out.appendChild(list);
+      }
+    } catch (err) {
+      clearElement(out);
+      const errEl = document.createElement("div");
+      errEl.className = "text-danger";
+      errEl.textContent = "Offline docket screening error: " + String(err);
+      out.appendChild(errEl);
+    }
+  }
+
   async function runWcagAutoFix() {
     const inputHtml = document.getElementById("wcag-html-input").value;
     try {
@@ -577,7 +647,8 @@
     const badge = document.getElementById("quorum-handoff-status");
     if (badge) {
       badge.className = "badge badge-warn";
-      badge.textContent = "Handoff: waiting for a device" + (confirmCode === undefined ? "" : " (tap " + confirmCode + " on it)");
+      const prefix = activePairSessionId ? ("ZK Pairing " + activePairSessionId + " · ") : "";
+      badge.textContent = prefix + "Handoff: waiting for a device" + (confirmCode === undefined ? "" : " (tap " + confirmCode + " on it)");
     }
     handoffTimer = setInterval(async function () {
       try {
@@ -601,7 +672,10 @@
     setSafeText("quorum-verdict-log", "Hardware Passkey Enrollment:\n" + JSON.stringify(res, null, 2));
   }
 
-  async function triggerTouchID() {
+  async function triggerTouchID(standalone) {
+    if (standalone === true) {
+      return verifyPasskeyStandalone();
+    }
     if (!window.CompliAheadSensorSDK) return;
     if (!activeChallenge) {
       await loadQuorumChallenge();
@@ -620,7 +694,47 @@
         signature_b64url: res.signature_b64url
       };
     }
-    setSafeText("quorum-verdict-log", "TouchID / Passkey Assertion:\n" + JSON.stringify(res, null, 2));
+    setSafeText(
+      "quorum-verdict-log",
+      "TouchID / Passkey Assertion (bound to activeChallenge; verified by POST /api/quorum-verify; standalone check uses POST /api/verify-passkey):\n"
+      + JSON.stringify({ ...res, challenge_b64url: challengeB64, active_challenge_preserved: true }, null, 2)
+    );
+  }
+
+  async function verifyPasskeyStandalone() {
+    if (!window.CompliAheadSensorSDK) return null;
+    try {
+      const chRes = await fetch("/api/quorum-challenge?semantic_target=PASSKEY_CHECK");
+      const chData = await chRes.json();
+      if (!chRes.ok || !chData || !chData.challenge || !chData.challenge.challenge_b64url) {
+        setSafeText("quorum-verdict-log", "Standalone passkey challenge unavailable.");
+        return null;
+      }
+      const chB64 = chData.challenge.challenge_b64url;
+      const token = chData.csrf_token || csrfToken;
+      const res = await window.CompliAheadSensorSDK.enrollAndAssertHardwarePasskey(currentRpId, chB64);
+      let serverVerdict = null;
+      if (res && res.verified) {
+        const assertion = {
+          credential_id: res.credential_id,
+          client_data_json_b64url: res.client_data_json_b64url,
+          authenticator_data_b64url: res.authenticator_data_b64url,
+          signature_b64url: res.signature_b64url
+        };
+        const vRes = await fetch("/api/verify-passkey", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Nomos-CSRF": token, "X-CompliAhead-CSRF": token },
+          body: JSON.stringify({ challenge_b64url: chB64, webauthn_assertion: assertion })
+        });
+        const vData = await vRes.json();
+        serverVerdict = { status: vRes.status, verified: Boolean(vData && vData.verified), reason: (vData && vData.reason) || "", credential_id: (vData && vData.credential_id) || "", sign_count: vData ? vData.sign_count : null };
+      }
+      setSafeText("quorum-verdict-log", "Standalone Passkey Verdict (active quorum state untouched):\n" + JSON.stringify({ ...res, server_passkey_verdict: serverVerdict }, null, 2));
+      return serverVerdict;
+    } catch (vErr) {
+      setSafeText("quorum-verdict-log", "Standalone passkey check error: " + String(vErr));
+      return null;
+    }
   }
 
   async function runChromaFlash() {
@@ -663,17 +777,22 @@
     const realDwellMs = challengeMintedAt > 0
       ? Math.max(0.0, Math.round((performance.now() - challengeMintedAt) * 10) / 10)
       : 0.0;
+    const hasGesture = Boolean(lastChromaEvidence && lastChromaEvidence.gesture_evidence);
+    const livenessPath = (lastChromaEvidence && hasGesture) ? "CAMERA_MULTIMODAL" : "CAMERALESS";
     const payload = {
       challenge_b64url: activeChallenge.challenge_b64url,
-      liveness_path: "CAMERALESS",
+      liveness_path: livenessPath,
       human_dwell_ms: realDwellMs,
       webauthn_assertion: lastWebAuthnAssertion,
       audio_evidence: lastAudioEvidence,
       observed_orb_track: lastOrbTrack
     };
     if (lastChromaEvidence) {
-      payload.visual_evidence = lastChromaEvidence;
+      payload.visual_evidence = Object.assign({}, lastChromaEvidence, { observed_orb_track: lastOrbTrack });
     }
+    const chromaAdvisoryNote = (lastChromaEvidence && livenessPath === "CAMERALESS")
+      ? " (chroma attached as advisory; gesture evidence absent so path stayed CAMERALESS)"
+      : "";
 
     try {
       const res = await fetch("/api/quorum-verify", {
@@ -688,8 +807,12 @@
       const data = await res.json();
       activeChallenge = null;
       challengeMintedAt = 0;
+      lastWebAuthnAssertion = null;
+      lastOrbTrack = null;
+      lastAudioEvidence = null;
+      lastChromaEvidence = null;
       updateDwellTimerBadge();
-      setSafeText("quorum-verdict-log", "Quorum Verification Verdict (dwell=" + realDwellMs + "ms):\n" + JSON.stringify(data, null, 2));
+      setSafeText("quorum-verdict-log", "Quorum Verification Verdict (dwell=" + realDwellMs + "ms" + chromaAdvisoryNote + "):\n" + JSON.stringify(data, null, 2));
     } catch (e) {
       setSafeText("quorum-verdict-log", "Verification error: " + String(e));
     }
@@ -891,7 +1014,10 @@
     if (btnEnroll) btnEnroll.addEventListener("click", enrollPasskey);
 
     const btnTouchID = document.getElementById("btn-trigger-touchid");
-    if (btnTouchID) btnTouchID.addEventListener("click", triggerTouchID);
+    if (btnTouchID) btnTouchID.addEventListener("click", function () { triggerTouchID(false); });
+
+    const btnPasskeyStandalone = document.getElementById("btn-verify-passkey-standalone");
+    if (btnPasskeyStandalone) btnPasskeyStandalone.addEventListener("click", verifyPasskeyStandalone);
 
     const btnChroma = document.getElementById("btn-run-chroma-flash");
     if (btnChroma) btnChroma.addEventListener("click", runChromaFlash);
@@ -907,6 +1033,9 @@
 
     const btnSendChat = document.getElementById("btn-send-chat");
     if (btnSendChat) btnSendChat.addEventListener("click", function () { sendChatMessage(); });
+
+    const btnScreenDocket = document.getElementById("btn-screen-docket-offline");
+    if (btnScreenDocket) btnScreenDocket.addEventListener("click", screenOfflineDocket);
 
     document.querySelectorAll(".chat-preset-pill").forEach(function (pill) {
       pill.addEventListener("click", function () {
@@ -924,7 +1053,11 @@
     advancedLoaded = true;
     await loadBootstrapMeta();
   }
-  window.CompliAheadStudio = { ensureLoaded: ensureAdvancedStudioLoaded };
+  window.CompliAheadStudio = {
+    ensureLoaded: ensureAdvancedStudioLoaded,
+    verifyPasskeyStandalone: verifyPasskeyStandalone,
+    getActivePairSessionId: function () { return activePairSessionId; }
+  };
 
   function initStudioShell() {
     initAccessibilityToggle();

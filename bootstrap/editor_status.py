@@ -16,6 +16,7 @@ except ImportError:
     fcntl = None
 
 HOSTS = ("codex", "cursor", "grok", "windsurf")
+MANUAL_MCP_HOSTS = ("claude", "vscode", "antigravity")
 STATUS = "compliahead_readiness_status"
 _EVENT = re.compile(r"(codex|cursor|grok|windsurf)-(listed|responded|unavailable)-[a-z0-9_]{8,32}")
 

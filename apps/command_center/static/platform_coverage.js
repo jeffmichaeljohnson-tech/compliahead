@@ -52,7 +52,7 @@
       providers.append(detail);
     }
     details.append(providers,el("h4","Local editor sessions"));
-    const names = {codex:"OpenAI / Codex",cursor:"Cursor",grok:"Grok",windsurf:"Windsurf"};
+    const names = {codex:"OpenAI / Codex",cursor:"Cursor",grok:"Grok",windsurf:"Windsurf",claude:"Claude",vscode:"VS Code",antigravity:"Antigravity"};
     for (const [host,state] of Object.entries(data.editors)) {
       details.append(el("p", names[host] + " · " + ({unobserved:"No active session observed",unknown:"Unknown",
         listed:"Tools listed",responded:"Readiness call received",unavailable:"Check unavailable"}[state] || "Unknown")));

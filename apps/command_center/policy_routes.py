@@ -53,7 +53,13 @@ def questionnaire_scope(regions: list[str], surface: str) -> dict[str, list[str]
 def market_options(ws):
     # Read settings only. Opening Setup must never initiate a scan.
     prior = policy_review._stored(ws) or {}
-    return {"states": prior.get("states", []), "revision": prior.get("revision"),
+    states = prior.get("states", [])
+    if not states:
+        from apps.command_center.autopilot_detail_routes import load_onboarding_draft
+        draft_states = load_onboarding_draft(ws).get("state_markets")
+        if isinstance(draft_states, list):
+            states = [s for s in draft_states if isinstance(s, str) and s in COVERED]
+    return {"states": states, "revision": prior.get("revision"),
             "options": {code: STATE_NAMES[code] for code in sorted(COVERED)}}
 
 

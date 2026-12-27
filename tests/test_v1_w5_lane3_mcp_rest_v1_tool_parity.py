@@ -115,7 +115,7 @@ class TestOwnedScope(unittest.TestCase):
                 if rel.endswith(".py"):
                     self.assertIn("inferred_anger_or_yelling: bool = False", text)
         if sys.platform != "win32": self.assertEqual(stat.S_IMODE(os.stat(ROOT / "mcp/nomos_mcp_server.py").st_mode), 0o755)
-        remote = (ROOT / AE / "remote_mcp_apps_server.py").read_text(encoding="utf-8")
+        remote = (ROOT / AE / "remote_mcp_apps_server.py").read_text(encoding="utf-8") + "\n" + (ROOT / AE / "mcp_oauth_http.py").read_text(encoding="utf-8")
         for needle in ("COMPLIAHEAD_MCP_BEARER_TOKEN", "NOMOS_MCP_BEARER_TOKEN", "COMPLIAHEAD_ANDROID_CERT_SHA256",
                        "NOMOS_ANDROID_SHA256_CERT_FINGERPRINTS", "/.well-known/apple-app-site-association", '"/verify/*"'):
             self.assertIn(needle, remote)

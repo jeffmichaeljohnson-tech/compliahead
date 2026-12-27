@@ -5,13 +5,16 @@ pinned (`authority_pub`, `expected_key_id`, or `fim_authority_pub.json`). `confo
 
 from __future__ import annotations
 
-import base64, binascii, hashlib, hmac, io, json, os, sqlite3, struct, zipfile, zlib  # noqa: E401
+import base64, binascii, hashlib, hmac, io, os, sqlite3, struct, zipfile, zlib  # noqa: E401
 from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from apps.autopilot.project_evidence import FORMAT, compare_history, section_checks
-from apps.autopilot.binder_templates import reported_scan_counts, MANIFEST_SIGNATURE_DOMAIN, MANIFEST_SIGNATURE_NAME, MAX_WORM_SNAPSHOT_BYTES, RFC3161_TOKEN_NAME, WORM_SNAPSHOT_FORMAT, WORM_SNAPSHOT_NAME
+from apps.autopilot.project_evidence import (
+    CLAUSE_CHECKS, FORMAT, REPORT_DECODER, compare_history, draft_inventory_matches,
+    draft_issues, has_section, load_report_json as _load_json, reported_draft, reported_scan_counts, section_checks,
+)
+from apps.autopilot.binder_templates import deliverable_enabled, MANIFEST_SIGNATURE_DOMAIN, MANIFEST_SIGNATURE_NAME, MAX_WORM_SNAPSHOT_BYTES, RFC3161_TOKEN_NAME, WORM_SNAPSHOT_FORMAT, WORM_SNAPSHOT_NAME
 from arena.jcs_and_tsa import DerError, der_children, der_decode_int, der_read_tlv, verify_rfc3161_timestamp_response_der
 from engine.ledger_verify import compute_rfc6962_merkle_root, load_authority_pub
 from engine.p256_verify import p256_key_id, verify_p256_sha256
@@ -27,39 +30,9 @@ ALLOWLISTED_EXTRA_ENTRIES = frozenset({MANIFEST_NAME, WORM_SNAPSHOT_NAME, MANIFE
 _HEX64 = frozenset("0123456789abcdef")
 _ROW_FIELDS = ("seq_no", "timestamp_ns", "event_type", "prev_chain_hash", "merkle_root", "records_json", "chain_hash")
 
-CLAUSE_CHECKS: tuple[dict[str, Any], ...] = tuple({"framework": f, "filename": n, "required_paths": tuple(ps)} for f, n, *ps in (
-    ("ISO/IEC 42001", "03_ISO_42001_SOA_AND_READINESS.json", "iso_42001_controls_oracle", "publish_gate_readiness", "worm_binding"),
-    ("EU AI Act Annex IV", "04_EU_AI_ACT_ANNEX_IV_DOSSIER.json", "regulation", "system_information.annex_iv_technical_dossier", "system_information.qms_clauses"),
-    ("GDPR Art. 30 RoPA", "01_AI_SYSTEM_INVENTORY_AND_GDPR_ROPA.json", "gdpr_ropa.controller_details", "gdpr_ropa.cross_border_transfers", "gdpr_ropa.dpia_summary", "gdpr_ropa.erasure_mechanism_art_17"),
-    ("NIST OSCAL Assessment Results", "05_NIST_OSCAL_CONTINUOUS_ASSESSMENT.json", "assessment-results.metadata", "assessment-results.import-ap", "assessment-results.results"),
-))
-
-
-def _refuse_constant(name: str) -> Any:
-    raise ValueError(f"JSON_NON_FINITE_CONSTANT:{name}")
-
-
-_DECODER = json.JSONDecoder(parse_constant=_refuse_constant)
-
-
-def _load_json(raw: bytes | str) -> Any:
-    """Strict JSON load shared by every site: UTF-8, no NaN/Infinity, deep nesting refused as ValueError."""
-    try:
-        return _DECODER.decode(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw)
-    except RecursionError as exc:
-        raise ValueError("JSON_NESTING_TOO_DEEP") from exc
-
-
-def _has_path(doc: Any, dotted: str) -> bool:
-    node = doc
-    for part in dotted.split("."):
-        node = node.get(part) if isinstance(node, dict) else None
-    return node not in (None, "", [], {})
-
-
 def _raw_member_values(rj: str) -> list[bytes]:
     """Exact raw value substrings of a top-level ASCII JSON object with strictly ascending keys (never re-serialized)."""
-    dec, out, keys, i = _DECODER, [], [], 1
+    dec, out, keys, i = REPORT_DECODER, [], [], 1
     if not (rj.isascii() and rj.startswith("{") and rj.endswith("}")):
         raise ValueError("RECORDS_JSON_NOT_ASCII_OBJECT")
     while rj != "{}":
@@ -269,9 +242,6 @@ def _verify_into(out: dict[str, Any], zip_bytes: bytes, workspace_root: Path, ex
         out["error"] = "MANIFEST_MISSING" if manifest is None else "MANIFEST_UNPARSEABLE"
         return
 
-    counts = reported_scan_counts(manifest)
-    if counts is not None:
-        out["reported_scan"] = counts
     listed: dict[str, tuple[str, int]] = {}
     for key, folder, width in (("binder_deliverables", "audit_binder", 64), ("staged_fixes", "auto_fixes", 16)):
         for item in manifest.get(key) or []:
@@ -314,16 +284,19 @@ def _verify_into(out: dict[str, Any], zip_bytes: bytes, workspace_root: Path, ex
     chain, prefix = compare_history(local_chain, snap_chain)
     if prefix is not None:
         out["snapshot_matches_local_chain_prefix"] = prefix
-    draft = manifest.get("report_format") == FORMAT
-    out["project_review_draft"] = draft
+    counts = reported_scan_counts(manifest)
+    out["project_review_draft"] = draft = manifest.get("report_format") == FORMAT
     bound_tips: dict[str, bool] = {}
     clauses: list[dict[str, Any]] = []
-    for check in section_checks(manifest, CLAUSE_CHECKS):
+    inventory = {}
+    checks = section_checks(manifest, CLAUSE_CHECKS, deliverable_enabled)
+    if draft:
+        out["draft_inventory_ok"] = draft_inventory_matches(manifest, checks, entries, deliverable_enabled)
+    for check in checks:
         raw = entries.get(f"audit_binder/{check['filename']}")
         row = {"framework": check["framework"], "filename": check["filename"], "missing_sections": []}
         if raw is None:
-            required = draft and check["filename"] not in manifest.get("excluded_deliverables", [])
-            clauses.append({**row, "status": "SECTIONS_MISSING" if required else "NOT_IN_BINDER"})
+            clauses.append({**row, "status": "SECTIONS_MISSING" if check.get("required") else "NOT_IN_BINDER"})
             continue
         bound_tips[check["filename"]] = False  # every present clause deliverable must carry a tip found in the chain
         try:
@@ -331,9 +304,9 @@ def _verify_into(out: dict[str, Any], zip_bytes: bytes, workspace_root: Path, ex
         except (UnicodeDecodeError, ValueError):
             clauses.append({**row, "status": "UNPARSEABLE"})
             continue
-        missing = [p for p in check["required_paths"] if not _has_path(doc, p)]
-        if draft and (not isinstance(doc, dict) or doc.get("report_format") != FORMAT or doc.get("status") != "NOT_EVALUATED"):
-            missing.append("draft_metadata")
+        missing = [p for p in check["required_paths"] if not has_section(doc, p)]
+        if draft:
+            missing.extend(draft_issues(doc, manifest, counts, check["filename"], inventory))
         clauses.append({**row, "status": "SECTIONS_PRESENT" if not missing else "SECTIONS_MISSING", "missing_sections": missing})
         binding = next((doc[k] for k in ("worm_anchor_binding", "worm_binding") if isinstance(doc, dict) and isinstance(doc.get(k), dict)), None)
         if binding is None and isinstance(doc, dict) and isinstance(doc.get("gdpr_ropa"), dict):
@@ -342,9 +315,10 @@ def _verify_into(out: dict[str, Any], zip_bytes: bytes, workspace_root: Path, ex
 
     chain_bound = chain["status"] == "INTACT" and bool(bound_tips) and all(bound_tips.values())
     out.update({"worm_chain": {k: v for k, v in chain.items() if k != "chain_hashes"}, "binder_tips_found_in_local_chain": bound_tips, "chain_binding_ok": chain_bound})
-    clauses_ok = all(c["status"] in ("SECTIONS_PRESENT", "NOT_IN_BINDER") for c in clauses)
-    out.update({"clauses": clauses, "clauses_ok": clauses_ok, "clause_check_scope": "Section presence only; not an assessment of content adequacy.", "integrity_ok": digests_ok and chain_bound and signature_ok and clauses_ok})
+    clauses_ok = out.get("draft_inventory_ok", True) and all(c["status"] in ("SECTIONS_PRESENT", "NOT_IN_BINDER") for c in clauses)
+    if counts is not None and digests_ok and clauses_ok:
+        out["reported_scan"] = reported_draft(manifest, counts) if draft else counts
+    out.update({"clauses": clauses, "clauses_ok": clauses_ok, "clause_check_scope": "Section presence, draft report inventory and shared scan fields only. Content adequacy is not assessed.", "integrity_ok": digests_ok and chain_bound and signature_ok and clauses_ok})
 
 
-__all__ = ["ALLOWLISTED_EXTRA_ENTRIES", "CLAUSE_CHECKS", "CONFORMITY_BANNER", "pinned_signer_key_id", "recompute_worm_chain", "verify_binder_zip", "verify_chain_rows", "verify_manifest_signature", "verify_worm_snapshot",
-]
+__all__ = ["ALLOWLISTED_EXTRA_ENTRIES", "CLAUSE_CHECKS", "CONFORMITY_BANNER", "pinned_signer_key_id", "recompute_worm_chain", "verify_binder_zip", "verify_chain_rows", "verify_manifest_signature", "verify_worm_snapshot"]

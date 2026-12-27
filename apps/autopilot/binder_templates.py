@@ -1,14 +1,4 @@
-"""
-Audit Binder Deliverable Specs, Region Gating & Staged Auto-Fix Templates (`apps/autopilot/binder_templates.py`).
-
-Region-specific deliverables are emitted only for the markets selected during onboarding:
-GDPR RoPA and EU AI Act Annex IV require `eu` or `global`; NIST AI RMF / OSCAL requires `us`
-or `global`. Staged auto-fixes are drafted only when `auto_stage_fixes` is enabled.
-
-`package_auditor_zip` embeds `WORM_CHAIN_SNAPSHOT.json` (checkpoint rows with `records_json` kept as the exact stored
-string, HMACs excluded) when the workspace ledger exists, records its SHA-256 in the manifest, and optionally adds a
-P-256 `MANIFEST_SIGNATURE.json` and an RFC 3161 `RFC3161_TIMESTAMP.tsr` over SHA-256 of `MANIFEST_SHA256.json`.
-"""
+"""Build regional report drafts and package checked files. Local history and HTML samples stay in Studio."""
 
 from __future__ import annotations
 
@@ -16,7 +6,6 @@ import base64
 import hashlib
 import io
 import json
-import os
 import sqlite3
 import zipfile
 from contextlib import closing
@@ -26,21 +15,27 @@ from typing import Any, Callable, Union
 from arena.jcs_and_tsa import verify_rfc3161_timestamp_response_der
 from engine.p256_verify import normalize_authority_pub, sign_with_authority
 
-from apps.autopilot.draft_updates import (
-    EU_REGION_CODES, US_REGION_CODES, draft_autofixes, find_workspace_html_sample,
-    regions_cover_eu, regions_cover_us, reported_scan_counts,
-)
-from apps.autopilot.project_evidence import HTML_DRAFT, public_manifest
+from apps.autopilot.project_evidence import HTML_DRAFT, public_manifest, reported_scan_counts, validate_report_files
 from apps.autopilot.workspace_scope import ScanUnavailable
-from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
+from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
+from platforms.marketplaces_and_oems.partner_oem_connectors import PartnerOEMConnectors
+from shields.wcag_autofixer import audit_and_autofix_wcag_html
 
 inferred_anger_or_yelling: bool = False
 
+EU_REGION_CODES: frozenset[str] = frozenset({"eu", "global"})
+US_REGION_CODES: frozenset[str] = frozenset({"us", "global"})
 DELIVERABLE_REGION_GATES: dict[str, frozenset[str]] = {
     "01_AI_SYSTEM_INVENTORY_AND_GDPR_ROPA.json": EU_REGION_CODES,
     "04_EU_AI_ACT_ANNEX_IV_DOSSIER.json": EU_REGION_CODES,
     "05_NIST_OSCAL_CONTINUOUS_ASSESSMENT.json": US_REGION_CODES,
 }
+_HTML_SAMPLE_CANDIDATES: tuple[str, ...] = (
+    "index.html",
+    "public/index.html",
+    "static/index.html",
+    "apps/command_center/static/index.html",
+)
 WORM_SNAPSHOT_NAME = "WORM_CHAIN_SNAPSHOT.json"
 WORM_SNAPSHOT_FORMAT = "COMPLIAHEAD-WORM-CHAIN-SNAPSHOT-V1"
 MAX_WORM_SNAPSHOT_BYTES = 24 * 1024 * 1024
@@ -49,12 +44,35 @@ MANIFEST_SIGNATURE_DOMAIN = "COMPLIAHEAD-BINDER-MANIFEST-V1"
 RFC3161_TOKEN_NAME = "RFC3161_TIMESTAMP.tsr"
 AuthoritySigner = tuple[dict[str, str], Callable[[bytes], str]]
 TsaToken = Union[bytes, Callable[[bytes], bytes]]
+_FALLBACK_HTML = '<html lang="en"><body><img src="logo.png"><button></button></body></html>'
+
+
+def regions_cover_eu(regions: list[str]) -> bool:
+    return bool(set(regions) & EU_REGION_CODES)
+
+
+def regions_cover_us(regions: list[str]) -> bool:
+    return bool(set(regions) & US_REGION_CODES)
 
 
 def deliverable_enabled(filename: str, regions: list[str]) -> bool:
     """Return True when a binder deliverable applies to at least one selected region."""
     gate = DELIVERABLE_REGION_GATES.get(filename)
     return gate is None or bool(set(regions) & gate)
+
+
+def find_workspace_html_sample(workspace_root: Path) -> str:
+    """Locate a regular (non-symlink) HTML entry page for WCAG auto-fix drafting."""
+    for rel in _HTML_SAMPLE_CANDIDATES:
+        cand = workspace_root / rel
+        if cand.is_file() and not cand.is_symlink():
+            try:
+                raw = cand.read_text(encoding="utf-8", errors="replace")[:65536]
+            except OSError:
+                continue
+            if "<html" in raw.lower() or "<body" in raw.lower():
+                return raw
+    return _FALLBACK_HTML
 
 
 def build_deliverable_specs(
@@ -85,23 +103,92 @@ def required_export_kinds(regions: list[str]) -> list[str]:
     return kinds
 
 
+def _autofix_items(workspace_root: Path, recon: dict[str, Any], regions: list[str]) -> list[dict[str, str]]:
+    sdks = ", ".join(recon.get("detected_ai_sdks", [])) or "none detected"
+    vdbs = ", ".join(recon.get("detected_vector_dbs", [])) or "none detected"
+    items: list[dict[str, str]] = []
+    if regions_cover_eu(regions) or regions_cover_us(regions):
+        eu_covered = regions_cover_eu(regions)
+        items.append({
+            "fix_id": "FIX_PRIVACY_SYNC",
+            "title": "Privacy disclosure template",
+            "filename": "PRIVACY_AI_DISCLOSURE_SYNC.md",
+            "standard": "GDPR Art. 13 & ISO 27701" if eu_covered else "US State Privacy (CCPA/CPRA) & ISO 27701",
+            "content": (
+                "## Draft for review before use\n"
+                f"- SDK import or dependency matches (Python, JavaScript and TypeScript): `{sdks}`\n"
+                f"- Vector / Embedding Stores: `{vdbs}`\n"
+                "- Confirm the data used, recipients, retention, encryption and deletion practices before writing a disclosure.\n"
+            ),
+        })
+        items.append({
+            "fix_id": "FIX_TERMS_ART50",
+            "title": "AI transparency template",
+            "filename": "TERMS_TRANSPARENCY_CLAUSE.md",
+            "standard": "EU AI Act Art. 50" if eu_covered else "US AI Transparency & Disclosure",
+            "content": (
+                "## Draft transparency checklist\n"
+                f"- Review these SDK matches: `{sdks}`. Confirm whether and how the product uses AI.\n"
+                "- Check each output before describing its audit records or provenance.\n"
+            ),
+        })
+    items.append({
+        "fix_id": "FIX_SUPABASE_WORM_RLS",
+        "title": "PostgreSQL migration example",
+        "filename": "001_enable_rls_and_worm.sql",
+        "standard": "ISO 42001 B.8 & SOC 2 CC6",
+        "content": PartnerOEMConnectors.generate_supabase_worm_migration_sql("compliahead_audit_events"),
+    })
+    sample = find_workspace_html_sample(workspace_root)
+    wcag_res = audit_and_autofix_wcag_html(sample)
+    items.append({
+        "fix_id": "FIX_WCAG_22_AA",
+        "title": "Accessibility example" if sample == _FALLBACK_HTML else "Accessibility draft for an HTML sample",
+        "filename": HTML_DRAFT,
+        "standard": "WCAG 2.2 AA & EAA",
+        "content": str(wcag_res.get("fixed_html", "")) + "\n",
+    })
+    return items
+
+
+def draft_autofixes(
+    workspace_root: Path,
+    fixes_dir: Path,
+    applied_dir: Path,
+    recon: dict[str, Any],
+    *,
+    regions: list[str],
+    auto_stage_fixes: bool,
+) -> list[dict[str, Any]]:
+    """Write staged auto-fix drafts (only when `auto_stage_fixes` is True) and return their summaries."""
+    if not auto_stage_fixes:
+        return []
+    summary_out: list[dict[str, Any]] = []
+    for item in _autofix_items(workspace_root, recon, regions):
+        write_regular_file_atomic(fixes_dir / item["filename"], item["content"], root_boundary=workspace_root)
+        copy = applied_dir / item["filename"]
+        summary_out.append({"fix_id": item["fix_id"], "title": item["title"], "filename": item["filename"],
+                            "standard": item["standard"], "sha256": hashlib.sha256(item["content"].encode("utf-8")).hexdigest()[:16],
+                            "applied": copy.is_file() and not copy.is_symlink() and copy.read_bytes() == item["content"].encode()})
+    return summary_out
+
+def _guard_path(path: Path) -> None:
+    if path.exists() or path.is_symlink():
+        verify_no_symlink_ancestors(path)
+
 def remove_stale_deliverables(binder_dir: Path, excluded: list[str]) -> None:
     """Remove previously generated deliverables that no longer apply to the selected regions."""
-    if os.path.lexists(binder_dir):
-        verify_no_symlink_ancestors(binder_dir)
+    _guard_path(binder_dir)
     for fname in excluded:
         stale = binder_dir / fname
         if stale.is_file() and not stale.is_symlink():
             stale.unlink()
 
-
 def read_worm_chain_snapshot(binder_dir: Path) -> bytes | None:
-    """Serialize `worm_fim_checkpoints` from `binder_dir.parents[1]/worm_ledger.sqlite3` read-only, or None.
-
-    Any row whose `records_json` is not text yields None: a partial snapshot would only fail verification later."""
+    """Serialize `worm_fim_checkpoints` from `binder_dir.parents[1]/worm_ledger.sqlite3` read-only, or None."""
     db_path = binder_dir.parents[1] / "worm_ledger.sqlite3" if len(binder_dir.parents) > 1 else None
-    if db_path is not None and os.path.lexists(db_path.parent):
-        verify_no_symlink_ancestors(db_path.parent)
+    if db_path is not None:
+        _guard_path(db_path.parent)
     if db_path is None or db_path.is_symlink() or not db_path.is_file():
         return None
     query = "SELECT seq_no, timestamp_ns, event_type, prev_chain_hash, merkle_root, records_json, chain_hash FROM worm_fim_checkpoints ORDER BY seq_no ASC"
@@ -157,6 +244,7 @@ def build_manifest_signature(manifest_bytes: bytes, authority_signer: AuthorityS
 
 def checked_files(directory: Path, rows: Any, width: int):
     """Yield each listed file once, using the bytes compared with the scan record."""
+    remaining = 32 * 1024 * 1024
     try:
         expected = {row["filename"]: row["sha256"] for row in rows}
         if not isinstance(rows, list) or len(expected) != len(rows):
@@ -169,30 +257,51 @@ def checked_files(directory: Path, rows: Any, width: int):
                 continue
             if path.name.startswith(".") or path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
                 raise ValueError("Expected a regular file")
+            if path.stat().st_size > remaining:
+                raise ValueError("File exceeds ZIP limit")
             payload = path.read_bytes()
+            remaining -= len(payload)
             if hashlib.sha256(payload).hexdigest()[:width] != expected.pop(path.name):
-                raise ValueError("File changed")
+                raise ScanUnavailable("BINDER_CHANGED", path.name)
             yield path.name, payload
         if expected:
             raise ValueError("File missing")
+    except ScanUnavailable:
+        raise
     except (OSError, KeyError, ValueError, TypeError) as exc:
         raise ScanUnavailable("BINDER_CHANGED") from exc
+
+
+def checked_reports(directory, summary):
+    """Validate only local report files. Do not reopen project sources or start a scan."""
+    try:
+        manifest = public_manifest(summary)
+        reports = {} if manifest["status"] == "NO_FOLDERS" else validate_report_files(manifest, directory, checked_files, deliverable_enabled)
+        return manifest, reports
+    except ScanUnavailable:
+        raise
+    except (KeyError, TypeError, ValueError, RecursionError) as error:
+        raise ScanUnavailable("BINDER_CHANGED") from error
+
+
+def report_problem(directory, summary, regions):
+    try:
+        if summary.get("regions") != regions:
+            return {"error": "BINDER_CHANGED"}
+        checked_reports(directory, summary)
+    except ScanUnavailable as exc:
+        return {"error": "BINDER_CHANGED", "changed_report": exc.changed_report}
 
 
 def package_auditor_zip(
     binder_dir: Path, fixes_dir: Path, summary: dict[str, Any], *, authority_signer: AuthoritySigner | None = None, tsa_token_der: TsaToken | None = None
 ) -> bytes:
-    """Deterministically zip binder + staged-fix regular files (dotfiles/symlinks skipped) with a manifest.
-
-    `authority_signer` is `(authority_pub_dict, signer_callable)`; `tsa_token_der` is DER bytes or a callable taking
-    the 32-byte SHA-256 of `MANIFEST_SHA256.json` and returning a `TimeStampResp`.
-    """
+    """Validate reports before signing. Timestamp callbacks receive the 32-byte manifest digest."""
     for folder_path in (binder_dir, fixes_dir):
-        if os.path.lexists(folder_path):
-            verify_no_symlink_ancestors(folder_path)
+        _guard_path(folder_path)
     buf = io.BytesIO()
     fixed_dt = (2026, 10, 29, 0, 0, 0)
-    manifest_doc = public_manifest(summary)
+    manifest_doc, reports = checked_reports(binder_dir, summary)
     if summary.get("local_history_only", True):
         snapshot = None
         manifest_doc["worm_snapshot_omitted_reason"] = "LOCAL_HISTORY_ONLY"
@@ -212,12 +321,11 @@ def package_auditor_zip(
         zf.writestr(zi, payload)
 
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for folder, directory, key, width in (("audit_binder", binder_dir, "binder_deliverables", 64),
-                                               ("auto_fixes", fixes_dir, "staged_fixes", 16)):
-            for name, payload in checked_files(directory, summary.get(key), width):
-                if folder == "auto_fixes" and name == HTML_DRAFT:
-                    continue
-                _put(zf, f"{folder}/{name}", payload)
+        for name, payload in reports.items():
+            _put(zf, f"audit_binder/{name}", payload)
+        for name, payload in checked_files(fixes_dir, summary.get("staged_fixes"), 16):
+            if name != HTML_DRAFT:
+                _put(zf, f"auto_fixes/{name}", payload)
         if snapshot is not None:
             _put(zf, WORM_SNAPSHOT_NAME, snapshot)
         _put(zf, "MANIFEST_SHA256.json", manifest_bytes)
@@ -233,25 +341,9 @@ def package_auditor_zip(
 
 
 __all__ = [
-    "DELIVERABLE_REGION_GATES",
-    "MANIFEST_SIGNATURE_DOMAIN",
-    "MANIFEST_SIGNATURE_NAME",
-    "MAX_WORM_SNAPSHOT_BYTES",
-    "RFC3161_TOKEN_NAME",
-    "WORM_SNAPSHOT_FORMAT",
-    "WORM_SNAPSHOT_NAME",
-    "build_manifest_signature",
-    "manifest_signature_message",
-    "read_worm_chain_snapshot",
-    "build_deliverable_specs",
-    "checked_files",
-    "deliverable_enabled",
-    "draft_autofixes",
-    "find_workspace_html_sample",
-    "package_auditor_zip",
-    "remove_stale_deliverables",
-    "regions_cover_eu",
-    "regions_cover_us",
-    "reported_scan_counts",
-    "required_export_kinds",
+    "DELIVERABLE_REGION_GATES", "MANIFEST_SIGNATURE_DOMAIN", "MANIFEST_SIGNATURE_NAME", "MAX_WORM_SNAPSHOT_BYTES",
+    "RFC3161_TOKEN_NAME", "WORM_SNAPSHOT_FORMAT", "WORM_SNAPSHOT_NAME", "build_manifest_signature",
+    "manifest_signature_message", "read_worm_chain_snapshot", "build_deliverable_specs", "deliverable_enabled",
+    "checked_files", "report_problem", "reported_scan_counts", "draft_autofixes", "find_workspace_html_sample", "package_auditor_zip", "remove_stale_deliverables",
+    "regions_cover_eu", "regions_cover_us", "required_export_kinds",
 ]

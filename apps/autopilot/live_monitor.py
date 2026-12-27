@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 from http.client import HTTPException
+import json
 import os
+import re
+import shutil
+import subprocess
 import time
 import uuid
 
@@ -122,6 +126,41 @@ def check_observed(root, state, source, *, manual):
             updated = dict(record, status="unavailable")
         state[source] = dict(updated, checked_at=int(time.time()))
         return settings.save(root, state), observed
+
+
+def poll_github_readonly_prs(root, repo_slug: str = "", *, opt_in: bool = False, limit: int = 10) -> dict:
+    """Opt-in read-only local `gh` CLI open PR poll. Never runs unless `opt_in=True`."""
+    if not opt_in:
+        return {"status": "disabled", "network_used": False, "read_only": True, "prs": []}
+    slug = str(repo_slug or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}", slug):
+        raise ValueError("INVALID_GITHUB_REPO_SLUG")
+    _owner, repo_name = slug.split("/", 1)
+    if repo_name in (".", "..") or repo_name.startswith("-"):
+        raise ValueError("INVALID_GITHUB_REPO_SLUG")
+    gh_bin = shutil.which("gh")
+    if not gh_bin:
+        return {"status": "gh_cli_missing", "repo": slug, "network_used": False, "read_only": True, "prs": []}
+    bounded_limit = max(1, min(int(limit), 25))
+    cmd = [gh_bin, "pr", "list", "--repo", slug, "--state", "open", "--limit", str(bounded_limit),
+           "--json", "number,title,headRefName,updatedAt,url"]
+    try:
+        proc = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, timeout=15, shell=False, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"status": "unavailable", "repo": slug, "network_used": True, "read_only": True, "error": type(exc).__name__, "prs": []}
+    if proc.returncode != 0:
+        return {"status": "unavailable", "repo": slug, "network_used": True, "read_only": True, "error": f"gh_exit_{proc.returncode}", "prs": []}
+    raw_out = proc.stdout or ""
+    if len(raw_out) > 524_288:
+        return {"status": "unavailable", "repo": slug, "network_used": True, "read_only": True, "error": "stdout_too_large", "prs": []}
+    try:
+        rows = json.loads(raw_out or "[]")
+        if not isinstance(rows, list):
+            raise ValueError("PR_LIST_NOT_ARRAY")
+    except ValueError:
+        return {"status": "unavailable", "repo": slug, "network_used": True, "read_only": True, "error": "invalid_json", "prs": []}
+    prs = [r for r in rows[:bounded_limit] if isinstance(r, dict)]
+    return {"status": "ok", "repo": slug, "network_used": True, "read_only": True, "count": len(prs), "prs": prs}
 
 
 def tick(root):

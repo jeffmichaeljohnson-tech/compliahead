@@ -42,6 +42,21 @@ class ScopeTests(unittest.TestCase):
             compute_scope_mtime_digest(self.root, [], "workspace_only")
         self.assertEqual(result["source_files"], [])
 
+    def test_saved_draft_accepts_the_scan_folder_limits(self):
+        from apps.command_center.autopilot_detail_routes import validate_onboarding_draft
+        from apps.autopilot.workspace_scope import MAX_SELECTED_FOLDERS, MAX_FOLDER_PATH_CHARS
+
+        items = ["dir" + str(i) for i in range(MAX_SELECTED_FOLDERS)]
+        items[0] = ("a" * 127 + "/") * 4
+        self.assertEqual(len(items[0]), MAX_FOLDER_PATH_CHARS)
+        folders = normalize_selected_folders(self.root, items)
+        draft = {"selected_folders": folders}
+        self.assertEqual(validate_onboarding_draft(draft), (draft, ""))
+        for invalid in (folders + ["extra/"], [items[0][:-1] + "b/"]):
+            self.assertEqual(validate_onboarding_draft({"selected_folders": invalid})[1], "INVALID_SELECTED_FOLDERS")
+        with self.assertRaises(FolderScopeError):
+            normalize_selected_folders(self.root, [items[0][:-1] + "b"])
+
     def test_visit_only_the_selected_tree_once(self):
         seen = []
         original = Path.open
@@ -59,6 +74,54 @@ class ScopeTests(unittest.TestCase):
         for entry in ("../other", "/outside", "site/../../other", "C:\\external", "."):
             with self.assertRaises(FolderScopeError):
                 normalize_selected_folders(self.root, [entry])
+
+    def test_monitor_ignores_the_same_generated_files_as_the_scan_before_the_limit(self):
+        self.select("site")
+        folder = self.root / "site"
+        before = compute_scope_mtime_digest(self.root, ["site"], "workspace_only", 1)
+        (folder / ".DS_Store").write_text("metadata")
+        (folder / "alpha.pyc").write_bytes(b"sample")
+        for name in ("build", "dist", ".hidden"):
+            (folder / name).mkdir()
+            (folder / name / "privacy.md").write_text("Ignored generated document")
+        with patch("apps.autopilot.workspace_scope.read_policy_document", side_effect=AssertionError("outside scan")):
+            self.assertEqual(before, compute_scope_mtime_digest(self.root, ["site"], "workspace_only", 1))
+
+        def bounded(*args):
+            return compute_scope_mtime_digest(*args, max_files=1)
+
+        with patch("apps.autopilot.binder_organizer.compute_scope_mtime_digest", side_effect=bounded):
+            worker = AutopilotBackgroundWorker(self.root)
+            worker.run_cycle()
+            (folder / "file.py").write_text("import anthropic")
+            worker.run_cycle()
+            self.assertEqual(worker.status_dict()["last_error"], "")
+            self.assertEqual(worker.status_dict()["metadata_limit"], 20_000)
+            saved = AutopilotOrganizer.from_saved_state(self.root).cached_summary()
+            self.assertEqual([row["id"] for row in saved["scan_evidence"]["project_checks"]], ["privacy", "terms"])
+
+    def test_monitor_records_and_recovers_from_directory_read_errors_without_file_edits(self):
+        self.select("site")
+        empty = self.root / "site/empty"
+        empty.mkdir()
+        original = os.scandir
+        worker = AutopilotBackgroundWorker(self.root)
+
+        def unavailable(path):
+            if str(path) == str(empty):
+                raise PermissionError(13, "Unavailable", str(path))
+            return original(path)
+
+        def cycle():
+            worker.run_cycle()
+            self.assertEqual(worker.status_dict()["last_error"], "")
+            saved = AutopilotOrganizer.from_saved_state(self.root).cached_summary()["scan_evidence"]
+            return saved["result"], saved["unreadable_count"]
+
+        self.assertEqual(cycle(), ("SELECTED_FOLDERS", 0))
+        with patch("os.scandir", side_effect=unavailable):
+            self.assertEqual(cycle(), ("INCOMPLETE", 1))
+        self.assertEqual(cycle(), ("SELECTED_FOLDERS", 0))
 
     def test_unrelated_edits_do_not_trigger_worker(self):
         self.select("site")
@@ -176,6 +239,32 @@ class ScopeTests(unittest.TestCase):
             state.write_text(data)
             settings = load_saved_autopilot_settings(self.root)
             self.assertEqual((settings["watch_scope"], settings["selected_folders"]), ("workspace_only", []))
+
+    def test_active_worker_recovers_an_interrupted_rescan_or_missing_summary_once(self):
+        self.select("site")
+        worker = AutopilotBackgroundWorker(self.root)
+        org = AutopilotOrganizer.from_saved_state(self.root)
+        worker.run_cycle()
+        worker.run_cycle()
+        self.assertEqual(org.cached_summary()["status"], "PARTIAL")
+        for failure in ("SCAN_ERROR", "WAITING_FOR_SCAN"):
+            with self.subTest(failure=failure):
+                if failure == "SCAN_ERROR":
+                    with patch.object(AutopilotOrganizer, "_scan", side_effect=OSError("synthetic")):
+                        with self.assertRaises(OSError):
+                            org.build_full_audit_binder()
+                else:
+                    org.summary_path.unlink()
+                self.assertEqual(org.cached_summary()["status"], failure)
+                with patch.object(AutopilotOrganizer, "_scan", autospec=True, side_effect=AutopilotOrganizer._scan) as scans:
+                    worker.run_cycle()
+                    worker.run_cycle()
+                    self.assertEqual(scans.call_count, 1)
+                    self.assertEqual(scans.call_args.args[0].scope, org.scope)
+                saved = org.cached_summary()
+                self.assertEqual(saved["status"], "PARTIAL")
+                self.assertEqual(saved["scan_evidence"]["source_file_count"], 2)
+                self.assertFalse(worker.status_dict()["last_error"])
 
     def test_running_worker_does_not_expand_when_state_disappears(self):
         self.select("site")

@@ -1,11 +1,4 @@
-"""
-Workspace Folder Scope, Persisted Autopilot Settings & Recursive Change Digest (`apps/autopilot/workspace_scope.py`).
-
-Validates onboarding `selected_folders` as normalized workspace-relative directories (no `..`,
-no absolute escapes, no symlink components, never truncated), limits repository recon to the
-selected scope, loads persisted onboarding settings from `autopilot_state.json`, and computes a
-bounded recursive file mtime digest used by the 24/7 background worker.
-"""
+"""Validate folder selections, persist Studio scope and track changes within the selected roots."""
 
 from __future__ import annotations
 
@@ -19,7 +12,10 @@ from typing import Any
 
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.policy_monitor import policy_location, read_policy_document
-from bootstrap.repo_recon import _scan_directory_allowed, scan_target_project, selected_folder_parts, selected_folder_roots
+from bootstrap.recon_signatures import IGNORED_SCAN_DIRS as EXCLUDED_WATCH_DIRS
+from bootstrap.repo_recon import (
+    _scan_directory_allowed, iter_scan_files, scan_target_project, selected_folder_parts, selected_folder_roots,
+)
 
 inferred_anger_or_yelling: bool = False
 
@@ -28,7 +24,6 @@ ALLOWED_SCOPE_MODES: frozenset[str] = frozenset({"all_files", "workspace_only"})
 MAX_SELECTED_FOLDERS = 64
 MAX_FOLDER_PATH_CHARS = 512
 DEFAULT_MAX_DIGEST_FILES = 20_000
-EXCLUDED_WATCH_DIRS: frozenset[str] = frozenset({".git", "node_modules", ".venv", ".nomos42_data", "__pycache__"})
 
 
 class FolderScopeError(ValueError):
@@ -70,6 +65,8 @@ def normalize_selected_folders(workspace_root: Path, raw: Any) -> list[str]:
         except ValueError as exc:
             raise FolderScopeError("FOLDER_PATH_ESCAPES_WORKSPACE") from exc
         rel = "/".join(parts) + "/"
+        if len(rel) > MAX_FOLDER_PATH_CHARS:
+            raise FolderScopeError("FOLDER_PATH_TOO_LONG")
         if rel not in out:
             out.append(rel)
     return out
@@ -77,6 +74,9 @@ def normalize_selected_folders(workspace_root: Path, raw: Any) -> list[str]:
 
 class ScanUnavailable(ValueError):
     """A current binder cannot be supplied for the selected scope."""
+    def __init__(self, reason, changed_report=None):
+        super().__init__(reason)
+        self.changed_report = changed_report
 
 
 def check_scan_folders(root: Path, folders: list[str]) -> None:
@@ -128,6 +128,8 @@ def cached_scan(organizer):
 
 
 def require_exportable(summary):
+    if summary.get("error") == "BINDER_CHANGED":
+        raise ScanUnavailable("BINDER_CHANGED", summary.get("changed_report"))
     if summary["status"] == "WAITING_FOR_SCAN":
         raise ScanUnavailable("SCAN_REQUIRED")
     if summary["status"] == "FOLDER_UNAVAILABLE":
@@ -146,10 +148,8 @@ def normalize_regions(raw: Any) -> list[str]:
 
 
 def validate_regions(raw: Any) -> tuple[list[str] | None, str]:
-    if raw is None or (isinstance(raw, list) and not raw):
-        return list(ALLOWED_REGIONS), ""
-    if not isinstance(raw, list):
-        return None, "INVALID_REGIONS:must_be_list"
+    if not isinstance(raw, list) or not raw:
+        return None, "INVALID_REGIONS:choose_at_least_one_market"
     picked: list[str] = []
     for item in raw:
         code = str(item).strip().lower()
@@ -223,10 +223,6 @@ def load_saved_autopilot_settings(workspace_root: Path) -> dict[str, Any]:
     }
 
 
-def _watch_directory_allowed(_parent: Path, name: str) -> bool:
-    return name not in EXCLUDED_WATCH_DIRS
-
-
 def compute_scope_mtime_digest(
     workspace_root: Path,
     selected_folders: list[str] | None = None,
@@ -234,49 +230,30 @@ def compute_scope_mtime_digest(
     max_files: int = DEFAULT_MAX_DIGEST_FILES,
 ) -> str:
     """Bound ordinary metadata checks while still watching in-scope policy files."""
-    ws = Path(workspace_root).resolve() if watch_scope == "all_files" else Path(os.path.abspath(workspace_root))
-    roots = [ws] if watch_scope == "all_files" else selected_folder_roots(
-        ws, selected_folders or [], _watch_directory_allowed
-    )
+    limited = watch_scope != "all_files"
+    ws = Path(os.path.abspath(workspace_root)) if limited else Path(workspace_root).resolve()
+    roots = selected_folder_roots(ws, selected_folders or [], _scan_directory_allowed) if limited else [ws]
     digest = hashlib.sha256()
-    count = 0
     limit = max(1, int(max_files))
-    for root in roots:
-        if not root.is_dir() or root.is_symlink():
-            digest.update(f"missing:{root}\n".encode("utf-8", "surrogateescape"))
-            continue
-        for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
-            if watch_scope != "all_files":
-                try:
-                    verify_no_symlink_ancestors(Path(dirpath), boundary=ws)
-                except OSError:
-                    dirnames.clear()
-                    continue
-            dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDED_WATCH_DIRS)
-            for fname in sorted(filenames):
-                fpath = os.path.join(dirpath, fname)
-                rel = os.path.relpath(fpath, ws)
-                policy = policy_location(rel)
-                if count >= limit and policy is None:
-                    continue
-                try:
-                    st = os.lstat(fpath)
-                except OSError:
-                    continue
-                if not stat.S_ISREG(st.st_mode):
-                    continue
-                digest.update(f"{rel}\0{st.st_mtime_ns}\0{st.st_ctime_ns}\0{st.st_size}\n".encode("utf-8", "surrogateescape"))
-                if policy is not None:
-                    # Windows creation time can stay fixed across same-size edits.
-                    try:
-                        raw, _ = read_policy_document(Path(fpath), ws, st)
-                    except (OSError, ValueError):
-                        digest.update(b"unreadable\0")
-                    else:
-                        digest.update(b"policy\0" + hashlib.sha256(raw).digest())
-                count += 1
-                if count == limit:
-                    digest.update(b"BOUNDED_FILE_COUNT_REACHED\n")
+
+    def unavailable(error):
+        # A directory becoming unreadable or accessible can change coverage even when empty.
+        digest.update(f"unavailable\0{error.errno}\0{error.filename}\n".encode("utf-8", "surrogateescape"))
+
+    files = iter_scan_files(ws, roots, restricted=limited, on_error=unavailable, metadata_limit=limit)
+    for count, (path, st) in enumerate(files, 1):
+        rel = path.relative_to(ws).as_posix()
+        digest.update(f"{rel}\0{st.st_mtime_ns}\0{st.st_ctime_ns}\0{st.st_size}\n".encode("utf-8", "surrogateescape"))
+        if policy_location(rel) is not None:
+            # Windows creation time can stay fixed across same-size edits.
+            try:
+                raw, _ = read_policy_document(path, ws, st)
+            except (OSError, ValueError):
+                digest.update(b"unreadable\0")
+            else:
+                digest.update(b"policy\0" + hashlib.sha256(raw).digest())
+        if count == limit:
+            digest.update(b"BOUNDED_FILE_COUNT_REACHED\n")
     return digest.hexdigest()
 
 
@@ -329,18 +306,40 @@ def scan_evidence(recon, limited, total, verified, checks=()):
         "verified_count": verified,
         "control_count": total,
     }
-    if evidence["unreadable_count"] or evidence["oversized_count"]:
-        result = "INCOMPLETE"
-    elif evidence["files_seen"] == 0:
-        result = "EMPTY"
-    elif limited:
-        result = "SELECTED_FOLDERS"
-    elif not total:
-        result = "PROJECT_CHECKS" if checks else "INVENTORY_ONLY"
-    else:
-        result = "CONTROLS_CHECKED"
-    evidence["result"] = result
+    evidence["result"] = scan_result(evidence, limited)
     return evidence
+
+
+def project_checks_match(evidence):
+    rows = evidence.get("project_checks")
+    remaining = ["credentials", "privacy", "terms", "package", "media", "manifest"]
+    fixed = {"credentials": "review", "package": "review", "manifest": "unknown"}
+    if not isinstance(rows, list) or len(rows) > len(remaining) or (rows and not evidence["files_seen"]):
+        return False
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"id", "state", "title", "evidence", "action"} or row["id"] not in remaining:
+            return False
+        remaining.remove(row["id"])
+        if row["state"] not in ("review", "unknown", "observed") or fixed.get(row["id"], row["state"]) != row["state"]:
+            return False
+        for value in (row["title"], row["evidence"], row["action"]):
+            if (not isinstance(value, str) or not value.replace("\ufeff", "").strip()
+                    or len(value.encode("utf-16-le", "surrogatepass")) > 800):
+                return False
+    return ("media" not in remaining) == bool(evidence["media_count"])
+
+
+def scan_result(evidence, limited):
+    """Derive the label from scan coverage, including for saved drafts."""
+    if evidence["unreadable_count"] or evidence["oversized_count"]:
+        return "INCOMPLETE"
+    if evidence["files_seen"] == 0:
+        return "EMPTY"
+    if limited:
+        return "SELECTED_FOLDERS"
+    if evidence["control_count"]:
+        return "CONTROLS_CHECKED"
+    return "PROJECT_CHECKS" if evidence["project_checks"] else "INVENTORY_ONLY"
 
 
 def scan_limited_scope(ws: Path, scope: dict[str, Any]) -> tuple[dict, dict, dict, dict, dict]:
@@ -371,7 +370,7 @@ def read_matching_summary(root: Path, summary_path: Path, cache_key: str) -> dic
     return None
 
 __all__ = [
-    "check_grant", "read_matching_summary", "scan_limited_scope", "scan_evidence", "scope_details", "worker_settings",
+    "check_grant", "read_matching_summary", "scan_limited_scope", "scan_evidence", "project_checks_match", "scope_details", "worker_settings",
     "ALLOWED_REGIONS", "EXCLUDED_WATCH_DIRS", "FolderScopeError", "apply_folder_scope",
     "compute_scope_mtime_digest", "load_saved_autopilot_settings", "normalize_regions",
     "normalize_selected_folders", "validate_regions",

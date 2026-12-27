@@ -160,7 +160,11 @@ def workspace_selection(workspace_root: Path) -> dict[str, Any]:
         if COMPLIANCE_MODE_RANKS[draft_mode] >= COMPLIANCE_MODE_RANKS[locked_tier]:
             mode, selected, source = draft_mode, True, str(draft.get("compliance_mode_source") or "onboarding_state")
         else:
-            mode, selected, source = locked_tier, True, locked_src
+            draft_ticket = str(draft.get("compliance_mode_downgrade_ticket") or "").strip()
+            if draft_ticket and check_mode_downgrade_allowed(ws, draft_mode, stepup_ticket_id=draft_ticket) is None:
+                mode, selected, source = draft_mode, True, str(draft.get("compliance_mode_source") or "stepup_downgrade")
+            else:
+                mode, selected, source = locked_tier, True, locked_src
     elif locked_tier:
         mode, selected, source = locked_tier, True, locked_src
     elif draft_mode:
@@ -206,6 +210,7 @@ def save_workspace_compliance_mode(
             "compliance_mode": target,
             "compliance_mode_selected": True,
             "compliance_mode_source": str(source or "ui")[:48],
+            "compliance_mode_downgrade_ticket": str(stepup_ticket_id or "").strip(),
             "compliance_mode_updated_ns": time.time_ns(),
         }
     )

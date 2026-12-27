@@ -192,6 +192,19 @@ class FirstRun(unittest.TestCase):
             self.request("scan-now", {"expected_scope": org.scope})
             self.assertTrue(self.local_verify()[1]["digests_ok"])
 
+    def test_conflicting_saved_scan_times_require_explicit_rescan(self):
+        (self.root / "site").mkdir()
+        self.request("scan-now", {"first_scope": self.scope, "cpu_mode": "balanced"})
+        org = AutopilotOrganizer.from_saved_state(self.root)
+        summary = json.loads(org.summary_path.read_text(encoding="utf-8"))
+        summary["last_organized_epoch"] += 1
+        org.summary_path.write_text(json.dumps(summary), encoding="utf-8")
+        self.assertEqual(self.request("status")["organizer"]["status"], "SCAN_ERROR")
+        self.check_no_implicit_scan()
+        self.request("scan-now", {"expected_scope": org.scope})
+        self.assertEqual(self.request("status")["organizer"]["status"], "PARTIAL")
+        self.assertTrue(self.local_verify()[1]["clauses_ok"])
+
     def test_replacing_a_directory_at_the_same_path_requires_a_new_scan(self):
         site = self.root / "site"
         site.mkdir()

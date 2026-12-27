@@ -15,7 +15,7 @@ from apps.autopilot.binder_organizer import (AutopilotOrganizer, deregister_back
 from apps.autopilot.binder_verifier import verify_binder_zip
 from apps.autopilot.workspace_scope import scan_evidence
 from apps.command_center.server import CommandCenterStudio
-from bootstrap.repo_recon import POLICY_LIMIT, scan_target_project
+from bootstrap.repo_recon import POLICY_LIMIT, SYNTHETIC_MEDIA_EXTENSIONS, media_signals, scan_target_project
 from bootstrap.scan_findings import project_review
 
 
@@ -134,6 +134,94 @@ class StudioChecks(unittest.TestCase):
         self.assertEqual(e["project_checks"], [])
         self.assertEqual(e["result"], "INVENTORY_ONLY")
 
+    def test_binary_and_undecodable_bytes_do_not_invent_text_or_imports(self):
+        (self.root / "data.bin").write_bytes(b"\0\1\2")
+        (self.root / "image.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        self.write("readme.md", "A text file")
+        result = scan_target_project(self.root)
+        self.assertEqual((result["files_seen"], result["text_files_read"], result["unreadable_count"]), (3, 1, 0))
+        (self.root / "app.py").write_bytes(b"import open\xffai\n")
+        (self.root / "app.ts").write_bytes(b"import 'openai';\0")
+        evidence = self.scan()["scan_evidence"]
+        self.assertEqual(evidence["result"], "INCOMPLETE")
+        self.assertEqual((evidence["text_files_read"], evidence["unreadable_count"]), (1, 2))
+        self.assertEqual(evidence["project_checks"], [])
+
+    def test_local_import_locations_for_lists_aliases_and_multiline_statements(self):
+        for path, source, line in (
+            ("app.py", "\ufeffimport openai", 1),
+            ("app.py", "# example\nimport os, openai as sdk", 2),
+            ("app.py", "if use_ai: import openai", 1),
+            ("app.py", "from helper import x; import openai", 1),
+            ("app.MJS", "// import example\nimport {\n OpenAI\n} from 'openai';", 2),
+            ("app.ts", "const sdk = require('openai');", 1),
+            ("app.js", "const t = '/*';\nimport 'openai';", 2),
+        ):
+            with self.subTest(source=source):
+                self.write(path, source)
+                rows, refs = project_review(scan_target_project(self.root), False)
+                self.assertEqual(refs["privacy"], [f"{path}:{line}"])
+                self.assertIn("OpenAI", rows[0]["evidence"])
+                (self.root / path).unlink()
+
+    def test_local_names_templates_and_comments_are_not_sdk_imports(self):
+        self.write("app.py", "from local import foo, openai\nfrom .openai import x\nimport local as openai\nraise err from openai\n")
+        self.write("example.ts", "const help = `\nimport SDK from 'openai';\n`;\n/*\nimport 'openai';\n*/")
+        self.assertEqual(project_review(scan_target_project(self.root), False), ([], {}))
+
+    def test_javascript_field_cues_stay_local_and_respect_selection(self):
+        self.write("outside.py", "import anthropic")
+        self.write("site/contact.ts", "// sample\nconst customerEmail: string = record.email;")
+        saved = self.scan(selected=True)
+        row, = saved["scan_evidence"]["project_checks"]
+        self.assertEqual((row["id"], row["state"]), ("privacy", "unknown"))
+        self.assertIn("cannot confirm data collection", row["evidence"])
+        self.assertEqual(saved["local_review_sources"], {"privacy": ["site/contact.ts:2"]})
+        archive = AutopilotOrganizer.from_saved_state(self.root).build_auditor_pack_zip_bytes()
+        self.assertTrue(verify_binder_zip(archive, self.root)["clauses_ok"])
+        with ZipFile(BytesIO(archive)) as z:
+            export = b" ".join(z.read(n) for n in z.namelist())
+            for local in (b"contact.ts", b"customerEmail", b"record.email", b"outside.py"):
+                self.assertNotIn(local, export)
+        self.write("site/contact.ts", "const unrelated = 1;")
+        refreshed = self.scan(again=saved["scan_scope"])
+        self.assertEqual(refreshed["scan_evidence"]["project_checks"], [])
+        self.assertEqual(refreshed["local_review_sources"], {})
+
+    def test_javascript_field_evidence_keeps_import_and_document_references(self):
+        for path, statement in (
+            ("site/form.js", "const customer_email = data.email;"),
+            ("site/view.ts", "let patient_record: Record<string, unknown> = sample;"),
+            ("site/input.jsx", "const { name, user_email: mail } = form;"),
+            ("site/data.tsx", "export const applicantResume = sample;"),
+        ):
+            with self.subTest(path=path):
+                self.write(path, "import sdk from 'openai';\n" + statement)
+                self.write("PRIVACY.md", "Our AI feature processes account data.")
+                rows, refs = project_review(scan_target_project(self.root), False)
+                self.assertEqual(refs["privacy"], [path + ":1", path + ":2", "PRIVACY.md"])
+                self.assertEqual(refs["terms"], [path + ":1"])
+                notice = next(row for row in rows if row["id"] == "privacy")
+                self.assertIn("OpenAI", notice["evidence"])
+                self.assertIn("possible personal data field", notice["evidence"])
+                (self.root / path).unlink()
+
+    def test_javascript_examples_are_not_field_observations(self):
+        self.write("demo.mjs", """// const customer_email = record.email;
+/*
+let patientRecord = sample;
+*/
+const message = `
+const applicantResume = sample;
+`;
+const code = 'const customer_email = sample;';
+const user_email_docs = help;
+const authUser = require('sample');
+import {personal_data} from './docs';
+const clerk = sample;
+""")
+        self.assertEqual(project_review(scan_target_project(self.root), False), ([], {}))
+
     def test_unreadable_notice_and_skips_keep_unknowns(self):
         self.write("site/data.py", "customer_email = None")
         self.write("site/PRIVACY.md", "")
@@ -141,6 +229,35 @@ class StudioChecks(unittest.TestCase):
         e = self.scan(selected=True)["scan_evidence"]
         self.assertEqual((e["result"], e["unreadable_count"], e["oversized_count"]), ("INCOMPLETE", 1, 1))
         self.assertEqual([(r["id"], r["state"]) for r in e["project_checks"]], [("privacy", "unknown")])
+
+    def test_media_markers_must_be_contiguous_even_when_sampling_both_ends(self):
+        path = self.root / "clip.mp4"
+        scope = None
+        for left, right, flags in ((b"iscc:abcde", b"fghij", (True, False)),
+                                   (b"jumb urn:c2", b"pa:example", (True, False)),
+                                   (b"trainedalgori", b"thmicmedia", (False, True))):
+            for gap in (b"", b" "):
+                with self.subTest(left=left, gap=gap):
+                    path.write_bytes(left.rjust(65536) + gap + right.ljust(65536))
+                    expected = (False, False) if gap else flags
+                    self.assertEqual(media_signals(path, boundary=self.root), expected)
+                    org = self.scan(again=scope)
+                    scope = org["scan_scope"]
+                    row, = org["scan_evidence"]["project_checks"]
+                    self.assertEqual(row["state"], "observed" if expected[0] else "review")
+        for part in (b"iscc:abcdefghij", b"jumb c2pa.claim"):
+            for head, tail in ((part, b""), (b"", part)):
+                path.write_bytes(head + b" " * 131073 + tail)
+                self.assertEqual(media_signals(path, boundary=self.root), (True, False))
+
+    def test_media_coverage_matches_displayed_formats(self):
+        suffixes = {".mp4", ".mov", ".png", ".webp", ".wav", ".mp3"}
+        self.assertEqual(set(SYNTHETIC_MEDIA_EXTENSIONS), suffixes)
+        for suffix in suffixes | {".jpeg", ".gif", ".avif"}:
+            (self.root / ("sample" + suffix.upper())).write_bytes(b"\0sample")
+        evidence = self.scan()["scan_evidence"]
+        self.assertEqual((evidence["files_seen"], evidence["media_count"]), (9, 6))
+        self.assertIn("samples or sidecars", evidence["project_checks"][0]["evidence"])
 
     def test_marker_is_not_a_rights_decision_and_media_errors_are_separate(self):
         self.write("site/one.png", "sample")
@@ -171,6 +288,65 @@ class StudioChecks(unittest.TestCase):
         self.assertIn("OpenAI dependency", rows[0]["evidence"])
         self.assertEqual(refs["package"], ["package.json"])
         self.assertNotIn("example-version", json.dumps(rows))
+
+    def test_declared_python_dependencies_are_local_cues_without_runtime_claims(self):
+        for name, source, sdk, suffix in (
+            ("requirements.txt", "# sample\nOpenAI[extra]>=1.0,<3  # review", "OpenAI", ":2"),
+            ("requirements-model.txt", 'google_genai==1.2 ; python_version >= "3.11"', "Google Gen AI", ":1"),
+            ("pyproject.toml", '[project]\ndependencies = [\n"anthropic~=1.2",\n]', "Anthropic", ""),
+            ("pyproject.toml", '[tool.poetry.dependencies]\nlangchain = "^0.3"', "LangChain", ""),
+        ):
+            with self.subTest(name=name, sdk=sdk):
+                self.write(name, source)
+                rows, refs = project_review(scan_target_project(self.root), False)
+                self.assertEqual([row["id"] for row in rows], ["privacy", "terms"])
+                self.assertIn(sdk + " dependency", rows[0]["evidence"])
+                self.assertIn("whether the package runs", rows[0]["evidence"])
+                self.assertEqual(refs["privacy"], [name + suffix])
+                (self.root / name).unlink()
+
+    def test_dependency_examples_exclusions_and_source_priority(self):
+        self.write("requirements-dev.txt", "# openai\n-r other.txt\n./anthropic\nopenai-extra==1\nopenai is optional")
+        self.write("other.txt", "openai")
+        self.write("pyproject.toml", '[project]\ndescription="openai"\n[project.optional-dependencies]\ntest=["replicate"]')
+        self.assertEqual(project_review(scan_target_project(self.root), False), ([], {}))
+        self.write("requirements.txt", "openai==2")
+        self.write("site/main.py", "import anthropic")
+        org = self.scan()
+        self.assertEqual(org["local_review_sources"]["privacy"], ["site/main.py:1"])
+        self.assertIn("Anthropic import", org["scan_evidence"]["project_checks"][0]["evidence"])
+
+    def test_selected_dependencies_and_manifest_errors_survive_export_without_paths(self):
+        self.write("requirements.txt", "openai")
+        self.write("site/requirements-model.txt", "replicate==1.23.456")
+        self.write("site/package.json", '{"name":"private-sample",')
+        org = self.scan(selected=True)
+        checks = org["scan_evidence"]["project_checks"]
+        self.assertEqual([c["id"] for c in checks], ["manifest", "privacy", "terms"])
+        self.assertTrue(all(c["state"] == "unknown" for c in checks))
+        self.assertIn("Replicate dependency", checks[1]["evidence"])
+        self.assertEqual(org["local_review_sources"]["manifest"], ["site/package.json"])
+        self.assertEqual(org["local_review_sources"]["terms"], ["site/requirements-model.txt:1"])
+        archive = AutopilotOrganizer.from_saved_state(self.root).build_auditor_pack_zip_bytes()
+        with ZipFile(BytesIO(archive)) as z:
+            export = b" ".join(z.read(n) for n in z.namelist())
+            for private in (b"private-sample", b"1.23.456", b"site/", b"requirements-model.txt"):
+                self.assertNotIn(private, export)
+        self.assertTrue(verify_binder_zip(archive, self.root)["clauses_ok"])
+        self.write("site/package.json", '{"private":true}')
+        self.write("site/requirements-model.txt", "# removed")
+        refreshed = self.scan(again=org["scan_scope"])
+        self.assertEqual(refreshed["scan_evidence"]["project_checks"], [])
+
+    def test_invalid_dependency_structures_are_unconfirmed(self):
+        for name, source in (("pyproject.toml", "[project"), ("pyproject.toml", '[project]\ndependencies="openai"'),
+                             ("package.json", '[]'), ("package.json", '{"dependencies":"openai"}')):
+            with self.subTest(name=name, source=source):
+                self.write(name, source)
+                rows, refs = project_review(scan_target_project(self.root), False)
+                self.assertEqual([(row["id"], row["state"]) for row in rows], [("manifest", "unknown")])
+                self.assertEqual(refs["manifest"], [name])
+                (self.root / name).unlink()
 
     def test_possible_credentials_are_grouped_and_only_examples_shown_locally(self):
         signals = [{"path": f"src/file{i}.py", "kind": "example"} for i in range(10)]

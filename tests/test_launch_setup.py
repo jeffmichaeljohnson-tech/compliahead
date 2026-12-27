@@ -97,6 +97,52 @@ async function update(body, ok) {
         self.assertEqual(code, expected)
         return json.loads(body)
 
+    def test_status_distinguishes_a_running_thread_from_current_monitoring(self):
+        for beat, scan, error, expected in ((0, None, "", "starting"), (99, None, "", "waiting"),
+                                             (99, 90, "", "running"), (39, 30, "", "stale"),
+                                             (101, 30, "", "stale"), (99, 90, "OSError", "error")):
+            worker = dict(worker_running=True, last_heartbeat_epoch=beat, last_successful_scan_epoch=scan,
+                          last_error=error)
+            with self.subTest(expected=expected), patch.object(routes, "background_worker_status", return_value=worker), \
+                    patch.object(routes.time, "time", return_value=100), \
+                    patch.object(AutopilotOrganizer, "_scan", side_effect=AssertionError("Unexpected scan")):
+                self.assertEqual(self.request("status")["worker"]["activity"], expected)
+
+    def test_worker_activity_matches_current_folders_and_markets_in_both_views(self):
+        from bootstrap.runtime_status import runtime_report
+
+        def select(folder=None, region="us"):
+            persist_autopilot_state(self.root, {
+                "installed": True, "watch_scope": "workspace_only" if folder else "all_files",
+                "onboarding_profile": {"selected_folders": [folder] if folder else [], "regions": [region]}})
+
+        def compare(expected):
+            with patch.object(AutopilotOrganizer, "_scan", side_effect=AssertionError), \
+                 patch("os.walk", side_effect=AssertionError):
+                status = self.request("status")["worker"]
+                self.assertEqual(status["activity"], expected)
+                self.assertEqual(worker.status_dict()["activity"], expected)
+                self.assertEqual(runtime_report(self.root)["worker"], expected)
+                self.assertEqual(status["last_successful_scan_epoch"] is not None, expected == "running")
+
+        select()
+        worker = routes.get_or_create_background_worker(self.root, auto_start=False, watch_scope="all_files")
+        with patch.object(worker, "is_running", return_value=True), patch("apps.autopilot.binder_organizer.monitor_tick"):
+            worker.run_cycle()
+            compare("running")
+            for folder, region in (("site", "us"), ("site-extra", "us"), ("site-extra", "eu")):
+                select(folder, region)
+                compare("waiting")
+                worker.run_cycle()
+                compare("running")
+                self.assertEqual(worker.status_dict()["watch_scope"], "workspace_only")
+            (self.root / "site-extra").rename(self.root / "previous")
+            compare("waiting")
+            (self.root / "site-extra").mkdir()
+            compare("waiting")
+            worker.run_cycle()
+            compare("running")
+
     def test_passive_status_with_and_without_configured_service(self):
         with patch.object(AutopilotOrganizer, "build_full_audit_binder", side_effect=AssertionError), \
              patch.object(routes, "get_or_create_background_worker", side_effect=AssertionError):
@@ -149,6 +195,35 @@ async function update(body, ok) {
                 self.assertIsNone(manifest["completion_percent"])
             self.assertEqual(self.request("status")["service"]["watched_roots"], [])
         self.assertEqual(opened, [self.root / "site/source.py"])
+
+    def test_explicit_empty_markets_do_not_expand_or_start_a_scan(self):
+        with patch.object(AutopilotOrganizer, "_scan", side_effect=AssertionError):
+            for regions in ([], None):
+                self.request("onboard-install", {"watch_scope": "all_files", "regions": regions}, expected=400)
+            self.request("onboarding-state", {"state": {"regions": []}})
+            self.request("scan-now", {}, expected=400)
+            self.assertTrue(self.request("status")["can_start_scan"])
+
+    def test_manual_scan_uses_draft_regions_until_configured(self):
+        self.request("onboarding-state", {"state": {"regions": ["eu"]}})
+        org = self.request("scan-now", {})["organizer"]
+        self.assertEqual(org["regions"], ["eu"])
+        self.assertEqual({item["filename"][:2] for item in org["binder_deliverables"]}, {"01", "02", "03", "04"})
+        self.request("onboarding-state", {"state": {"regions": ["us"]}})
+        self.assertEqual(self.request("scan-now", {})["organizer"]["regions"], ["eu"])
+
+    def test_explicit_markets_update_without_changing_monitor_registration(self):
+        persist_autopilot_state(self.root, {"installed": True, "os_registration_mode": "STAGED",
+            "watch_scope": "workspace_only", "onboarding_profile": {"regions": ["eu"], "selected_folders": ["site/"]}})
+        with patch.object(routes, "install_persistent_os_services", side_effect=AssertionError), \
+             patch.object(routes, "get_or_create_background_worker", side_effect=AssertionError):
+            for extra, expected in (({}, ["eu"]), ({"regions": ["us"]}, ["us"]), ({}, ["us"])):
+                result = self.request("onboard-install", {"selected_folders": ["site"], **extra})
+                org = result["organizer"]
+                self.assertEqual(org["regions"], expected)
+                self.assertEqual(org["scan_scope"]["selected_folders"], ["site/"])
+                self.assertEqual(result["service"]["os_registration_mode"], "STAGED")
+                self.assertEqual(self.request("status")["organizer"]["regions"], expected)
 
     def test_manual_scan_preserves_service_and_cannot_broaden_scope(self):
         persist_autopilot_state(self.root, {"installed": True, "os_registration_mode": "STAGED",
@@ -260,6 +335,12 @@ async function update(body, ok) {
                 self.assertEqual(status["organizer"], result["organizer"])
                 self.assertEqual(status["service"]["watched_roots"], [str(self.root / f) for f in selected])
                 self.assertFalse(status["service"]["installed"])
+
+    def test_stop_requires_confirmation_from_service(self):
+        for state in ({"installed": True}, {"installed": False, "host_service_skipped": "REMOVAL_UNCONFIRMED"}):
+            with patch.object(routes, "uninstall_persistent_os_services", return_value=state):
+                result = self.request("toggle-service", {"enable": False}, expected=409)
+                self.assertEqual(result, {"ok": False, "error": "REMOVAL_UNCONFIRMED"})
 
     def test_first_scan_does_not_expand_after_service_pause(self):
         first = self.request("scan-now", {})["organizer"]

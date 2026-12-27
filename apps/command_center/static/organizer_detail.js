@@ -9,6 +9,7 @@
   let previewedFix = null;
   let detailRequest = 0;
   let showingReceipt = false;
+  const STARTER_TARGETS = { FIX_PRIVACY_SYNC: "PRIVACY.md", FIX_TERMS_ART50: "TERMS.md" };
 
   function byId(id) { return document.getElementById(id); }
   function setText(id, val) { const el = byId(id); if (el) el.textContent = String(val); }
@@ -47,6 +48,7 @@
     showingReceipt = false;
     previewedFix = null;
     byId("btn-org-apply-fix")?.classList.add("is-hidden");
+    byId("btn-org-create-starter")?.classList.add("is-hidden");
     setText("org-detail-meta", "");
     setText("org-detail-body", "");
     return ++detailRequest;
@@ -79,7 +81,12 @@
     return null;
   }
 
-  async function inspectDeliverable(id) {
+  function changedPreview() {
+    openPanel("Preview unavailable or changed");
+    setText("org-detail-meta", "Refresh Organizer and review the latest scan.");
+  }
+
+  async function inspectDeliverable(id, digest) {
     const loaded = await loadDetail("deliverable", id);
     if (!loaded) return;
     const {res, data} = loaded;
@@ -89,6 +96,8 @@
       setText("org-detail-body", "");
       return;
     }
+    if (!/^[a-f0-9]{64}$/.test(digest) || data.id !== id || data.digest_matches_manifest !== true ||
+        data.sha256_recorded !== digest || data.sha256_computed !== digest) return changedPreview();
     openPanel(data.title + " (" + data.standard + ")");
     const m = data.merkle;
     setText(
@@ -104,11 +113,12 @@
     setText("org-detail-body", data.text);
   }
 
-  async function previewFix(id) {
+  async function previewFix(id, digest) {
     const loaded = await loadDetail("fix-preview", id);
     if (!loaded) return;
     const {res, data} = loaded;
     const applyBtn = byId("btn-org-apply-fix");
+    if (res.status === 409) return changedPreview();
     if (res.status !== 200) {
       openPanel("Could not load fix");
       setText("org-detail-meta", data.error || res.status);
@@ -116,6 +126,8 @@
       if (applyBtn) applyBtn.classList.add("is-hidden");
       return;
     }
+    if (data.fix_id !== id || !/^[a-f0-9]{64}$/.test(data.staged_sha256) ||
+        data.staged_sha256.slice(0, 16) !== digest) return changedPreview();
     previewedFix = { id: data.fix_id, sha: data.staged_sha256 };
     openPanel(data.title + " (" + data.standard + ")");
     setText(
@@ -129,6 +141,38 @@
     if (applyBtn) {
       applyBtn.classList.toggle("is-hidden", Boolean(data.already_applied));
       applyBtn.disabled = false;
+    }
+    const starterBtn = byId("btn-org-create-starter");
+    const starterTarget = STARTER_TARGETS[data.fix_id] || "";
+    if (starterBtn) {
+      starterBtn.classList.toggle("is-hidden", !starterTarget);
+      starterBtn.disabled = false;
+      starterBtn.textContent = starterTarget ? "Create " + starterTarget + " if missing" : "Create missing file in project";
+    }
+  }
+
+  async function createStarterFile() {
+    const selected = previewedFix;
+    const targetPath = selected ? (STARTER_TARGETS[selected.id] || "") : "";
+    if (!targetPath) return;
+    const btn = byId("btn-org-create-starter");
+    if (btn) btn.disabled = true;
+    try {
+      const out = await post("/api/autopilot/create-starter-policy", { target_path: targetPath, confirm_create: true });
+      if (out.status === 200) {
+        showingReceipt = true;
+        openPanel("Starter created");
+        setText("org-detail-meta", "Created " + targetPath + " (SHA-256 " + (out.data.sha256 || "") + "). Existing files are never overwritten.");
+        await refreshStatus();
+      } else if (out.status === 409 && out.data?.error === "FILE_ALREADY_EXISTS") {
+        setText("org-detail-meta", targetPath + " already exists — left unchanged.");
+      } else {
+        setText("org-detail-meta", "Could not create " + targetPath + ": " + (out.data?.error || out.status));
+      }
+    } catch (_) {
+      setText("org-detail-meta", "Starter creation unconfirmed. Check project folder.");
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -158,9 +202,21 @@
   }
 
   async function setCpuMode(mode) {
-    const out = await post("/api/autopilot/cpu-mode", { cpu_mode: mode });
-    setText("org-cpu-status", out.status === 200 ? "CPU mode saved: " + mode : "CPU mode refused: " + out.data.error);
-    await refreshStatus();
+    const controls = Array.from(document.querySelectorAll("[data-org-cpu-mode]"));
+    if (controls.some(button => button.disabled)) return;
+    controls.forEach(button => { button.disabled = true; });
+    try {
+      const out = await post("/api/autopilot/cpu-mode", { cpu_mode: mode });
+      if (out.status !== 200 || out.data?.ok !== true || out.data.service?.cpu_mode !== mode) {
+        throw new Error("Unconfirmed CPU setting");
+      }
+      setText("org-cpu-status", "CPU mode saved: " + mode);
+      await refreshStatus();
+    } catch (_) {
+      setText("org-cpu-status", "Could not confirm the CPU setting. Refresh status and try again.");
+    } finally {
+      controls.forEach(button => { button.disabled = false; });
+    }
   }
 
   document.addEventListener("click", function (ev) {
@@ -170,18 +226,23 @@
     const doc = el.closest("[data-deliverable-id]");
     if (doc) {
       ev.preventDefault();
-      inspectDeliverable(doc.getAttribute("data-deliverable-id"));
+      inspectDeliverable(doc.getAttribute("data-deliverable-id"), doc.getAttribute("data-scan-digest"));
       return;
     }
     const fix = el.closest("[data-fix-id]");
     if (fix) {
       ev.preventDefault();
-      previewFix(fix.getAttribute("data-fix-id"));
+      previewFix(fix.getAttribute("data-fix-id"), fix.getAttribute("data-scan-digest"));
       return;
     }
     if (el.closest("#btn-org-apply-fix")) {
       ev.preventDefault();
       applyPreviewedFix();
+      return;
+    }
+    if (el.closest("#btn-org-create-starter")) {
+      ev.preventDefault();
+      createStarterFile();
       return;
     }
     const cpu = el.closest("[data-org-cpu-mode]");

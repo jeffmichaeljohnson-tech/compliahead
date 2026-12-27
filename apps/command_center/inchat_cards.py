@@ -28,8 +28,17 @@ DEFAULT_SHIELD_SAMPLE: dict[str, Any] = {
         "sql_schema": "CREATE TABLE profiles (id uuid); ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;",
         "client_code": "const supabaseUrl = env.PUBLIC_URL;",
     },
-    "growth": {"posts": [{"text": "Created with AI assistance #AI", "ai_generated": True, "has_disclosure": True}]},
-    "agency": {"response_text": "Pricing is subject to written contract review.", "authorized_discounts": []},
+    "growth": {
+        "synthetic_consumer_review": False,
+        "synthetic_ugc_endorsement": True,
+        "clear_conspicuous_disclosure": True,
+        "content_text": "Created with AI assistance #AI",
+    },
+    "agency": {
+        "support_prompt": "Quote only verbatim terms from authoritative policy_grounding_docs; never invent refunds or discounts.",
+        "policy_grounding_docs": ["REFUND_POLICY.md"],
+        "allow_ungrounded_refund_or_pricing": False,
+    },
     "swarm": {
         "steps": 4,
         "max_steps": 25,
@@ -89,7 +98,7 @@ def build_inchat_simulation_response(
         "action": "run_compliance_gap_analysis",
         "title": f"{display} AI Compliance & Gap Checker",
         "subtitle": f"{verified_c}/{total_c} Checks Verified ({pct:.0f}%)",
-        "deep_link": f"{origin}/#tab-readiness",
+        "deep_link": f"{origin}/studio?tab=readiness",
         "widget_embed_url": f"{origin}/widget/mcp-app",
         "stage2_local_lock_uri": lock_uri,
         "install_cli_command": cli_cmd,

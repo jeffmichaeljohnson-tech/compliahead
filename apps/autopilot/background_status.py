@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 import os
@@ -13,7 +14,7 @@ import threading
 import time
 
 from apps.autopilot import os_service as service
-from apps.autopilot.workspace_scope import load_saved_autopilot_settings
+from apps.autopilot.workspace_scope import _folder_ids, load_saved_autopilot_settings
 from bootstrap.editor_status import _directory
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.fs_file_lock import exclusive_file_lock, FileLockTimeout, lock_fd
@@ -25,6 +26,40 @@ def scope_id(root, mode, folders):
     info = root.stat()
     values = [str(root), info.st_dev, info.st_ino, mode, folders if mode == "workspace_only" else []]
     return sha256(json.dumps(values).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class WorkerScan:
+    """Keep the successful scan tied to the settings the worker actually used."""
+    mode: str = ""
+    scope: str = ""
+    folder_stamp: str | None = None
+    regions: tuple[str, ...] = ()
+    stage_fixes: bool = False
+    epoch: int | None = None
+
+    @classmethod
+    def capture(cls, organizer, epoch):
+        root, mode, folders = organizer.workspace_root, organizer.watch_scope, organizer.selected_folders
+        return cls(mode, scope_id(root, mode, folders), organizer.scan_folder_stamp,
+                   tuple(organizer.regions), organizer.auto_stage_fixes, epoch)
+
+    def current_epoch(self, root):
+        """Check saved settings and folder identities without walking project files."""
+        if self.epoch is None:
+            return None
+        try:
+            saved = load_saved_autopilot_settings(root)
+            folders = saved["selected_folders"] if self.mode == "workspace_only" else []
+            if (saved["configured"] and self.mode == saved["watch_scope"]
+                    and self.scope == scope_id(root, self.mode, folders)
+                    and self.regions == tuple(saved["regions"])
+                    and self.stage_fixes == saved["auto_stage_fixes"]
+                    and self.folder_stamp == _folder_ids(root, folders)):
+                return self.epoch
+        except (OSError, ValueError, RecursionError):
+            return None
+        return None
 
 
 def current_scope(root):

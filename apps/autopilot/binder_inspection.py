@@ -142,6 +142,9 @@ def build_fix_preview(organizer: AutopilotOrganizer, fix_id: str) -> tuple[int, 
         staged = _read_regular(organizer.fixes_dir / filename)
         if staged is None:
             return 409, {"error": "STAGED_FIX_FILE_MISSING", "filename": filename}
+        actual = hashlib.sha256(staged).hexdigest()
+        if actual[:16] != fix.get("sha256"):
+            return 409, {"error": "STAGED_FIX_CHANGED_SINCE_SCAN"}
         applied = _read_regular(organizer.applied_dir / filename)
     staged_txt = staged.decode("utf-8", errors="replace")
     applied_txt = "" if applied is None else applied.decode("utf-8", errors="replace")
@@ -160,7 +163,7 @@ def build_fix_preview(organizer: AutopilotOrganizer, fix_id: str) -> tuple[int, 
         "title": fix.get("title", ""),
         "standard": fix.get("standard", ""),
         "filename": filename,
-        "staged_sha256": hashlib.sha256(staged).hexdigest(),
+        "staged_sha256": actual,
         "applied_sha256": hashlib.sha256(applied).hexdigest() if applied is not None else "",
         "already_applied": applied == staged,
         "unified_diff": "\n".join(diff[:MAX_DIFF_LINES]),
@@ -185,6 +188,8 @@ def apply_single_fix(organizer: AutopilotOrganizer, fix_id: str, expected_sha256
         actual = hashlib.sha256(staged).hexdigest()
         if actual != expected_sha256:
             return 409, {"error": "STAGED_FIX_CHANGED_SINCE_PREVIEW", "staged_sha256": actual}
+        if actual[:16] != fix.get("sha256"):
+            return 409, {"error": "STAGED_FIX_CHANGED_SINCE_SCAN"}
         write_regular_file_atomic(organizer.applied_dir / filename, staged, root_boundary=organizer.workspace_root)
         summary = organizer.build_full_audit_binder()
     return 200, {

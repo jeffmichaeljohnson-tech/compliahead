@@ -85,6 +85,51 @@ def setup_level(workspace_root, requested, default):
     return default, {"tier": default, "revision": revision, "inferred": True}
 
 
+def _recent_notify_alerts(workspace_root: Path, limit: int = 8) -> list[dict[str, Any]]:
+    """Read recent persisted NOTIFY_ONLY_COMPLIANCE_VIOLATION WORM events for passive OS-Layer display."""
+    from bootstrap.compliance_modes import _ledger_if_present
+    import json
+    ledger = _ledger_if_present(workspace_root)
+    if ledger is None:
+        return []
+    out: list[dict[str, Any]] = []
+    try:
+        with ledger._locked_db() as conn:
+            rows = conn.execute(
+                "SELECT event_type, payload_json, timestamp_ns FROM worm_audit_events "
+                "WHERE event_type = 'NOTIFY_ONLY_COMPLIANCE_VIOLATION' ORDER BY event_id DESC LIMIT ?;",
+                (int(limit),),
+            ).fetchall()
+        for r in rows:
+            try:
+                details = json.loads(r[1]) if r[1] else {}
+            except ValueError:
+                details = {}
+            out.append({
+                "severity": "NOTIFY_ONLY",
+                "rule_ids": list(details.get("rule_ids") or []),
+                "count": int(details.get("count") or 0),
+                "ts_epoch": int(r[2] or 0) // 10**9 if len(r) > 2 else 0,
+            })
+    except Exception:
+        return []
+    return out
+
+
+def _sync_autopilot_profile_tier(workspace_root: Path, tier: str) -> None:
+    """Keep autopilot_state.json onboarding_profile.compliance_tier synced (never mutates sealed Charter)."""
+    from apps.autopilot.os_service import get_autopilot_service_state, persist_autopilot_state
+    try:
+        state = get_autopilot_service_state(workspace_root)
+        if state.get("installed") or (workspace_root / ".nomos42_data" / "autopilot" / "autopilot_state.json").is_file():
+            prof = dict(state.get("onboarding_profile") or {})
+            prof["compliance_tier"] = tier
+            state["onboarding_profile"] = prof
+            persist_autopilot_state(workspace_root, state)
+    except Exception:
+        return
+
+
 def _build_status_payload(studio: "CommandCenterStudio") -> dict[str, Any]:
     state = load_workspace_compliance_mode(studio.workspace_root)
     return {
@@ -92,7 +137,7 @@ def _build_status_payload(studio: "CommandCenterStudio") -> dict[str, Any]:
         **state,
         "evaluation": "NOT_EVALUATED", "audit_ready_realtime": False,
         "active_blocking_reasons": [], "active_educational_guidance": [],
-        "active_notifications": [], "readiness_score_pct": None,
+        "active_notifications": _recent_notify_alerts(studio.workspace_root), "readiness_score_pct": None,
         "worm_seq_no": _current_worm_seq(studio),
     }
 
@@ -153,6 +198,7 @@ def dispatch_compliance_mode_post(
                     source="os_layer_launch_modal" if payload.get("source") == "os_layer_launch_modal" else "ui",
                     stepup_ticket_id=str(payload.get("stepup_ticket_id") or "").strip(),
                 )
+                _sync_autopilot_profile_tier(studio.workspace_root, normalized)
                 saved = _build_status_payload(studio)
         except PermissionError as exc:
             return studio._safe_json({"ok": False, "error": str(exc)}, 403)
@@ -207,7 +253,13 @@ def dispatch_compliance_mode_post(
             res["remediations"] = [g["how_to_fix"] for g in res["educational_guidance"]]
         res["allowed"] = len(res["blocking_reasons"]) == 0 if (not cmd or res["is_publishing_command"] or res["shield_floor_triggered"]) else True
         res["blocked"] = not res["allowed"]
-        res["audit_ready_realtime"] = False
+        res["audit_ready_realtime"] = bool(
+            res["allowed"]
+            and res["is_publishing_command"]
+            and not res["blocked"]
+            and not res.get("notifications")
+            and res.get("compliance_mode") != "skip"
+        )
         res["worm_seq_no"] = _current_worm_seq(studio)
         res["ok"] = True
         return studio._safe_json(res)

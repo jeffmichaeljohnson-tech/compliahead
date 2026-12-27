@@ -7,35 +7,33 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from apps.autopilot.project_evidence import FORMAT, project_reports, requirement_counts
-from apps.autopilot.background_status import observed, scope_id
+from apps.autopilot.background_status import WorkerScan, observed, scope_id
 from apps.autopilot.live_monitor import tick as monitor_tick
 from apps.autopilot.binder_templates import (
-    build_deliverable_specs, checked_files, draft_autofixes, package_auditor_zip,
-    remove_stale_deliverables,
+    build_deliverable_specs, checked_files, report_problem, draft_autofixes, package_auditor_zip, remove_stale_deliverables,
 )
+from apps.autopilot.draft_updates import build_binder_manifest
 from apps.autopilot.workspace_scope import (
-    cached_scan, check_grant, check_scan_folders, require_exportable, scan_attempt, scan_evidence,
-    compute_scope_mtime_digest, read_matching_summary, scan_limited_scope, worker_settings,
+    DEFAULT_MAX_DIGEST_FILES, cached_scan, check_grant, check_scan_folders, require_exportable, scan_attempt, scan_evidence, compute_scope_mtime_digest, read_matching_summary, scan_limited_scope, worker_settings,
     load_saved_autopilot_settings, normalize_selected_folders, normalize_regions,
 )
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.fs_file_lock import exclusive_file_lock
 from bootstrap.publish_gate import evaluate_project_publish_readiness
-from apps.autopilot.draft_updates import build_binder_manifest
+from bootstrap.runtime_status import worker_state
 from bootstrap.repo_recon import scan_target_project
-from bootstrap.scan_findings import project_review
+from bootstrap.scan_findings import project_review, review_inventory
 from bootstrap.policy_review import observe_cycle, policy_inventory, watch_signature
 from engine.exporters import EvidenceExporter
 from readiness.verifier import ReadinessOracle
 
 inferred_anger_or_yelling: bool = False
 
+_WORKERS_LOCK = threading.Lock()
 _SYNTHESIS_LOCK = threading.RLock()
+_ACTIVE_WORKERS: dict[str, "AutopilotBackgroundWorker"] = {}
 _LOCK_STATE = threading.local()
 BINDER_LOCK_NAME = ".binder_synthesis.lock"
-_WORKERS_LOCK = threading.Lock()
-_ACTIVE_WORKERS: dict[str, "AutopilotBackgroundWorker"] = {}
-
 
 @contextlib.contextmanager
 def binder_synthesis_lock(workspace_root: Path, base_dir: Path) -> Iterator[None]:
@@ -100,6 +98,7 @@ class AutopilotOrganizer:
         self.fixes_dir = output / "staged_fixes"
         self.applied_dir = output / "applied_fixes"
         self.summary_path = output / "organizer_summary.json"
+        self.scan_folder_stamp = None
 
     @classmethod
     def from_saved_state(cls, workspace_root: Path, cpu_mode: str | None = None) -> "AutopilotOrganizer":
@@ -139,6 +138,7 @@ class AutopilotOrganizer:
             with scan_attempt(self.workspace_root, self.summary_path, self.selected_folders) as stamp:
                 if prepare:
                     prepare()
+                self.scan_folder_stamp = stamp
                 return self._assemble_binder(t0, stamp)
 
     def _assemble_binder(self, t0: float, stamp: str | None) -> dict[str, Any]:
@@ -150,9 +150,10 @@ class AutopilotOrganizer:
         percent = round(verified * 100 / total, 2) if total else None
         limited = self.watch_scope == "workspace_only"
         checks, locations = project_review(recon, limited)
-        recon.pop("review_signals", None)
+        review_inventory(recon)
         evidence = scan_evidence(recon, limited, total, verified, checks)
-        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        scan_epoch = int(time.time())
+        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(scan_epoch))
         exports, soa_doc = project_reports(now_iso, recon, self.scope, evidence, pub, ready_summary, binding)
         deliverables, excluded = build_deliverable_specs(exports, soa_doc, self.regions)
         remove_stale_deliverables(self.binder_dir, excluded)
@@ -166,20 +167,17 @@ class AutopilotOrganizer:
                                  "status": "PARTIAL" if limited else "AUTO_GENERATED",
                                  "bytes": len(raw_b), "sha256": hashlib.sha256(raw_b).hexdigest()})
 
-        fixes = [] if limited else draft_autofixes(
-            self.workspace_root, self.fixes_dir, self.applied_dir, recon,
-            regions=self.regions, auto_stage_fixes=self.auto_stage_fixes,
-        )
-        prior_summary = read_matching_summary(self.workspace_root, self.summary_path, self.cache_key) or self._empty("WAITING_FOR_SCAN")
-        inventory = policy_inventory(recon, prior_summary)
+        fixes = [] if limited else draft_autofixes(self.workspace_root, self.fixes_dir, self.applied_dir, recon,
+                                                   regions=self.regions, auto_stage_fixes=self.auto_stage_fixes)
+        inventory = policy_inventory(recon, read_matching_summary(self.workspace_root, self.summary_path, self.cache_key) or {})
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        local_history_only = limited or load_saved_autopilot_settings(self.workspace_root)["configured"]
         manifest = build_binder_manifest(
             cache_key=self.cache_key, inventory=inventory, pub=pub, evidence=evidence, total=total, percent=percent,
-            now_iso=now_iso, elapsed_ms=elapsed_ms, worker_threads=self.worker_threads, recon=recon, regions=self.regions,
-            scope=self.scope, limited=limited, auto_stage_fixes=self.auto_stage_fixes, binder_items=binder_items,
-            excluded=excluded, fixes=fixes, local_review_sources=locations,
-            report_format=FORMAT, local_history_only=local_history_only,
+            now_iso=now_iso, elapsed_ms=elapsed_ms, worker_threads=self.worker_threads, recon=recon,
+            regions=self.regions, scope=self.scope, limited=limited, auto_stage_fixes=self.auto_stage_fixes,
+            binder_items=binder_items, excluded=excluded, fixes=fixes, local_review_sources=locations,
+            report_format=FORMAT, scan_epoch=scan_epoch,
+            local_history_only=limited or load_saved_autopilot_settings(self.workspace_root)["configured"],
         )
         local_summary = {**manifest, "_folder_stamp": stamp}
         write_regular_file_atomic(self.summary_path, json.dumps(local_summary, indent=2, sort_keys=True) + "\n",
@@ -210,6 +208,8 @@ class AutopilotOrganizer:
         summary = cached_scan(self)
         if summary.get("binder_deliverables") and summary.get("report_format") != FORMAT:
             return self._empty("WAITING_FOR_SCAN")
+        if summary.get("binder_deliverables") and (problem := report_problem(self.binder_dir, summary, self.regions)):
+            return {**self._empty("SCAN_ERROR"), **problem}
         if summary.get("binder_deliverables") and load_saved_autopilot_settings(self.workspace_root)["configured"]:
             summary["local_history_only"] = True
         return summary
@@ -239,14 +239,17 @@ class AutopilotBackgroundWorker:
         self._thread: threading.Thread | None = None
         self.cycles_completed: int = 0
         self.last_heartbeat_epoch: int = 0
-        self.last_successful_scan_epoch: int | None = None
+        self._scan_record = WorkerScan()
         self._last_signature: str = ""
         self.external_scope = None
-        self.cycle_scope = ""
         self._configured = load_saved_autopilot_settings(self.workspace_root)["configured"]
         self._last_error: str = ""
         self.last_cycle_cpu_mode: str = ""
         self.last_cycle_worker_threads: int = 0
+
+    @property
+    def last_successful_scan_epoch(self) -> int | None:
+        return self._scan_record.epoch
 
     def _build_cycle_organizer(self) -> AutopilotOrganizer:
         st = worker_settings(self.workspace_root, self.watch_scope, self._configured)
@@ -273,11 +276,12 @@ class AutopilotBackgroundWorker:
                 self.last_cycle_cpu_mode = organizer.cpu_mode
                 self.last_cycle_worker_threads = organizer.worker_threads
                 sig = self._compute_quick_mtime_signature(organizer)
-                if self._last_error or sig != self._last_signature:
+                # A manual attempt can leave a pending marker without changing any input.
+                if (self._last_error or sig != self._last_signature or
+                        organizer.cached_summary()["status"] in ("WAITING_FOR_SCAN", "SCAN_ERROR", "FOLDER_UNAVAILABLE")):
                     summary = organizer.build_full_audit_binder()
-                    self.last_successful_scan_epoch = summary.get("last_organized_epoch")
+                    self._scan_record = WorkerScan.capture(organizer, summary.get("last_organized_epoch"))
                     self._last_signature = sig
-                self.cycle_scope = scope_id(self.workspace_root, organizer.watch_scope, organizer.selected_folders)
             self._last_error = ""
         except Exception as exc:  # noqa: BLE001 - recorded in status_dict for operator visibility
             self._last_error = type(exc).__name__
@@ -307,27 +311,26 @@ class AutopilotBackgroundWorker:
         return bool(self._thread is not None and self._thread.is_alive() and not self._stop_event.is_set())
 
     def status_dict(self) -> dict[str, Any]:
-        return {
-            "worker_running": self.is_running(), "cycle_scope": self.cycle_scope,
-            "pid": os.getpid(),
-            "cycles_completed": self.cycles_completed,
-            "last_heartbeat_epoch": self.last_heartbeat_epoch,
-            "last_successful_scan_epoch": self.last_successful_scan_epoch,
-            "cpu_mode": self.cpu_mode,
-            "watch_scope": self.watch_scope or "",
+        record = self._scan_record
+        status = {
+            "worker_running": self.is_running(), "cycle_scope": record.scope, "pid": os.getpid(),
+            "cycles_completed": self.cycles_completed, "last_heartbeat_epoch": self.last_heartbeat_epoch,
+            "last_successful_scan_epoch": record.current_epoch(self.workspace_root),
+            "cpu_mode": self.cpu_mode, "watch_scope": record.mode or self.watch_scope or "",
             "last_cycle_cpu_mode": self.last_cycle_cpu_mode, "last_cycle_worker_threads": self.last_cycle_worker_threads,
-            "last_error": self._last_error,
+            "last_error": self._last_error, "metadata_limit": DEFAULT_MAX_DIGEST_FILES,
         }
+        return {**status, "activity": worker_state(status, int(time.time()))}
 
 
 def background_worker_status(workspace_root: Path) -> dict[str, Any]:
     """Do not create, start or reconfigure a worker just to display status."""
     with _WORKERS_LOCK:
         worker = _ACTIVE_WORKERS.get(str(workspace_root.resolve()))
-        if worker is not None:
-            return worker.status_dict()
+    if worker is not None:
+        return worker.status_dict()
     return {"worker_running": False, "cycles_completed": 0, "last_heartbeat_epoch": 0,
-            "last_successful_scan_epoch": None, "last_error": ""}
+            "last_successful_scan_epoch": None, "last_error": "", "metadata_limit": DEFAULT_MAX_DIGEST_FILES}
 
 
 def get_or_create_background_worker(
@@ -338,7 +341,8 @@ def get_or_create_background_worker(
     with _WORKERS_LOCK:
         worker = _ACTIVE_WORKERS.get(key)
         if worker is None:
-            worker = AutopilotBackgroundWorker(workspace_root.resolve(), cpu_mode=cpu_mode, watch_scope=watch_scope)
+            env_poll = os.environ.get("COMPLIAHEAD_AUTOPILOT_POLL_SECONDS", "").strip()
+            worker = AutopilotBackgroundWorker(workspace_root.resolve(), cpu_mode=cpu_mode, poll_interval_sec=max(0.25, min(60.0, float(env_poll))) if env_poll else 3.0, watch_scope=watch_scope)
             _ACTIVE_WORKERS[key] = worker
         else:
             worker.cpu_mode = cpu_mode
@@ -348,7 +352,6 @@ def get_or_create_background_worker(
             worker.external_scope = external_scope
             worker.start_worker()
         return worker
-
 
 def deregister_background_worker(workspace_root: Path) -> bool:
     """Terminate and evict a workspace's background worker from the registry."""

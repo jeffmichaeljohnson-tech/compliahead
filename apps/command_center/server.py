@@ -22,6 +22,8 @@ from apps.command_center.http_transport import (
     cli_launch_command_center, create_command_center_http_server,
 )
 from apps.command_center.compliance_mode_routes import dispatch_compliance_mode_get, dispatch_compliance_mode_post
+from apps.command_center.extension_receipts_bridge import dispatch_extension_receipts_get, dispatch_extension_receipts_post
+from bootstrap.gdpr_subject_vault import dispatch_gdpr_vault_get, dispatch_gdpr_vault_post
 from apps.command_center.onboarding_routes import (
     chat_preview, dispatch_autopilot_get, dispatch_autopilot_post, limited_gate, project_folders, readiness_preview,
 )
@@ -276,7 +278,7 @@ class CommandCenterStudio:
                 return self.portal.dispatch_request("GET", f"/api/challenge?{parsed.query}", hdrs)
             if route.startswith("/pwa/") or route in _PORTAL_GET_ROUTES:
                 return self.portal.dispatch_request("GET", raw_path, hdrs)
-            for handled in (dispatch_compliance_mode_get(self, route), dispatch_autopilot_detail_get(self, route, qs), dispatch_surface_get(self, route, hdrs), dispatch_autopilot_get(self, route)):
+            for handled in (dispatch_compliance_mode_get(self, route), dispatch_extension_receipts_get(self, route), dispatch_gdpr_vault_get(self, route), dispatch_autopilot_detail_get(self, route, qs), dispatch_surface_get(self, route, hdrs), dispatch_autopilot_get(self, route)):
                 if handled is not None:
                     return handled
 
@@ -307,7 +309,7 @@ class CommandCenterStudio:
                 return self.portal.dispatch_request("POST", route, hdrs, body_bytes)
             if route == "/api/inchat-simulate":
                 return chat_preview(self, str(payload.get("chat_prompt", "")))
-            for dispatcher in (dispatch_compliance_mode_post, dispatch_autopilot_detail_post, dispatch_surface_post, dispatch_autopilot_post):
+            for dispatcher in (dispatch_compliance_mode_post, dispatch_extension_receipts_post, dispatch_gdpr_vault_post, dispatch_autopilot_detail_post, dispatch_surface_post, dispatch_autopilot_post):
                 handled = dispatcher(self, route, payload)
                 if handled is not None:
                     return handled

@@ -6,6 +6,7 @@ import io
 import json
 import re
 import tokenize
+import tomllib
 from pathlib import PurePosixPath
 
 from bootstrap.recon_signatures import PERSONAL_DATA_PATTERNS
@@ -15,75 +16,204 @@ _PYTHON = {
     "openai": "OpenAI", "anthropic": "Anthropic", "google.genai": "Google Gen AI",
     "google.generativeai": "Google Generative AI", "langchain": "LangChain",
     "langgraph": "LangGraph", "elevenlabs": "ElevenLabs", "replicate": "Replicate",
-    "transformers": "Transformers",
+    "transformers": "Transformers", "vapi": "Vapi",
 }
 _JS = {
     "openai": "OpenAI", "@ai-sdk/openai": "OpenAI", "@anthropic-ai/sdk": "Anthropic",
     "@google/genai": "Google Gen AI", "@google/generative-ai": "Google Generative AI",
     "langchain": "LangChain", "replicate": "Replicate", "@huggingface/transformers": "Transformers",
+    "@langchain/core": "LangChain", "@langchain/langgraph": "LangGraph", "@xenova/transformers": "Transformers",
+    "@vapi-ai/web": "Vapi", "@vapi-ai/server-sdk": "Vapi", "@elevenlabs/elevenlabs-js": "ElevenLabs",
 }
-_JS_IMPORT = re.compile(
-    r"""^[ \t]*(?:import[ \t]+(?:[^;'"\n]{1,240}?[ \t]+from[ \t]*)?|"""
-    r"""(?:const|let|var)[ \t]+[^;=\n]{1,160}=[ \t]*require\([ \t]*)['"]([^'"\n]{1,96})['"]""",
-    re.M,
+_SDK_IDS = {name: module.replace(".", "-") for module, name in _PYTHON.items()}
+SDK_MARKERS = frozenset(_SDK_IDS.values())
+
+
+def _sdk_signal(name, kind, line=None):
+    source = "dependency" if kind == "dependency" else "sdk"
+    return source + ":" + _SDK_IDS[name], name + " " + kind, line
+
+
+# Consume comments and strings before looking for another statement start.
+# Keep import clauses bounded and leave arbitrary expressions uninterpreted.
+_JS_TOKENS = re.compile(
+    r"""//[^\n]*|/\*.*?(?:\*/|\Z)|"""
+    r"""`(?:[^`\\]++|\\.)*+(?:`|\Z)|"""
+    r"""'(?:[^'\\\n]++|\\.)*+'?|"(?:[^"\\\n]++|\\.)*+"?|"""
+    r"""^[ \t]*(?:import\b\s*+(?:[\w$*,{}\s]{1,512}?\bfrom\s*+)?|"""
+    r"""(?:const|let|var)[ \t]+[^;=\n]{1,160}=[ \t]*require\(\s*+)"""
+    r"""(?P<quote>['"])(?P<module>[^'"\n]{1,96})(?P=quote)"""
+    r"""|^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+"""
+    r"""(?P<field>[\w$]{1,96}|\{[\w$:,\t ]{1,256}\})"""
+    r"""(?:[ \t]*:[\w$.,<>\[\]\t ]{1,128})?[ \t]*+=(?!\s*require\s*\()""",
+    re.M | re.S,
 )
-_PY_IMPORT = re.compile(r"^[ \t]*(?:import|from)[ \t]+([\w.]+)", re.M)
-_DATA_NAMES = tuple(re.compile(pattern, re.I) for pattern in PERSONAL_DATA_PATTERNS.values())
+_PY_MODULE = re.compile(r"\w+(?:\.\w+)*")
+_DATA_NAMES = {"data:" + group: re.compile(pattern, re.I) for group, pattern in PERSONAL_DATA_PATTERNS.items()}
+_FIELD_LABEL = "An account or personal data field name"
+
+
+def _js_data_groups(binding):
+    """Match simple initialized names and object bindings without inspecting values."""
+    for part in binding.strip("{}").split(","):
+        name = part.partition(":")[0].strip()
+        field = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
+        if "_" in field:
+            yield from (key for key, pattern in _DATA_NAMES.items() if pattern.fullmatch(field))
 
 
 def _python_signals(text):
     """Check import statements and identifiers, excluding documentation and comments."""
-    if not any(name in text for name in _PYTHON) and not any(p.search(text) for p in _DATA_NAMES):
+    if "google" not in text and not any(name in text for name in _PYTHON) and not any(p.search(text) for p in _DATA_NAMES.values()):
         return
+    mode = None
+    expecting_module = False
     try:
         for token in tokenize.generate_tokens(io.StringIO(text).readline):
-            if token.type != tokenize.NAME:
+            word = token.string
+            if token.type == tokenize.NEWLINE or word == ";":
+                mode, expecting_module = None, False
+            elif word == "," and mode in ("import", "google_names"):
+                expecting_module = True
+            elif word == "(" and mode == "google_names":
                 continue
-            if token.string in ("import", "from"):
-                match = _PY_IMPORT.match(token.line)
-                if match and token.start[1] == len(token.line) - len(token.line.lstrip(" \t")):
-                    module = match[1]
-                    name = _PYTHON.get(module) or _PYTHON.get(module.split(".")[0])
+            elif token.type == tokenize.OP and expecting_module:
+                # Relative imports refer to the project, not an installed SDK.
+                expecting_module = False
+            elif token.type == tokenize.NAME:
+                if word == "from":
+                    mode, expecting_module = "from", True
+                    pending, from_google = None, False
+                elif word == "import":
+                    # In "from helpers import openai", openai is a local name.
+                    if mode == "from":
+                        if pending:
+                            yield pending
+                        mode, expecting_module = ("google_names" if from_google else "names"), from_google
+                    else:
+                        mode, expecting_module = "import", True
+                elif expecting_module:
+                    expecting_module = False
+                    module = _PY_MODULE.match(token.line, token.start[1])
+                    path = module[0] if module else word
+                    if mode == "from":
+                        from_google = path == "google"
+                    if mode == "google_names":
+                        path = "google." + word
+                    base = ".".join(path.split(".")[:2]) if path.startswith("google.") else word
+                    name = _PYTHON.get(base)
                     if name:
-                        yield "sdk", name + " import", token.start[0]
-            elif any(p.fullmatch(token.string) for p in _DATA_NAMES):
-                yield "data", "An account or personal data field name", token.start[0]
+                        signal = _sdk_signal(name, "import", token.start[0])
+                        if mode == "from":
+                            pending = signal
+                        else:
+                            yield signal
+                for key, pattern in _DATA_NAMES.items():
+                    if pattern.fullmatch(word):
+                        yield key, _FIELD_LABEL, token.start[0]
     except (tokenize.TokenError, IndentationError, SyntaxError):
         # Only report the tokens actually observed before tokenization stopped.
         return
 
 
+# Only direct declarations in the scanned file. Never follow includes, URLs or paths.
+_PACKAGES = {key.replace(".", "-"): label for key, label in _PYTHON.items()}
+_REQUIREMENT = re.compile(
+    r"([a-zA-Z0-9_.-]+)(?:\s*\[[a-zA-Z0-9_., -]+\])?\s*"
+    r"(.*)"
+)
+_SPECIFIER = re.compile(
+    r"(?:===|==|!=|<=|>=|~=|<|>)\s*[a-zA-Z0-9.*+!_-]+"
+)
+
+
+def _declared_sdk(spec):
+    if not isinstance(spec, str) or len(spec) > 2048:
+        return None
+    requirement = spec.partition(";")[0].strip()
+    match = _REQUIREMENT.fullmatch(requirement)
+    if match and (not match[2] or all(_SPECIFIER.fullmatch(c.strip()) for c in match[2].split(","))):
+        return _PACKAGES.get(re.sub(r"[-_.]+", "-", match[1].lower()))
+    return None
+
+
+def _python_dependencies(path, text):
+    if path.name != "pyproject.toml":
+        for line, raw in enumerate(text.splitlines(), 1):
+            name = _declared_sdk(raw.partition("#")[0])
+            if name:
+                yield _sdk_signal(name, "dependency", line)
+        return
+    try:
+        doc = tomllib.loads(text)
+    except (ValueError, RecursionError):
+        yield "manifest", "Could not parse a Python project file as TOML", None
+        return
+    project = doc.get("project", {})
+    deps = project.get("dependencies", []) if isinstance(project, dict) else None
+    if not isinstance(deps, list) or not all(isinstance(item, str) for item in deps):
+        yield "manifest", "Could not read the Python project dependency list", None
+        return
+    for spec in deps:
+        name = _declared_sdk(spec)
+        if name:
+            yield _sdk_signal(name, "dependency")
+    poetry = doc
+    for field in ("tool", "poetry", "dependencies"):
+        poetry = poetry.get(field, {}) if isinstance(poetry, dict) else {}
+    if isinstance(poetry, dict):
+        for key, value in poetry.items():
+            if not (isinstance(value, str) and value.strip() or
+                    isinstance(value, dict) and value.get("version") and not value.get("optional")):
+                continue
+            name = _PACKAGES.get(re.sub(r"[-_.]+", "-", key.lower()))
+            if name:
+                yield _sdk_signal(name, "dependency")
+
+
 def _patterns(path, text):
-    if path.suffix == ".py":
+    ext = path.suffix.lower()
+    if ext == ".py":
         yield from _python_signals(text)
-    elif path.suffix in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"):
-        # Commented examples are common in starter projects. Scan each gap once.
-        offset, comment = 0, False
-        for match in _JS_IMPORT.finditer(text):
-            start = text.rfind("/*", offset, match.start())
-            end = text.rfind("*/", offset, match.start())
-            if start != end:
-                comment = start > end
-            offset = match.end()
-            if match[1] in _JS and not comment:
-                yield "sdk", _JS[match[1]] + " import pattern", text.count("\n", 0, match.start()) + 1
-                break
+    elif ext in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"):
+        found = set()
+        for match in _JS_TOKENS.finditer(text):
+            name = _JS.get(match["module"])
+            if name and name not in found:
+                yield _sdk_signal(name, "import pattern", text.count("\n", 0, match.start()) + 1)
+                found.add(name)
+            elif match["field"]:
+                for key in _js_data_groups(match["field"]):
+                    if key not in found:
+                        yield key, _FIELD_LABEL, text.count("\n", 0, match.start()) + 1
+                        found.add(key)
+    elif path.name == "pyproject.toml" or (ext == ".txt" and path.name.startswith("requirements")):
+        yield from _python_dependencies(path, text)
     elif path.name == "package.json":
         try:
             doc = json.loads(text)
         except (ValueError, RecursionError):
+            yield "manifest", "Could not parse a package manifest as JSON", None
             return
         if not isinstance(doc, dict):
+            yield "manifest", "Expected a JSON object in a package manifest", None
             return
         deps = doc.get("dependencies")
+        if "dependencies" in doc and not isinstance(deps, dict):
+            yield "manifest", "Could not read the package dependency list", None
         if isinstance(deps, dict):
             for key, name in _JS.items():
                 if isinstance(deps.get(key), str) and deps[key].strip():
-                    yield "sdk", name + " dependency", None
-                    break
+                    yield _sdk_signal(name, "dependency")
         if doc.get("private") is not True and isinstance(doc.get("name"), str) and doc["name"].strip():
             if "license" not in doc and "licenses" not in doc:
                 yield "package", "No license field in a named package manifest", None
+
+
+def classify_sample(text):
+    """Separate undecodable bytes from real text without joining adjacent tokens."""
+    clean, errors = re.subn(r"[\udc80-\udcff]", "\ufffd", text)
+    return clean, not errors and "\0" not in clean
 
 
 def collect_signals(signals, rel, text):
@@ -92,6 +222,17 @@ def collect_signals(signals, rel, text):
         return
     for key, label, line in _patterns(PurePosixPath(rel), text):
         signals.setdefault(key, (label, rel, line))
+        group = key.partition(":")[0]
+        if group in ("sdk", "dependency"):
+            signals.setdefault(group, (label, rel, line))
+
+
+def review_inventory(recon):
+    """Use the same source signals as Studio prompts without changing the publication scan."""
+    signals = recon.pop("review_signals", {})
+    recon["data_field_pattern_count"] = sum(key in _DATA_NAMES for key in signals)
+    recon["detected_ai_sdks"] = sorted(name for name in SDK_MARKERS
+                                      if "sdk:" + name in signals or "dependency:" + name in signals)
 
 
 def _location(path, line=None):
@@ -115,14 +256,17 @@ def project_review(recon, limited):
 
     matches = recon.get("secret_exposures", [])
     if matches:
-        paths = sorted({item["path"] for item in matches})
-        add("credentials", "review", "Check possible credentials",
-            f"Files matching a credential pattern: {len(paths)}. Values are hidden.",
-            "Check whether each match is a real credential or sample data before sharing files.",
-            *(_location(path) for path in paths[:3]))
+        from bootstrap.recon_lockfile_scanner import format_credential_finding
+        ev_text, act_text, refs = format_credential_finding(matches, _location)
+        add("credentials", "review", "Check possible credentials", ev_text, act_text, *refs)
 
     docs = [doc for doc in recon.get("policy_documents", []) if not doc["provider"]]
-    sdk, data = signals.get("sdk"), signals.get("data")
+    if "manifest" in signals:
+        label, path, _ = signals["manifest"]
+        add("manifest", "unknown", "Review the dependency file", label + ".",
+            "Check the file format and dependency list, then scan again.", _location(path))
+    sdk = signals.get("sdk") or signals.get("dependency")
+    data = next((cue for key, cue in signals.items() if key in _DATA_NAMES), None)
     for kind, label in (("privacy", "Privacy notice"), ("terms", "Terms of use")):
         relevant = [doc for doc in docs if doc["kind"] == kind]
         cue = sdk or (data if kind == "privacy" else None)
@@ -141,7 +285,14 @@ def project_review(recon, limited):
 
         best = min(relevant, key=lambda doc: (bool(missing(doc)), not doc["has_text"], len(missing(doc))), default=None)
         reason = f"{cue[0]} found. " if cue else ""
+        if sdk and not signals.get("sdk"):
+            reason += "The declaration alone does not show whether the package runs. "
         refs = [_location(*cue[1:])] if cue else []
+        if data and kind == "privacy":
+            if sdk:
+                refs.append(_location(*data[1:]))
+                reason += "Also found a possible personal data field. "
+            reason += "A field name alone cannot confirm data collection. "
         if best:
             refs.append(_location(best["path"]))
             needs = missing(best)
@@ -155,8 +306,8 @@ def project_review(recon, limited):
             state = "unknown" if incomplete or limited else "review"
             reason += f"No readable {label.lower()} identified in {scope}."
         if kind == "privacy":
-            action = ("Check what the AI feature sends, who receives it and whether the notice explains this."
-                      if sdk else "Compare the notice with the data collected and how long it is kept.")
+            action = ("Check whether the AI feature sends data, who receives it and what the notice explains."
+                      if sdk else "Check what data is collected, if any, and compare its use and retention with the notice.")
         else:
             action = ("Check how the terms describe AI features and use of generated content."
                       if sdk else "Confirm this is the version your users see.")
@@ -183,7 +334,7 @@ def project_review(recon, limited):
                        "No provenance marker detected in the media sample or its sidecar." if unmarked else
                        "A provenance marker was present in the sample or its sidecar.")
         else:
-            summary = f"Provenance markers found in {len(marked)} of {len(media)} media files."
+            summary = f"Found markers in samples or sidecars for {len(marked)} of {len(media)} media files."
             if errors:
                 summary += f" No marker detected in {len(unmarked)}. Incomplete samples: {len(errors)}."
         add("media", state, "Media sources", summary,

@@ -167,6 +167,12 @@ def cmd_profile(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
+    if args.format in ("oscal-1.1.2", "spdx-3.0.1"):
+        from bootstrap.schema_valid_exporters import export_oscal_1_1_2, export_spdx_3_0_1
+
+        doc = export_oscal_1_1_2(_ws()) if args.format == "oscal-1.1.2" else export_spdx_3_0_1(_ws())
+        print(json.dumps(doc, indent=2, sort_keys=True))
+        return 0
     print(json.dumps(EvidenceExporter(_ws()).export_artifact(args.format), indent=2, sort_keys=True))
     return 0
 

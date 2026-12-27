@@ -9,6 +9,7 @@ style and script by SHA-256 and no network. Conformity: NOT CLAIMED."""
 
 from __future__ import annotations
 
+import base64
 import importlib
 import re
 from typing import TYPE_CHECKING, Any
@@ -22,6 +23,7 @@ inferred_anger_or_yelling: bool = False
 
 KEY_ID_RE = re.compile(r"\A[0-9a-f]{32}\Z")
 AUDITOR_VERIFY_ROUTES: frozenset[str] = frozenset({"/api/auditor/verify-binder", "/api/auditor/verify-binder-pack"})
+EXPORT_FULL_PACK_ROUTE = "/api/auditor/export-full-pack"
 READINESS_DOCTOR_ROUTE = "/api/v1/readiness-doctor"
 OFFLINE_VERIFIER_ROUTE = "/api/auditor/offline-verifier.html"
 AUDITOR_GET_ROUTES: tuple[tuple[str, str], ...] = (("GET", READINESS_DOCTOR_ROUTE), ("GET", OFFLINE_VERIFIER_ROUTE))
@@ -75,6 +77,9 @@ def auditor_verify_post(studio: "CommandCenterStudio", route: str, payload: dict
     if pub is not None or kid is not None:
         out["pinned_key_source"] = "authority_pub" if pub is not None else "expected_key_id"
     if route == "/api/auditor/verify-binder":
+        # Only the workspace page requests the exact snapshot for its independent browser check.
+        if local and payload.get("include_local_zip") is True and not out.get("error"):
+            out["local_zip_b64"] = base64.b64encode(zip_bytes).decode("ascii")
         return studio._safe_json(sr._annotate_verdict(out, reason))
     return studio._safe_json({**out, "verification_status": binder_verification_status(out)})
 
@@ -109,7 +114,33 @@ def auditor_get(studio: "CommandCenterStudio", route: str) -> tuple[int, dict[st
     return None
 
 
+def export_full_pack_post(studio: "CommandCenterStudio", payload: dict[str, Any]) -> tuple[int, dict[str, str], bytes]:
+    """Explicit CSRF-protected full auditor ZIP including `WORM_CHAIN_SNAPSHOT.json` (never via GET)."""
+    from apps.autopilot.binder_inspection import studio_binder
+    from apps.autopilot.binder_templates import package_auditor_zip
+    from apps.autopilot.workspace_scope import load_saved_autopilot_settings
+    if payload.get("confirm_path_disclosure") is not True:
+        return _refusal(studio, "CONFIRM_PATH_DISCLOSURE_REQUIRED", 400)
+    saved = load_saved_autopilot_settings(studio.workspace_root)
+    if not (saved.get("configured") is True and saved.get("watch_scope") == "all_files"):
+        return _refusal(studio, "LIMITED_SCOPE_SNAPSHOT_FORBIDDEN", 409)
+    with studio_binder(studio.workspace_root) as (organizer, summary):
+        if (summary.get("scan_scope") or {}).get("mode") != "all_files":
+            return _refusal(studio, "LIMITED_SCOPE_SNAPSHOT_FORBIDDEN", 409)
+        raw = package_auditor_zip(organizer.binder_dir, organizer.fixes_dir, {**summary, "local_history_only": False})
+    hdrs = {
+        **studio._security_headers(),
+        "Content-Type": "application/zip",
+        "Content-Disposition": 'attachment; filename="compliahead_full_auditor_pack.zip"',
+        "Cache-Control": "no-store",
+    }
+    if payload.get("as_base64") is True:
+        return studio._safe_json({"ok": True, "bytes": len(raw), "binder_zip_b64": base64.b64encode(raw).decode("ascii")})
+    return 200, hdrs, raw
+
+
 __all__ = [
-    "AUDITOR_GET_ROUTES", "AUDITOR_VERIFY_ROUTES", "OFFLINE_VERIFIER_ROUTE", "READINESS_DOCTOR_ROUTE", "auditor_get", "auditor_verify_post",
-    "offline_verifier_csp", "offline_verifier_page", "pinning_from_payload", "readiness_doctor_report",
+    "AUDITOR_GET_ROUTES", "AUDITOR_VERIFY_ROUTES", "EXPORT_FULL_PACK_ROUTE", "OFFLINE_VERIFIER_ROUTE", "READINESS_DOCTOR_ROUTE",
+    "auditor_get", "auditor_verify_post", "export_full_pack_post", "offline_verifier_csp", "offline_verifier_page",
+    "pinning_from_payload", "readiness_doctor_report",
 ]

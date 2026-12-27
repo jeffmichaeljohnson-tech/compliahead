@@ -445,10 +445,33 @@ class TestAutopilotHttp(_StudioCase):
         original = path.read_bytes()
         path.write_bytes(original + b" ")
         try:
-            doc = self.live.get("/api/autopilot/deliverable?id=" + name)[1]
+            code, doc = self.live.get("/api/autopilot/deliverable?id=" + name)
+            self.assertEqual((code, doc["error"]), (409, "BINDER_CHANGED"))
             self.assertFalse(doc["digest_matches_manifest"])
+            self.assertNotIn("text", doc)
+            other = self.live.get("/api/autopilot/deliverable?id=other.json")
+            self.assertEqual(other[0], 409)
+            self.assertNotIn("digest_matches_manifest", other[1])
         finally:
             path.write_bytes(original)
+
+    def test_preview_and_copy_require_the_staged_revision_from_the_scan(self) -> None:
+        fixes = self.live.get("/api/autopilot/status")[1]["organizer"]["staged_fixes"]
+        fix = next(row for row in fixes if not row["applied"])
+        target = next(p for p in self.ws.rglob(fix["filename"]) if p.parent.name == "staged_fixes")
+        before = target.read_bytes()
+        changed = before + b"other revision"
+        try:
+            target.write_bytes(changed)
+            get = self.live.get("/api/autopilot/fix-preview?id=" + fix["fix_id"])
+            post = self.live.post("/api/autopilot/apply-fix", {
+                "id": fix["fix_id"], "expected_sha256": hashlib.sha256(changed).hexdigest()})
+            for code, data in (get, post):
+                self.assertEqual((code, data.get("error")), (409, "STAGED_FIX_CHANGED_SINCE_SCAN"))
+                self.assertNotIn("unified_diff", data)
+            self.assertFalse((target.parent.parent / "applied_fixes" / target.name).exists())
+        finally:
+            target.write_bytes(before)
 
     def test_single_fix_preview_compare_and_swap_then_apply(self) -> None:
         fixes = self.live.get("/api/autopilot/status")[1]["organizer"]["staged_fixes"]

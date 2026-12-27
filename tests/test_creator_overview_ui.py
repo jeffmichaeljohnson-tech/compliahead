@@ -17,7 +17,7 @@ class OverviewUITests(unittest.TestCase):
         self.assertNotIn("showDirectoryPicker", source)
         self.assertNotIn("EXTRA_FOLDERS", source)
         self.assertIn('first_scope: scope', source)
-        self.assertIn('stData.can_start_scan !== true', source)
+        self.assertRegex(source, r'byId\("first-scan"\)\.hidden\s*=\s*\w+\??\.can_start_scan\s*!==\s*true\b')
         self.assertIn('id="overview-stamp" role="status"', page)
 
     @unittest.skipUnless(shutil.which("node"), "Node required for client tests")

@@ -5,8 +5,10 @@ CompliAhead Phase 6 Pillar 4: Brand Trademark Clearance, Confusable Homoglyphs &
 from __future__ import annotations
 
 import json
+import os
 import plistlib
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -84,10 +86,49 @@ class TrademarkClearanceContract:
     def to_dict(self) -> dict[str, Any]:
         return {
             "cleared": self.cleared,
+            "legal_clearance": "NOT_PERFORMED",
             "engine_mode": self.engine_mode,
             "inspected_brand_surfaces": list(self.inspected_brand_surfaces),
             "findings": list(self.findings),
         }
+
+
+def load_local_protected_marks(workspace_root: Path | None) -> tuple[str, ...]:
+    """Load optional local protected marks from `<ws>/.nomos42_data/trademarks/local_corpus.json` (no symlinks, bounded read)."""
+    if workspace_root is None:
+        return ()
+    ws = Path(workspace_root)
+    d1, d2 = ws / ".nomos42_data", ws / ".nomos42_data" / "trademarks"
+    corpus = d2 / "local_corpus.json"
+    for p in (d1, d2, corpus):
+        try:
+            if stat.S_ISLNK(p.lstat().st_mode):
+                return ()
+        except OSError:
+            return ()
+    try:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(corpus, flags), "rb") as fh:
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                return ()
+            raw_bytes = fh.read(262_145)
+        if len(raw_bytes) > 262_144:
+            return ()
+        parsed = json.loads(raw_bytes.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return ()
+    raw_items = parsed if isinstance(parsed, list) else (parsed.get("marks") if isinstance(parsed, dict) else None)
+    if not isinstance(raw_items, list):
+        return ()
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw_items[:2000]:
+        if isinstance(item, str):
+            val = item.strip()
+            if val and len(val) <= 80 and val.casefold() not in seen:
+                seen.add(val.casefold())
+                out.append(val)
+    return tuple(out)
 
 
 def extract_brand_surfaces(workspace_files: dict[str, str] | Path) -> list[dict[str, str]]:
@@ -170,6 +211,11 @@ def evaluate_brand_trademark_clearance_typed(
 ) -> TrademarkClearanceContract:
     """Run full brand-surface clearance returning a frozen TrademarkClearanceContract (F10, F13, F20)."""
     backends = _probe_optional_backends()
+    if isinstance(workspace_files, Path) and protected_marks is DEFAULT_PROTECTED_AI_MARKS:
+        extra = load_local_protected_marks(workspace_files)
+        if extra:
+            seen_marks = {m.casefold() for m in DEFAULT_PROTECTED_AI_MARKS}
+            protected_marks = DEFAULT_PROTECTED_AI_MARKS + tuple(m for m in extra if m.casefold() not in seen_marks)
     surfaces = extract_brand_surfaces(workspace_files)
     findings: list[dict[str, Any]] = []
 

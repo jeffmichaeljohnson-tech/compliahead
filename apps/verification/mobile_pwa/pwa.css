@@ -1,18 +1,35 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
 body {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   background: #0F2433;
   color: #FFFFFF;
   margin: 0;
-  padding: 20px;
+  padding: 16px;
+  overflow-x: hidden;
 }
 main {
+  width: 100%;
   max-width: 540px;
   margin: 0 auto;
   border: 1px solid #254A67;
   border-radius: 16px;
-  padding: 24px;
+  padding: 20px;
   background: #153044;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  overflow-wrap: anywhere;
+}
+#challenge-summary {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+#challenge-summary code,
+pre code {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 h1 {
   font-family: "Plus Jakarta Sans", "Inter", sans-serif;

@@ -22,7 +22,7 @@
     },
     {
       "name": "vet_brand_trademark_ipa",
-      "description": "Runs 21-feature IPA phonetic + homoglyph + Class 9/42 trademark clearance on candidate app/brand names.",
+      "description": "Runs offline 21-feature IPA phonetic & homoglyph Class 9/42 pre-check on candidate app/brand names (not legal clearance).",
       "readOnlyHint": true
     },
     {

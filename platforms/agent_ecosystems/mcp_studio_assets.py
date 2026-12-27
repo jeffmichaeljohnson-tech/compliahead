@@ -198,36 +198,30 @@ def readiness_summary(workspace_root: Path) -> dict[str, Any]:
 OPENAI_APPS_CHALLENGE_TOKEN: str = "openai-verification-token-compliahead-2026"
 STUDIO_URL: str = "http://localhost:8432/"
 
-_STUDIO_CSS: str = (
-    "body{background:#090d16;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:1.5rem;margin:0}"
-    ".card{background:#111827;border:1px solid #334155;border-radius:8px;padding:1rem;margin-bottom:1rem}"
-    ".tag{display:inline-block;padding:.25rem .5rem;border-radius:4px;font-weight:600;font-size:.85rem;background:#1e293b;color:#cbd5e1}"
-    ".lock-uri{color:#38bdf8;font-family:monospace;text-decoration:none;margin-left:.5rem}"
-    ".btn{background:#1D5CFF;color:#FFFFFF;border:none;padding:.6rem 1.2rem;border-radius:6px;font-weight:700;cursor:pointer}"
-    ".btn:hover{background:#38bdf8}#diagResult{margin-top:1rem}"
-)
-# The page holds no check results: the button shows where live results come from (the text used to report a static "verified").
-_STUDIO_JS: str = ("document.getElementById('chkBtn').addEventListener('click',function(){document.getElementById('diagResult').textContent="
-                   "'This page runs no checks. Call the check_compliance_gaps tool from your MCP client for live results. Conformity: NOT CLAIMED';});")
+_STUDIO_CSS: str = ("body{background:#070708;color:#f5f5f7;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;padding:1.25rem;margin:0;letter-spacing:-0.011em}.card{background:#111113;border:1px solid rgba(255,255,255,0.075);border-radius:12px;padding:1rem;margin-bottom:1rem}.tag{display:inline-block;padding:.2rem .5rem;border-radius:6px;font-weight:600;font-size:.8rem;background:#1c1c21;color:#b4b4be}.lock-uri{color:#b4b4be;font-family:'JetBrains Mono',ui-monospace,monospace;text-decoration:none;margin-left:.5rem}.actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}.btn{background:#1c1c21;color:#f5f5f7;border:none;padding:.55rem .9rem;border-radius:8px;font-weight:600;cursor:pointer}.btn:hover{background:#26262c}.btn-primary{background:#f2f2f4;color:#09090b}#diagResult{margin-top:1rem;white-space:pre-wrap;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:.8rem;color:#b4b4be}")
+# Skybridge JSON-RPC 2.0 host bridge: standalone mode runs no checks and reports the exact tool to invoke.
+_STUDIO_JS: str = (
+    "(function(){var out=document.getElementById('diagResult'),seq=1,emb=window.parent&&window.parent!==window,allow=[window.location.origin,'https://chatgpt.com','https://chat.openai.com','https://claude.ai'],origin=window.location.origin;"
+    "if(document.referrer){try{var ref=new URL(document.referrer).origin;if(allow.indexOf(ref)!==-1)origin=ref;}catch(_){}}"
+    "function callTool(name){if(emb){window.parent.postMessage({jsonrpc:'2.0',id:++seq,method:'tools/call',params:{name:name,arguments:{}}},origin);out.textContent='Requested '+name+' via host bridge. Conformity: NOT CLAIMED';}"
+    "else{out.textContent='This page runs no checks. Call the '+name+' tool from your MCP client for live results. Conformity: NOT CLAIMED';}}"
+    "window.addEventListener('message',function(ev){if(emb&&ev.source===window.parent&&ev.origin===origin&&allow.indexOf(ev.origin)!==-1&&ev.data&&ev.data.jsonrpc==='2.0')out.textContent=JSON.stringify(ev.data,null,2);});"
+    "if(emb)window.parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/initialize',params:{protocolVersion:'2025-03-26',clientInfo:{name:'compliahead-studio-widget',version:'23.16.2'}}},origin);"
+    "document.getElementById('chkBtn').addEventListener('click',function(){callTool('check_compliance_gaps');});"
+    "document.querySelectorAll('[data-mcp-tool]').forEach(function(b){b.addEventListener('click',function(){callTool(b.getAttribute('data-mcp-tool'));});});})();")
 _STYLE_HASH_B64: str = base64.b64encode(hashlib.sha256(_STUDIO_CSS.encode("utf-8")).digest()).decode("ascii")
 _SCRIPT_HASH_B64: str = base64.b64encode(hashlib.sha256(_STUDIO_JS.encode("utf-8")).digest()).decode("ascii")
-STUDIO_CSP: str = (f"default-src 'self'; script-src 'self' 'sha256-{_SCRIPT_HASH_B64}'; style-src 'self' 'sha256-{_STYLE_HASH_B64}'; "
-                   "object-src 'none'; frame-ancestors 'none'")
+STUDIO_CSP: str = f"default-src 'self'; script-src 'self' 'sha256-{_SCRIPT_HASH_B64}'; style-src 'self' 'sha256-{_STYLE_HASH_B64}'; object-src 'none'; frame-ancestors 'none'"
 API_CSP: str = "default-src 'none'; frame-ancestors 'none'"
-_STUDIO_FRAMEWORKS: tuple[tuple[str, str], ...] = (
-    ("ISO 42001", "Statement of Applicability and AIMS controls"), ("EU AI Act", "High-risk diagnostics and prEN 18286 QMS"),
-    ("GDPR", "Art. 17 envelope-encrypted key-shredding and Art. 30 RoPA"), ("NIST AI RMF", "GOVERN, MAP, MEASURE and MANAGE (72 subcategories)"),
-    ("C2PA / ISCC", "Provenance tracking"))
+_STUDIO_FRAMEWORKS: tuple[tuple[str, str], ...] = (("ISO 42001", "Statement of Applicability and AIMS controls"), ("EU AI Act", "High-risk diagnostics and prEN 18286 QMS"), ("GDPR", "Art. 17 envelope-encrypted key-shredding and Art. 30 RoPA"), ("NIST AI RMF", "GOVERN, MAP, MEASURE and MANAGE (72 subcategories)"), ("C2PA / ISCC", "Provenance tracking"))
 STUDIO_HTML: str = (
-    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-    f"<title>CompliAhead Compliance Studio</title><style>{_STUDIO_CSS}</style></head><body>"
-    "<h2>CompliAhead Studio</h2><p>AI compliance gap diagnostics</p>"
-    '<div class="card"><h3>Frameworks the checks cover</h3><p>A capability list, not an assessment result.</p>'
+    f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>CompliAhead Compliance Studio</title><style>{_STUDIO_CSS}</style></head><body>'
+    '<h2>CompliAhead Studio</h2><p>AI compliance gap diagnostics</p><p class="tag">Conformity: NOT CLAIMED</p><div class="card"><h3>Frameworks the checks cover</h3><p>A capability list, not an assessment result.</p>'
     + "".join(f'<p><span class="tag">{name}</span> {text}</p>' for name, text in _STUDIO_FRAMEWORKS)
     + '<p><span class="tag">Stage-2 Local Lock</span><a class="lock-uri" href="compliahead://bootstrap">compliahead://bootstrap</a></p></div>'
-    '<button id="chkBtn" class="btn">How to run gap diagnostics</button>'
-    f'<div id="diagResult"></div><script>{_STUDIO_JS}</script></body></html>'
-)
+    '<div class="actions"><button id="chkBtn" class="btn btn-primary">How to run gap diagnostics</button>'
+    '<button type="button" class="btn" data-mcp-tool="get_readiness_summary">Readiness summary</button>'
+    f'<button type="button" class="btn" data-mcp-tool="check_brand_alignment">Brand alignment</button></div><div id="diagResult"></div><script>{_STUDIO_JS}</script></body></html>')
 
 
 def get_mcp_apps_tools_spec(ui_uri: str) -> list[dict[str, Any]]:
@@ -245,7 +239,7 @@ def get_mcp_apps_tools_spec(ui_uri: str) -> list[dict[str, Any]]:
             ("run_compliance_check", "Scans code/prompt/manifest text across all 20 compliance surfaces (PolicyGate).", ro_ann, read_meta,
              obj({"content_text": s, "target_path": s, "tool_name": {"type": "string", "maxLength": 128, "description": "Optional originating tool identifier"}}, ("content_text",))),
             ("start_compliance_questionnaire", f"Returns the 6-slide CompliAhead v1.0 onboarding flow (Slide 6: completion preview + GET /api/autopilot/binder.zip) at {STUDIO_URL}, the 6-phase discovery questionnaire, and the optional Founder's beliefs modes by Jeffrey Michael Johnson.", ro_ann, ui_meta, obj({})),
-            ("vet_brand_trademark_ipa", "Runs 21-feature IPA phonetic + homoglyph + Class 9/42 trademark clearance on candidate app/brand names.", ro_ann, read_meta, obj({"candidate_name": s}, ("candidate_name",))),
+            ("vet_brand_trademark_ipa", "Runs offline 21-feature IPA phonetic & homoglyph Class 9/42 pre-check on candidate app/brand names (not legal clearance).", ro_ann, read_meta, obj({"candidate_name": s}, ("candidate_name",))),
             ("verify_publish_readiness", "Evaluates 7-gate publishing readiness for a target command (git push, vercel --prod, npm publish, etc.).", ro_ann, read_meta, obj({"target_command": s})),
             ("compliahead_autopilot_binder", "Synthesizes or retrieves the live 24/7 Audit Binder (GDPR RoPA, SPDX 3.0.1 AI-SBOM, ISO 42001 SoA, EU AI Act Annex IV, NIST OSCAL) and staged auto-fixes.", rw_ann, ui_with(sec_rw),
              obj({"refresh": {"type": "boolean"}, "apply_fixes": {"type": "boolean"}})),

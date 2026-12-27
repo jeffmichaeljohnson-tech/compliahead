@@ -117,11 +117,12 @@
         );
       });
       notes.forEach((n) => {
+        const rules = Array.isArray(n.rule_ids) ? n.rule_ids.join(', ') : (n.rule_id || 'Compliance item');
         appendAlertCard(
           alertsBox,
-          'Notify-Only · ' + (n.title || n.rule_id || 'Compliance Notice'),
-          (n.why_it_matters || '') + (n.how_to_fix ? ' Fix: ' + n.how_to_fix : ''),
-          (n.standard_ref || 'Compliance Alert') + ' · Workflow not blocked'
+          'Notify Only · ' + (n.title || rules),
+          n.why_it_matters || (n.count ? n.count + ' item(s) logged during push. Open Studio (/studio?view=organizer) to remediate.' : 'Logged in WORM audit ledger.'),
+          n.standard_ref || 'WORM Advisory Log'
         );
       });
       setHidden(alertsBox, blocks.length === 0 && notes.length === 0);

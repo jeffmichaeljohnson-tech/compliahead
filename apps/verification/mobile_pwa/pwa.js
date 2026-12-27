@@ -303,9 +303,11 @@
       return;
     }
 
+    const hasGesture = Boolean(visualEvidence && visualEvidence.gesture_evidence);
+    const livenessPath = (visualEvidence && hasGesture) ? "CAMERA_MULTIMODAL" : signals.LIVENESS_PATH;
     const quorumReq = {
       challenge_b64url: activeChallenge.challenge_b64url,
-      liveness_path: signals.LIVENESS_PATH,
+      liveness_path: livenessPath,
       ticket_id: activeChallenge.ticket_id || "",
       human_dwell_ms: realDwellMs,
       webauthn_assertion: webauthnAssertion,
@@ -313,7 +315,7 @@
       observed_orb_track: orbTrack
     };
     if (visualEvidence) {
-      quorumReq.visual_evidence = visualEvidence;
+      quorumReq.visual_evidence = Object.assign({}, visualEvidence, { observed_orb_track: orbTrack });
     }
 
     try {

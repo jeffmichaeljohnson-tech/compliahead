@@ -69,6 +69,28 @@
     if (count) count.textContent = data.runnable_count + " runnable of " + data.count + " exported callables";
     const scope = byId("shield-lab-scope");
     if (scope) scope.textContent = data.result_scope;
+    const shieldsGrid = byId("solopreneur-shields-grid");
+    if (shieldsGrid && !shieldsGrid.children.length) {
+      try {
+        const res = await post("/api/shield-studio", { candidate_brand: "CompliAhead" });
+        const rows = res.data && res.data.solopreneur_shields && res.data.solopreneur_shields.shields;
+        if (Array.isArray(rows)) {
+          rows.forEach(function (s) {
+            const card = document.createElement("div");
+            card.className = "card shield-mini-card";
+            const t = document.createElement("div");
+            t.className = "shield-mini-title";
+            t.textContent = String(s.shield || "").toUpperCase();
+            const st = document.createElement("div");
+            st.className = "shield-mini-status";
+            st.textContent = s.status || "PROTECTED";
+            card.appendChild(t);
+            card.appendChild(st);
+            shieldsGrid.appendChild(card);
+          });
+        }
+      } catch (_) {}
+    }
   }
 
   async function runShield(btn) {
@@ -103,11 +125,25 @@
 
   async function handleRpcMessage(ev) {
     const frame = byId("mcp-widget-embed");
-    if (!frame || ev.source !== frame.contentWindow || ev.origin !== window.location.origin) return;
+    if (!frame || !frame.contentWindow || ev.source !== frame.contentWindow || ev.origin !== window.location.origin) return;
     const msg = ev.data;
     if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") return;
     const log = byId("mcp-rpc-log");
     if (log) log.textContent = "-> " + JSON.stringify(msg) + "\n";
+    if (msg.method === "ui/initialize") {
+      const reply = {
+        jsonrpc: "2.0",
+        id: msg.id ?? null,
+        result: {
+          protocolVersion: "2025-03-26",
+          hostCapabilities: { tools: true },
+          hostInfo: { name: "CompliAhead Studio", version: "23.16.2" }
+        }
+      };
+      if (log) log.textContent += "<- " + JSON.stringify(reply);
+      ev.source.postMessage(reply, ev.origin);
+      return;
+    }
     if (msg.method.indexOf("ui/") === 0) {
       if (log) log.textContent += "<- not forwarded: host-side ui/ method";
       return;

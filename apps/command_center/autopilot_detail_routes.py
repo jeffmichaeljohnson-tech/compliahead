@@ -17,7 +17,10 @@ from apps.autopilot.os_service import (
     ALLOWED_CLOUD_SCOPES, ALLOWED_CPU_MODES, ALLOWED_WATCH_SCOPES,
     get_autopilot_service_state, persist_autopilot_state,
 )
-from apps.autopilot.workspace_scope import ALLOWED_REGIONS, ScanUnavailable, check_scan_folders, normalize_selected_folders
+from apps.autopilot.workspace_scope import (
+    ALLOWED_REGIONS, MAX_FOLDER_PATH_CHARS, MAX_SELECTED_FOLDERS,
+    ScanUnavailable, check_scan_folders, normalize_selected_folders,
+)
 from bootstrap import policy_review
 from bootstrap.brand_loader import resolve_workspace_data_dir
 from bootstrap.covenant_core_values import verify_human_ai_covenant
@@ -38,7 +41,6 @@ ONBOARDING_ENUMS: dict[str, tuple[str, ...]] = {
     "core_values_mode": ("founder_default", "customize_sections", "bring_your_own", "statutory_floor_only"),
     "scene": ("glacier", "midnight", "graphite"),
 }
-MAX_DRAFT_FOLDERS = 32
 
 
 def _draft_path(workspace_root: Path) -> Path:
@@ -58,15 +60,9 @@ def resolve_existing_fim_key_path(workspace_root: Path) -> Path:
 
 
 def _unsigned_covenant(reason: str) -> dict[str, Any]:
-    return {
-        "signed": False,
-        "status": reason,
-        "verification_reason": reason,
-        "covenant_model": "95_5_HUMAN_AI_COMPLIANCE_COVENANT",
-        "covenant_payload_sha256": "",
-        "core_values_mode": "",
-        "accountable_human_name": "",
-    }
+    return {"signed": False, "status": reason, "verification_reason": reason,
+            "covenant_model": "95_5_HUMAN_AI_COMPLIANCE_COVENANT", "covenant_payload_sha256": "",
+            "core_values_mode": "", "accountable_human_name": ""}
 
 
 def load_covenant_status(workspace_root: Path) -> dict[str, Any]:
@@ -167,6 +163,8 @@ def validate_onboarding_draft(raw: Any) -> tuple[dict[str, Any] | None, str]:
         if not isinstance(regions, list) or any(str(r) not in ALLOWED_REGIONS for r in regions):
             return None, "INVALID_REGIONS"
         out["regions"] = [r for r in ALLOWED_REGIONS if r in {str(x) for x in regions}]
+    from apps.command_center.onboarding_bootstrap_bridge import _validate_onboarding_draft_extras as _ve
+    _ve(raw, out)
     if "cloud_scopes" in raw:
         scopes = raw["cloud_scopes"]
         if not isinstance(scopes, list) or any(str(s) not in ALLOWED_CLOUD_SCOPES for s in scopes):
@@ -174,7 +172,9 @@ def validate_onboarding_draft(raw: Any) -> tuple[dict[str, Any] | None, str]:
         out["cloud_scopes"] = sorted({str(s) for s in scopes})
     if "selected_folders" in raw:
         folders = raw["selected_folders"]
-        if not isinstance(folders, list) or len(folders) > MAX_DRAFT_FOLDERS or any(not isinstance(f, str) or len(f) > 240 for f in folders):
+        if not isinstance(folders, list) or len(folders) > MAX_SELECTED_FOLDERS or any(
+            not isinstance(f, str) or len(f) > MAX_FOLDER_PATH_CHARS for f in folders
+        ):
             return None, "INVALID_SELECTED_FOLDERS"
         out["selected_folders"] = list(folders)
     for key in ("always_on", "auto_stage_fixes", "beliefs_enabled", "v5_setup_completed"):
@@ -200,8 +200,12 @@ def dispatch_autopilot_detail_get(
             with studio_binder(studio.workspace_root) as (organizer, _):
                 code, body = inspect(organizer, item_id)
         except ScanUnavailable as error:
-            return studio._safe_json({"error": str(error)}, 409)
+            mismatch = route.endswith("/deliverable") and item_id == error.changed_report
+            return studio._safe_json({"error": str(error), **({"digest_matches_manifest": False} if mismatch else {})}, 409)
         return studio._safe_json(body, code)
+    from apps.command_center.onboarding_bootstrap_bridge import dispatch_bridge_get
+    if (bridged := dispatch_bridge_get(studio, route, qs)) is not None:
+        return bridged
     if route == "/api/autopilot/onboarding-state":
         return studio._safe_json({"ok": True, "onboarding_state": load_onboarding_draft(studio.workspace_root)})
     return None
@@ -277,6 +281,9 @@ def dispatch_autopilot_detail_post(
     studio: "CommandCenterStudio", route: str, payload: dict[str, Any]
 ) -> tuple[int, dict[str, str], bytes] | None:
     ws = studio.workspace_root
+    from apps.command_center.onboarding_bootstrap_bridge import dispatch_bridge_post
+    if (bridged := dispatch_bridge_post(studio, route, payload)) is not None:
+        return bridged
     if route == "/api/autopilot/apply-fixes":
         try:
             with studio_binder(ws) as (organizer, _):
@@ -338,12 +345,5 @@ def dispatch_autopilot_detail_post(
     return None
 
 
-__all__ = [
-    "dispatch_autopilot_detail_get",
-    "dispatch_autopilot_detail_post",
-    "load_covenant_status",
-    "load_onboarding_draft",
-    "merge_and_save_onboarding_draft",
-    "resolve_existing_fim_key_path",
-    "validate_onboarding_draft",
-]
+__all__ = ["dispatch_autopilot_detail_get", "dispatch_autopilot_detail_post", "load_onboarding_draft",
+           "merge_and_save_onboarding_draft", "validate_onboarding_draft", "load_covenant_status", "resolve_existing_fim_key_path"]

@@ -129,18 +129,19 @@ def _c2pa_trust_anchors() -> tuple[bytes, str]:
 
 
 def inspect_media_bytes(raw: bytes, filename: str, sidecar: Any = None) -> dict[str, Any]:
-    """Hash media, look for C2PA markers, and check a sidecar's (object or JSON text) `signer_cert_pem` chain against
-    `COMPLIAHEAD_C2PA_TRUST_ANCHORS_PEM`. A marker or a verified chain is not a validated COSE signature, so `signature_validated` stays False."""
-    out = {"filename": filename[:128], "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "markers_found": [name for name, marker in C2PA_MARKERS if marker in raw],
-           "signature_validated": False, "scope": "Byte-marker detection and optional signer X.509 chain check only. No COSE claim signature validation is performed."}
-    try:
-        side = json.loads(sidecar) if isinstance(sidecar, str) and len(sidecar) <= 4 * MAX_PEM_BYTES else sidecar
-    except ValueError:
-        side = None
-    if isinstance(side, dict) and isinstance(side.get("signer_cert_pem"), str):
-        anchors, reason = _c2pa_trust_anchors()
-        pki = verify_c2pa_certificate_chain(side["signer_cert_pem"], str(side.get("chain_cert_pem") or ""), anchors) if anchors else {"pki_chain_verified": False, "pki_reason": reason}
-        out.update({"pki_chain_verified": pki["pki_chain_verified"] is True, "pki_reason": str(pki["pki_reason"])})
+    """Hash media, verify C2PA 2.1 JUMBF/COSE_Sign1/data hashes when present, and optionally check sidecar X.509 chain."""
+    from apps.verification.c2pa_jumbf_parser import verify_c2pa_media
+    anchors, reason = _c2pa_trust_anchors()
+    c2pa = verify_c2pa_media(raw, trust_anchors_pem=anchors, trust_anchors_reason=reason)
+    scope = "C2PA 2.1 JUMBF, COSE_Sign1, data hash, and claim assertion hash verification performed." if c2pa["jumbf_present"] else "Byte-marker detection and optional signer X.509 chain check only. No COSE claim signature validation is performed."
+    out: dict[str, Any] = {**c2pa, "filename": filename[:128], "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "markers_found": [n for n, m in C2PA_MARKERS if m in raw], "scope": scope}
+    if not c2pa["jumbf_present"]:
+        out.pop("pki_chain_verified", None); out.pop("pki_reason", None)
+        try: side = json.loads(sidecar) if isinstance(sidecar, str) and len(sidecar) <= 4 * MAX_PEM_BYTES else sidecar
+        except ValueError: side = None
+        if isinstance(side, dict) and isinstance(side.get("signer_cert_pem"), str):
+            pki = verify_c2pa_certificate_chain(side["signer_cert_pem"], str(side.get("chain_cert_pem") or ""), anchors) if anchors else {"pki_chain_verified": False, "pki_reason": reason}
+            out.update({"pki_chain_verified": pki["pki_chain_verified"] is True, "pki_reason": str(pki["pki_reason"])})
     return out
 
 
@@ -315,6 +316,9 @@ def dispatch_surface_post(
     if route == "/api/shield-lab/run":
         code, body = run_shield(str(payload.get("shield", ""))[:96], payload.get("args"))
         return studio._safe_json(body, code)
+    if route == "/api/auditor/export-full-pack":
+        from apps.command_center.auditor_surface_helpers import export_full_pack_post
+        return export_full_pack_post(studio, payload)
     if route in AUDITOR_VERIFY_ROUTES:  # `authority_pub` / `expected_key_id` forwarded; malformed -> 400
         try:
             return auditor_verify_post(studio, route, payload)

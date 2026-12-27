@@ -110,10 +110,11 @@ def _autofix_items(
     vdbs = ", ".join(recon.get("detected_vector_dbs", [])) or "none detected"
     items: list[dict[str, str]] = []
     md_blockers, sql_blockers = blocker_notes_markdown(recon, pub), blocker_notes_sql(recon, pub)
-    if regions_cover_eu(regions):
+    if regions_cover_eu(regions) or regions_cover_us(regions):
+        eu_covered = regions_cover_eu(regions)
         items.append({
             "fix_id": "FIX_PRIVACY_SYNC", "title": "Privacy disclosure template", "filename": "PRIVACY_AI_DISCLOSURE_SYNC.md",
-            "standard": "GDPR Art. 13 & ISO 27701",
+            "standard": "GDPR Art. 13 & ISO 27701" if eu_covered else "US State Privacy (CCPA/CPRA) & ISO 27701",
             "content": (
                 "## Draft for review before use\n"
                 f"- Possible AI SDKs: `{sdks}`\n- Vector / Embedding Stores: `{vdbs}`\n"
@@ -122,7 +123,7 @@ def _autofix_items(
         })
         items.append({
             "fix_id": "FIX_TERMS_ART50", "title": "AI transparency template", "filename": "TERMS_TRANSPARENCY_CLAUSE.md",
-            "standard": "EU AI Act Art. 50",
+            "standard": "EU AI Act Art. 50" if eu_covered else "US AI Transparency & Disclosure",
             "content": (
                 "## Draft transparency checklist\n"
                 f"- Review these SDK matches: `{sdks}`. Confirm whether and how the product uses AI.\n"
@@ -182,7 +183,7 @@ def build_binder_manifest(
     now_iso: str, elapsed_ms: float, worker_threads: int, recon: dict[str, Any], regions: list[str],
     scope: dict[str, Any], limited: bool, auto_stage_fixes: bool, binder_items: list[dict[str, Any]],
     excluded: list[str], fixes: list[dict[str, Any]], local_review_sources: dict[str, Any] | None = None,
-    report_format: str = FORMAT, local_history_only: bool = True,
+    report_format: str = FORMAT, local_history_only: bool = True, scan_epoch: int | None = None,
 ) -> dict[str, Any]:
     """Assemble fail-closed publish readiness summary and organizer manifest."""
     pub_doc = pub if isinstance(pub, dict) else {}
@@ -199,7 +200,7 @@ def build_binder_manifest(
         "policy_inventory": inventory, "local_review_sources": {} if local_review_sources is None else local_review_sources,
         "publish_readiness_summary": pub_summary, "scan_evidence": evidence,
         "total_count": total, "completion_percent": percent,
-        "last_organized_iso": now_iso, "last_organized_epoch": int(time.time()),
+        "last_organized_iso": now_iso, "last_organized_epoch": int(time.time()) if scan_epoch is None else int(scan_epoch),
         "elapsed_ms": elapsed_ms, "cpu_threads_used": worker_threads,
         "detected_stack": {"project_mode": recon.get("project_mode", "BROWNFIELD"),
                            "ai_sdks": recon.get("detected_ai_sdks", []),

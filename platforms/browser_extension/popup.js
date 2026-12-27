@@ -14,6 +14,8 @@ const STUDIO_DOMAINS = [
 const PROTECTED_TAB_LABEL = "Protected / Restricted Tab";
 const IDLE_TAB_LABEL = "Standard Tab (Idle)";
 const COMPLIANCE_STORAGE_KEY = "compliahead_compliance_mode";
+const STUDIO_PORT_STORAGE_KEY = "compliahead_studio_port";
+const DEFAULT_STUDIO_PORT = 8432;
 const VALID_EXT_MODES = Object.freeze(["skip", "shield", "builder", "enterprise", "emergency"]);
 const EXT_MODE_LABELS = Object.freeze({
   skip: "SKIP (NOTIFY-ONLY)",
@@ -182,7 +184,42 @@ async function initPopupUi(doc) {
 
   const changeModeBtn = doc.getElementById("btnChangeExtMode");
   const promptEl = doc.getElementById("extCompliancePrompt");
+  const portInput = doc.getElementById("extStudioPort");
   const storage = extApi && extApi.storage && extApi.storage.local;
+  const applyStudioPort = (raw) => {
+    const rawStr = String(raw ?? "").trim();
+    const num = /^\d{4,5}$/.test(rawStr) ? Number.parseInt(rawStr, 10) : DEFAULT_STUDIO_PORT;
+    const validPort = Number.isInteger(num) && num >= 1024 && num <= 65535 ? num : DEFAULT_STUDIO_PORT;
+    if (portInput) portInput.value = String(validPort);
+    const origin = `http://localhost:${validPort}`;
+    const links = [
+      ["openStagedFixes", `${origin}/?view=organizer`],
+      ["openC2paSandbox", `${origin}/sandbox/c2pa-media`],
+      ["openOsLayerGuardian", `${origin}/os-layer`],
+    ];
+    for (const [id, href] of links) {
+      const el = doc.getElementById(id);
+      if (el) el.setAttribute("href", href);
+    }
+    return validPort;
+  };
+  if (portInput) {
+    portInput.addEventListener("change", async () => {
+      const validPort = applyStudioPort(portInput.value);
+      if (storage && typeof storage.set === "function") {
+        try { await storage.set({ [STUDIO_PORT_STORAGE_KEY]: validPort }); } catch (_) {}
+      }
+      announceStatus(statusEl, `Studio links updated to localhost:${validPort}.`);
+    });
+  }
+  if (storage && typeof storage.get === "function") {
+    try {
+      const pRes = await storage.get({ [STUDIO_PORT_STORAGE_KEY]: DEFAULT_STUDIO_PORT });
+      applyStudioPort(pRes && pRes[STUDIO_PORT_STORAGE_KEY]);
+    } catch (_) {
+      applyStudioPort(DEFAULT_STUDIO_PORT);
+    }
+  }
   let saving = false;
   function showChooser(open) {
     if (promptEl) promptEl.hidden = !open;

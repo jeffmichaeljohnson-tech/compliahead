@@ -18,25 +18,32 @@ const files = ['05_NIST_OSCAL_CONTINUOUS_ASSESSMENT.json','02_AI_SBOM_SPDX3.json
                '03_ISO_42001_SOA_AND_READINESS.json'];
 const saved = {status:'PARTIAL', last_organized_iso:'2026-12-23T06:15:00Z', scan_evidence:{files_seen:1},
   excluded_deliverables:['01_AI_SYSTEM_INVENTORY_AND_GDPR_ROPA.json','04_EU_AI_ACT_ANNEX_IV_DOSSIER.json'],
-  binder_deliverables:files.map(filename=>({filename,bytes:12,sha256:'12345678'}))};
-const worker = {worker_running:true,last_error:'OSError'};
+  binder_deliverables:files.map(filename=>({filename,bytes:12,sha256:'a'.repeat(64)}))};
+const worker = {worker_running:true,activity:'running',last_error:'OSError'};
 const report = {integrity_ok:false, digests_ok:true, chain_binding_ok:false, clauses:[
   {framework:'ISO/IEC 42001',status:'SECTIONS_PRESENT'}, {framework:'GDPR',status:'NOT_IN_BINDER'},
   {framework:'OSCAL',status:'SECTIONS_MISSING'}, {framework:'Example',status:'UNPARSEABLE'}]};
 let current = saved, offline = false, verify = 200, late, hold = false;
 const requests = [];
+let cpuStatus=503;
+const service={cpu_mode:"all_cores"};
 const reply = (body,status=200) => ({status, json:async()=>structuredClone(body)});
 window.fetch = async url => {
   requests.push(url);
-  if (url.endsWith('/status')) return reply({organizer:current, worker},offline ? 503 : 200);
+  if (url.endsWith('/status')) return reply({organizer:current, worker, service},offline ? 503 : 200);
+  if (url.endsWith('/cpu-mode')) {
+    if(cpuStatus===200) service.cpu_mode="balanced";
+    return reply({ok:cpuStatus===200,service},cpuStatus);
+  }
+  if (url.includes('/fix-preview?')) return reply({fix_id:'sample',filename:'sample.txt',
+    staged_sha256:'f'.repeat(64),unified_diff:'other revision',already_applied:false});
   if (url.endsWith('/verify-binder')) {
     if (hold) return new Promise(resolve=>{late=()=>resolve(reply(report));});
     return reply(report, verify);
   }
   if (url.includes('/deliverable?')) {
     const name = url.split('=')[1];
-    return reply({id:name, title:name, text:'local sample',sha256_recorded:'12345678',
-                  sha256_computed:'12345678',digest_matches_manifest:true});
+    return reply({id:name, title:name, text:'local sample',sha256_recorded:'a'.repeat(64),sha256_computed:'a'.repeat(64),digest_matches_manifest:true});
   }
   return reply({});
 };
@@ -52,6 +59,34 @@ window.addEventListener('load',async()=>{
     await wait();
     check(id('guardian-title').textContent==='Background monitoring failed' &&
           id('telemetry-sources').textContent==='1' && !zip.disabled,'saved scan hidden');
+    const scenario = key=>document.querySelector('[data-adversary="'+key+'"]');
+    await click(scenario('pause')); await click(scenario('reset'));
+    check(!requests.some(url=>url.endsWith('/toggle-service')), 'rehearsal changed live monitoring');
+    check(id('scope-worker').disabled, 'missing service status enabled controls');
+    worker.metadata_limit=2;
+    current={...saved,scan_evidence:{files_seen:3}};
+    await sync();
+    check(id('scope-scan').textContent.includes('first 2 files plus policy documents') &&
+      id('binder-scan-status').textContent.includes('full selection'), 'missing coverage limit');
+    current=saved;
+    await sync();
+    check(!id('scope-scan').textContent.includes('plus policy documents'),'stale coverage limit');
+    const eco=id('eco-toggle');
+    eco.click(); eco.click(); await wait();
+    check(eco.getAttribute("aria-pressed")==="false" && id("toast").textContent.includes("confirm") &&
+          requests.filter(url=>url.endsWith("/cpu-mode")).length===1, "rejected CPU mode shown as saved");
+    cpuStatus=200;
+    await click(eco);
+    check(eco.getAttribute("aria-pressed")==="true" && !eco.disabled, "CPU retry failed");
+    current={...saved,status:"SCAN_COMPLETE",staged_fixes:[
+      {fix_id:'sample',sha256:'e'.repeat(16),filename:'sample.txt'}]};
+    await sync();
+    await click(id('inspect-diff'));
+    check(id('apply-staged-fix').hidden && !id('inspector-diff-lines').textContent &&
+      id('apply-fix-status').textContent.includes('changed'), 'offered a different revision');
+    await click(id('close-inspector'));
+    current=saved; await sync();
+    report.files=files.map(filename=>({path:'audit_binder/'+filename,recorded:'a'.repeat(64)}));
     for (const key of ['ropa','annex']) {
       const links = [...document.querySelectorAll('[data-evidence="'+key+'"]')];
       check(links.length===2 && links.every(el=>el.disabled && el.textContent.includes('Outside selected markets')),
@@ -72,10 +107,17 @@ window.addEventListener('load',async()=>{
       'section checks or ledger message incorrect');
     await sync();
     check(rows.rows.length===4,'unchanged scan lost results');
-    saved.binder_deliverables[0].sha256='87654321';
+    saved.binder_deliverables[0].sha256='b'.repeat(64);
     document.dispatchEvent(new Event('visibilitychange'));
     await wait();
     check(!rows.rows.length && !id('island-artifact-well').textContent,'old report retained');
+    await click(id('auditor-reverify'));
+    check(!rows.rows.length && summary.textContent.includes('match these reports'),'accepted a previous scan');
+    report.files[0].recorded='b'.repeat(64);
+    report.files.push(report.files[0]);
+    await click(id('auditor-reverify'));
+    check(!rows.rows.length,'accepted repeated report');
+    report.files.pop();
     await click(id('auditor-reverify'));
     check(rows.rows.length===4,'reverification failed');
     report.worm_chain={reason:'EMPTY_LEDGER'};
@@ -84,6 +126,13 @@ window.addEventListener('load',async()=>{
     check(summary.textContent.includes('No ledger checkpoints') &&
       summary.textContent.includes('Frameworks have not been assessed') &&
       rows.textContent.includes('Draft sections present'),'draft verification wording');
+    report.draft_inventory_ok=false;
+    await click(id('auditor-reverify'));
+    check(summary.textContent.includes('Report list does not match'),'report inventory mismatch');
+    report.draft_inventory_ok=true;
+    report.clauses[2].missing_sections=['scan_consistency'];
+    await click(id('auditor-reverify'));
+    check(rows.textContent.includes('Scan details missing or inconsistent'), 'scan inconsistency label');
     verify=409;
     await click(id('auditor-reverify'));
     check(!rows.rows.length && !summary.textContent.includes('hashes match'),'old verification after refusal');
@@ -102,8 +151,39 @@ window.addEventListener('load',async()=>{
       && id('telemetry-sources').textContent==='--' && zip.disabled,'monitor and scan error mixed');
     current=saved; await sync();
     check(!zip.disabled, 'saved scan did not recover');
-    offline=true;
+    service.installed=false; service.watch_scope='workspace_only'; service.selected_folders=['site/'];
+    worker.worker_running=false; worker.activity='unobserved';
     await sync();
+    const toggle=id('scope-worker'), feedback=id('scope-worker-status');
+    check(toggle.textContent.includes('Start') && !toggle.disabled, 'start unavailable with a saved scope');
+    const savedFetch=window.fetch;
+    let calls=0, releaseToggle;
+    window.fetch=async (url,options)=>{
+      if(!url.endsWith('/toggle-service')) return savedFetch(url,options);
+      const body=JSON.parse(options.body);
+      calls++;
+      if(body.dry_os_register!==true || body.enable!==(calls!==3)) return reply({},409);
+      if(calls===1) {await new Promise(done=>{releaseToggle=done;}); throw Error('lost response');}
+      service.installed=body.enable;
+      worker.worker_running=body.enable;
+      worker.activity=body.enable?'starting':'unobserved';
+      return reply({ok:true});
+    };
+    toggle.click();toggle.click();await wait();
+    check(toggle.disabled && calls===1, 'duplicate monitoring change');
+    releaseToggle();await wait();
+    check(feedback.textContent.includes('unconfirmed') && !toggle.disabled, 'lost response retry');
+    await click(toggle);
+    check(toggle.textContent.includes('Stop') && feedback.textContent.includes('starting'),'start result');
+    worker.activity='stale';await sync();
+    check(feedback.textContent.includes('out of date'),'scope panel kept the previous start confirmation');
+    await click(scenario('pause'));await click(scenario('reset'));
+    check(id('guardian-title').textContent.includes('out of date') && calls===2,'reset changed stale monitoring');
+    await click(toggle);
+    check(toggle.textContent.includes('Start') && feedback.textContent.includes('inactive') && calls===3,'stop result');
+    service.os_registration_confirmed=true;await sync();
+    check(toggle.disabled,'external service changed from session controls');
+    offline=true; await sync();
     check(zip.disabled && id('toast').textContent.includes('Could not refresh'),'false sync success');
     check(!requests.some(url=>url.includes('scan-now')), 'passive sync started a scan');
     document.body.dataset.regression='pass';

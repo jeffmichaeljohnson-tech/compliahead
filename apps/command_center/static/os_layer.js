@@ -45,11 +45,11 @@
     if (rawUrl.slice(url.protocol.length, url.protocol.length + 2) !== '//') return false;
     if (url.username || url.password) return false;
     if (url.protocol === 'http:') {
-      return PAIRING_LOOPBACK_HOSTS.includes(url.hostname) && url.pathname.startsWith('/pwa/') && !/%2e|%2f|%5c/i.test(url.pathname);
+      return PAIRING_LOOPBACK_HOSTS.includes(url.hostname) && url.pathname.startsWith('/pwa/') && !/%2f|%5c/i.test(url.pathname);
     }
     if (url.protocol !== 'https:' || url.hostname !== PAIRING_VERIFY_HOST || url.port !== '') return false;
     const verifyPath = url.pathname === '/verify' || url.pathname.startsWith('/verify/');
-    return verifyPath && !/%2e|%2f|%5c|\/\//i.test(url.pathname);
+    return verifyPath && !/%2f|%5c|\/\//i.test(url.pathname);
   };
   window.CompliAheadPairingGuard = Object.freeze({ isSafeCompanionPairingUrl });
 
@@ -133,7 +133,7 @@
     rpId: 'localhost',
     workspaceName: 'ISO-42001',
     watchedSources: null,
-    workerState: 'unknown',
+    workerState: 'unknown', workerAction: '', workerPending: false,
     deliverablesByKey: {},
     activeFix: null,
     stagedFixId: '',
@@ -452,9 +452,6 @@
 
   function monitoringView() {
     const cpuNote = snapshot.eco ? 'Eco (balanced)' : 'All cores';
-    if (snapshot.repositoryPermission === 'revoked') {
-      return { status: 'blocked', title: 'Permission revoked', meta: '0 authorized sources · Action required' };
-    }
     if (!live.connected || live.workerState === 'unknown') {
       return { status: 'unknown', title: 'Worker status unavailable', meta: 'Check the local Studio connection.' };
     }
@@ -464,11 +461,15 @@
     if (live.workerState === 'external') {
       return { status: 'unknown', title: 'Background service registered', meta: 'Check runtime status for current activity.' };
     }
-    if (live.workerState === 'idle' || snapshot.monitoring === 'paused') {
-      return { status: 'paused', title: 'Studio worker inactive', meta: 'CPU setting · ' + cpuNote + ' · Review scan settings in Organizer.' };
+    if (live.workerState === 'stale') {
+      return { status: 'stale', title: 'Background status out of date', meta: 'Refresh to check the worker. Saved scan results are shown separately.' };
     }
-    if (snapshot.monitoring === 'stale') {
-      return { status: 'stale', title: 'Monitoring stale', meta: 'Last check ' + snapshot.scanAgeMinutes + 'm ago' };
+    if (live.workerState === 'starting' || live.workerState === 'waiting') {
+      return { status: 'unknown', title: live.workerState === 'starting' ? 'Background worker starting' : 'Waiting for a background scan',
+        meta: 'CPU setting · ' + cpuNote + ' · Check the saved scan separately.' };
+    }
+    if (live.workerState === 'idle') {
+      return { status: 'paused', title: 'Studio worker inactive', meta: 'CPU setting · ' + cpuNote + ' · Review scan settings in Organizer.' };
     }
     return { status: 'active', title: 'Monitoring active', meta: 'Studio worker running · ' + cpuNote };
   }
@@ -513,7 +514,16 @@
     $('#island-status-meta').textContent = mon.meta;
     $('#island-gate-pill').textContent = kind;
     $('#state-explanation').textContent = RELEASE_COPY[kind] + (snapshot.failure ? ' · ' + snapshot.failure : '');
-    $('#scope-permission').textContent = snapshot.repositoryPermission === 'granted' ? 'Local scan only · No remote access inferred' : 'Revoked';
+    $('#scope-permission').textContent = 'Local scan only · No remote access inferred';
+    const workerButton = $('#scope-worker');
+    if (!live.workerPending) $('#scope-worker-status').textContent = mon.title;
+    workerButton.disabled = live.workerPending || !live.connected || !live.workerAction;
+    workerButton.textContent = live.workerPending ? 'Checking monitoring…' :
+      !live.connected ? 'Status unavailable' : live.workerAction === 'start' ? 'Start Studio monitoring' :
+      live.workerAction === 'stop' ? 'Stop Studio monitoring' : 'Check monitoring in Organizer';
+    $$('[data-adversary="pause"]').forEach(button => {
+      button.textContent = snapshot.monitoring === 'paused' ? 'Resume rehearsal' : 'Simulate pause';
+    });
     setAttr($('#eco-toggle'), 'aria-pressed', String(snapshot.eco));
     setAttr($('#eco-toggle'), 'title', snapshot.eco ? 'Eco CPU (balanced)' : 'Standard CPU (all_cores)');
     $$('#release-state-controls button').forEach((button) => {
@@ -572,7 +582,7 @@
     switch (org.status) {
       case 'PARTIAL': return 'Selected folders · Partial scan · ' + when;
       case 'SCAN_COMPLETE': return 'Whole project · Last saved scan · ' + when;
-      case 'SCAN_ERROR': return 'Last scan failed. Scan again in Organizer.';
+      case 'SCAN_ERROR': return 'Scan or verification failed. Scan again in Organizer.';
       case 'FOLDER_UNAVAILABLE': return 'Folder unavailable. Restore it or update Setup, then scan again.';
       case 'NO_FOLDERS': return 'Choose folders in Setup.';
       case 'WAITING_FOR_SCAN': return 'Run the first scan in Organizer.';
@@ -608,7 +618,7 @@
     clearNode($('#island-diff-lines'));
   }
 
-  function updateBinder(org, items) {
+  function updateBinder(org, items, limit) {
     const excluded = Array.isArray(org.excluded_deliverables) ? org.excluded_deliverables : [];
     mapDeliverables(items, excluded);
     const available = items.length > 0 && Object.keys(live.deliverablesByKey).length === items.length;
@@ -618,6 +628,10 @@
     live.scanKey = key;
     live.scanNotice = !available && ['PARTIAL', 'SCAN_COMPLETE'].includes(org.status)
       ? 'Binder incomplete. Scan again in Organizer.' : scanLabel(org);
+    if (available && Number.isSafeInteger(limit) && limit > 0 && live.watchedSources > limit) {
+      live.scanNotice += ' · Background checks track the first ' + limit.toLocaleString() +
+        ' files plus policy documents. Scan again in Organizer for the full selection.';
+    }
     $('#scope-scan').textContent = live.scanNotice;
     $('#binder-scan-status').textContent = live.scanNotice + (live.workerState === 'error' ? ' · Background monitoring failed.' : '');
     $('#export-zip').disabled = !available;
@@ -659,19 +673,25 @@
         live.workspaceName = parts[parts.length - 1] || wsRoot;
         $('#menu-workspace-label').textContent = live.workspaceName;
         $('#scope-workspace').textContent = wsRoot;
+        const rptTitle = $('#receipt-project-title');
+        if (rptTitle) rptTitle.textContent = live.workspaceName;
+        const gateMeta = $('#gate-strip-meta');
+        if (gateMeta) gateMeta.textContent = live.workspaceName + ' · Production';
         const svc = st.service || {};
         const clouds = Array.isArray(svc.cloud_scopes) && svc.cloud_scopes.length ? svc.cloud_scopes.join(', ') : 'None selected';
         $('#scope-repos').textContent = clouds;
-        live.workerState = st.worker?.last_error ? 'error' :
-          st.worker?.worker_running === true ? 'running' : svc.os_registration_confirmed === true ? 'external' :
-          st.worker?.worker_running === false ? 'idle' : 'unknown';
+        const worker = st.worker || {};
+        live.workerState = worker.last_error || worker.activity === 'error' ? 'error' :
+          worker.worker_running === true ? (['running', 'starting', 'waiting', 'stale'].includes(worker.activity) ? worker.activity : 'unknown') :
+          svc.os_registration_confirmed === true ? 'external' : worker.worker_running === false ? 'idle' : 'unknown';
         const folders = svc.selected_folders || (svc.onboarding_profile || {}).selected_folders;
         $('#scope-watch').textContent = svc.watch_scope === 'all_files' ? 'All project files' :
           (Array.isArray(folders) && folders.length ? 'Selected project folders' : 'No project files selected');
         snapshot.eco = svc.cpu_mode === 'balanced';
-        if (svc.enabled === false && snapshot.monitoring === 'active') {
-          snapshot.monitoring = 'paused';
-        }
+        const managed = svc.os_registration_confirmed || ['MACOS_LAUNCHAGENT_WRITTEN', 'MACOS_LAUNCHAGENT_LOADED'].includes(svc.os_registration_mode);
+        const scoped = svc.watch_scope === 'all_files' || (svc.watch_scope === 'workspace_only' && Array.isArray(folders) && folders.length);
+        live.workerAction = managed ? '' : svc.installed === true && worker.worker_running === true ? 'stop' :
+          svc.installed === false && live.workerState === 'idle' && scoped ? 'start' : '';
         const onb = st.onboarding_state || {};
         if (typeof onb.beliefs_enabled === 'boolean') ui.beliefs = onb.beliefs_enabled;
         if (typeof onb.core_values_mode === 'string') live.coreValuesMode = onb.core_values_mode;
@@ -704,7 +724,7 @@
         }
         $('#telemetry-artifacts').textContent = String(deliverables.length).padStart(2, '0');
         $('#telemetry-advisories').textContent = String(unapplied.length).padStart(2, '0');
-        const changed = updateBinder(org, deliverables);
+        const changed = updateBinder(org, deliverables, worker.metadata_limit);
         live.activeFix = live.scanKey ? unapplied[0] || fixes[0] || null : null;
         $('#island-inspect-diff').disabled = !live.activeFix;
         if (changed && ui.layout === 'islands' && ui.previewMode === 'diff') loadStagedFixPreview();
@@ -795,13 +815,18 @@
     setHidden($('#apply-staged-fix'), true);
     clearNode($('#inspector-diff-lines'));
     clearNode($('#island-diff-lines'));
+    for (const id of ['inspector-diff-standard', 'inspector-diff-sha', 'inspector-diff-file',
+      'inspector-diff-target', 'island-diff-file']) $('#' + id).textContent = '';
     $('#apply-fix-status').textContent = 'Loading preview…';
     const reqSeq = ++ui.inspectorSeq;
     try {
       const res = await apiGet('/api/autopilot/fix-preview?id=' + encodeURIComponent(live.activeFix.fix_id));
       if (reqSeq !== ui.inspectorSeq) return;
       const p = res.body;
-      if (res.status !== 200 || p?.fix_id !== live.activeFix.fix_id || !p.staged_sha256) throw new Error('Preview unavailable');
+      if (res.status !== 200 || p?.fix_id !== live.activeFix.fix_id || p.filename !== live.activeFix.filename ||
+          !/^[a-f0-9]{64}$/.test(p.staged_sha256) || p.staged_sha256.slice(0, 16) !== live.activeFix.sha256) {
+        throw new Error('Preview unavailable');
+      }
       live.stagedFixId = p.fix_id || live.activeFix.fix_id;
       live.stagedFixSha = p.staged_sha256 || '';
       $('#inspector-title').textContent = p.title || 'Review suggested change';
@@ -820,7 +845,10 @@
         setHidden($('#apply-staged-fix'), false);
       }
     } catch (_err) {
-      if (reqSeq === ui.inspectorSeq) $('#apply-fix-status').textContent = 'Unable to load live fix preview.';
+      if (reqSeq !== ui.inspectorSeq) return;
+      const message = 'Preview unavailable or changed. Refresh Studio and review the latest scan.';
+      $('#apply-fix-status').textContent = message;
+      $('#island-diff-file').textContent = message;
     }
   }
 
@@ -866,7 +894,8 @@
       if (reqSeq !== ui.inspectorSeq) return;
       const doc = res.body;
       if (res.status !== 200 || doc?.id !== filename || !mapped.sha256 ||
-          doc.sha256_recorded !== mapped.sha256 || doc.digest_matches_manifest !== true) {
+          doc.sha256_recorded !== mapped.sha256 || doc.sha256_computed !== mapped.sha256 ||
+          doc.digest_matches_manifest !== true) {
         throw new Error('Report unavailable');
       }
       const merkle = doc.merkle || {};
@@ -893,6 +922,8 @@
       if (reqSeq !== ui.inspectorSeq) return;
       const message = 'Report unavailable or changed. Sync the binder and try again.';
       $('#document-merkle').textContent = message;
+      $('#document-revision').textContent = '';
+      $('#island-artifact-title').textContent = fallback.title;
       $('#island-artifact-kicker').textContent = message;
       $('#island-artifact-description').textContent = '';
     }
@@ -1001,6 +1032,7 @@
     if (ui.popoverOpen) {
       $('#control-popover').focus();
       refreshPopoverAnchor();
+      syncLiveWorkspace();
     }
     else $('#menu-pill').focus();
   }
@@ -1150,13 +1182,8 @@
       const res = await apiGet('/api/challenge?semantic_target=PUBLISH_RELEASE' + diffQs);
       if (expectedSeq !== ui.ceremonySeq || ui.activeModal !== 'ceremony-layer' || ui.ceremonyMode !== 'release') return;
       if (res.status !== 200 || !res.body || !res.body.challenge) {
-        renderQrSvgSafely('');
         clearPairingLink();
-        live.challenge = null;
         live.mintState = 'refused';
-        $('#ceremony-ticket').textContent = 'Challenge refused';
-        $('#confirmation-label').textContent = 'Challenge unavailable';
-        $('#watch-hint').textContent = 'Challenge refused by server.';
         return;
       }
       live.mintState = 'live';
@@ -1195,7 +1222,6 @@
     ui.ceremonyMode = mode;
     setAttr($('#ceremony-cluster'), 'data-ceremony', mode);
     setAttr($('#ceremony-sheet'), 'aria-labelledby', mode === 'release' ? 'ceremony-title' : 'onboard-title');
-    $('#ceremony-kicker').textContent = mode === 'onboarding' ? 'COMPLIAHEAD ONBOARDING' : 'STEP-UP RELEASE AUTHORIZATION';
     setHidden($('#release-view'), mode !== 'release');
     setHidden($('#receipt-view'), true);
     setHidden($('#onboard-view'), mode !== 'onboarding');
@@ -1241,7 +1267,6 @@
         $('#verify-hardware-passkey').disabled = true;
         $('#ceremony-message').className = 'ceremony-message error';
         $('#ceremony-message').textContent = 'Gate not ready: ' + gateLabel(snapshot.releaseState.type) + '. Restore conditions or reset scenario.';
-        mintLiveReleaseChallenge(seq);
       }
     } else {
       ui.onboardPhase = 0;
@@ -1255,8 +1280,8 @@
     state('blocked', { code });
     const msg = code === 'CONFIRM_CODE_MISMATCH'
       ? 'CONFIRM_CODE_MISMATCH: Paired number did not match. No release authorization or receipt occurred.'
-      : code === 'COMPANION_REFUSED' || code === 'CHALLENGE_REFUSED'
-        ? code + ': Release challenge refused. No release authorization or receipt occurred.'
+      : code === 'COMPANION_REFUSED'
+        ? 'COMPANION_REFUSED: Companion verification refused this challenge.'
         : code === 'REPORT_ONLY_CAMERALESS'
           ? 'REPORT_ONLY_CAMERALESS: Camera-less companion paths record advisory reports only and cannot authorize release.'
           : code === 'COVENANT_SIGNATURE_REQUIRED'
@@ -1290,9 +1315,8 @@
       $('#ceremony-message').textContent = 'Passkey verification (or rehearsal check) is required before number matching.';
       return;
     }
-    const expected = expectedConfirmCode();
-    if (expected === null || value !== expected) {
-      rejectAuthorization(expected === null ? 'CHALLENGE_REFUSED' : 'CONFIRM_CODE_MISMATCH');
+    if (value !== expectedConfirmCode()) {
+      rejectAuthorization('CONFIRM_CODE_MISMATCH');
       return;
     }
     if (!ensureReady()) {
@@ -1326,12 +1350,9 @@
       $('#ceremony-message').textContent = 'Hardware WebAuthn challenge unavailable in this context. Enroll a key or use Rehearsal check.';
       return;
     }
-    stopChallengePoll();
     const assertion = await sdk.enrollAndAssertHardwarePasskey(live.rpId, challengeId);
     if (seq !== ui.ceremonySeq || ui.activeModal !== 'ceremony-layer' || ui.ceremonyMode !== 'release') return;
-    if (snapshot.releaseState.type !== 'authorizing') return;
     if (!assertion || !assertion.verified) {
-      if (ui.passkeyMode !== 'LOCAL_REHEARSAL_ONLY') startChallengeStatusPoll(challengeId);
       $('#ceremony-message').className = 'ceremony-message error';
       $('#ceremony-message').textContent = 'WebAuthn assertion unavailable (' + ((assertion && assertion.reason) || 'NO_CREDENTIAL') + '). Enroll a guardian key first or use Rehearsal check.';
       return;
@@ -1342,25 +1363,20 @@
         webauthn_assertion: assertion
       });
       if (seq !== ui.ceremonySeq || ui.activeModal !== 'ceremony-layer' || ui.ceremonyMode !== 'release') return;
-      if (snapshot.releaseState.type !== 'authorizing') return;
       if (verifyRes.status === 200 && verifyRes.body && verifyRes.body.verified === true) {
         ui.passkeyVerified = true;
         ui.passkeyMode = 'HARDWARE_WEBAUTHN';
         $('#verify-hardware-passkey').disabled = true;
         $('#simulate-passkey').disabled = true;
-        startChallengeStatusPoll(challengeId);
         $('#ceremony-message').className = 'ceremony-message success';
         $('#ceremony-message').textContent = 'Server-verified ES256 hardware passkey (' + (verifyRes.body.credential_id || 'guardian') + '). Confirm code ' + expectedConfirmCode() + ' on paired device.';
       } else {
-        if (verifyRes.status === 403) $('#verify-hardware-passkey').disabled = true;
-        else if (ui.passkeyMode !== 'LOCAL_REHEARSAL_ONLY') startChallengeStatusPoll(challengeId);
         const reason = (verifyRes.body && verifyRes.body.reason) || ('HTTP_' + verifyRes.status);
         $('#ceremony-message').className = 'ceremony-message error';
         $('#ceremony-message').textContent = 'Server cryptographic passkey check failed (' + reason + '). Enroll an approved guardian key first.';
       }
     } catch (_err) {
       if (seq !== ui.ceremonySeq) return;
-      if (ui.passkeyMode !== 'LOCAL_REHEARSAL_ONLY') startChallengeStatusPoll(challengeId);
       $('#ceremony-message').className = 'ceremony-message error';
       $('#ceremony-message').textContent = 'Unable to reach /api/verify-passkey for cryptographic verification.';
     }
@@ -1425,7 +1441,7 @@
     setHidden($('#watch-card'), true);
     setAttr($('#ceremony-sheet'), 'aria-labelledby', 'receipt-heading');
     ui.receiptEnvelope = makeReceiptEnvelope();
-    $('#receipt-project-title').textContent = snapshot.identity.project + ' ' + snapshot.identity.release;
+    $('#receipt-project-title').textContent = live.workspaceName || snapshot.identity.project || 'Local Workspace';
     $('#receipt-commit').textContent = 'Digest ' + snapshot.identity.artifactDigest.slice(7, 19);
     $('#receipt-assurance-fact').textContent = 'Assurance mode: ' + ui.passkeyMode;
     $('#receipt-json').textContent = JSON.stringify(ui.receiptEnvelope, null, 2);
@@ -1571,6 +1587,19 @@
     ['UNPARSEABLE', 'Report unreadable']
   ]);
 
+  function matchesVisibleReports(files) {
+    const expected = new Map(Object.values(live.deliverablesByKey).map(
+      item => ['audit_binder/' + item.filename, item.sha256]));
+    if (!expected.size || !Array.isArray(files)) return false;
+    for (const row of files) {
+      if (!row?.path?.startsWith('audit_binder/')) continue;
+      if (!expected.has(row.path) || !/^[a-f0-9]{64}$/.test(row.recorded) ||
+          row.recorded !== expected.get(row.path)) return false;
+      expected.delete(row.path);
+    }
+    return expected.size === 0;
+  }
+
   async function runAuditorVerify() {
     if (!live.scanKey) return;
     const request = resetAuditor('Checking the saved binder…');
@@ -1582,7 +1611,10 @@
           !Array.isArray(out.clauses) || !out.clauses.length) {
         throw new Error('Verification unavailable');
       }
-      $('#auditor-conformity-label').textContent = out.conformity || 'Conformity: NOT CLAIMED';
+      if (!matchesVisibleReports(out.files)) {
+        resetAuditor('Could not match these reports to the saved scan. Refresh Studio and verify again.');
+        return;
+      }
       const checks = [
         out.digests_ok ? 'File hashes match the manifest.' : 'File hashes do not match the manifest.',
         out.worm_chain?.reason === 'EMPTY_LEDGER' ? 'No ledger checkpoints to verify.' :
@@ -1590,6 +1622,7 @@
         out.integrity_ok === true && out.digests_ok && out.chain_binding_ok === true
           ? 'Binder integrity verified.' : 'Binder integrity unconfirmed.'
       ];
+      if (out.draft_inventory_ok === false) checks.push('Report list does not match the saved markets, scope or files. Scan again.');
       if (out.project_review_draft) checks.push('Project draft. Frameworks have not been assessed.');
       $('#auditor-summary-copy').textContent = checks.join(' ');
       const tbody = $('#auditor-table-body');
@@ -1598,7 +1631,8 @@
         const name = document.createElement('td');
         const result = document.createElement('td');
         name.textContent = clause?.framework || clause?.filename || 'Unknown report';
-        result.textContent = out.project_review_draft && clause?.status === 'SECTIONS_PRESENT'
+        result.textContent = clause?.missing_sections?.includes('scan_consistency')
+          ? 'Scan details missing or inconsistent' : out.project_review_draft && clause?.status === 'SECTIONS_PRESENT'
           ? 'Draft sections present' : sectionLabels.get(clause?.status) || 'Section check unavailable';
         tr.appendChild(name);
         tr.appendChild(result);
@@ -1639,6 +1673,30 @@
     }
   }
 
+  async function changeStudioWorker() {
+    const action = live.workerAction;
+    if (!action || !live.connected || live.workerPending) return;
+    const status = $('#scope-worker-status');
+    live.workerPending = true;
+    status.textContent = 'Checking monitoring…';
+    render();
+    let result;
+    try {
+      result = action === 'start'
+        ? await apiPost('/api/autopilot/toggle-service', { enable: true, dry_os_register: true })
+        : await apiPost('/api/autopilot/toggle-service', { enable: false, dry_os_register: true });
+    } catch (_) {
+      // A lost response can follow a completed change. Read the result once.
+    }
+    const refreshed = await syncLiveWorkspace();
+    live.workerPending = false;
+    const confirmed = refreshed && result?.status === 200 && result.body?.ok === true &&
+      (action === 'stop' ? live.workerState === 'idle' && live.workerAction === 'start' :
+        live.workerAction === 'stop' && ['running', 'starting', 'waiting'].includes(live.workerState));
+    render();
+    if (!confirmed) status.textContent = 'Change unconfirmed. Check monitoring in Organizer.';
+  }
+
   async function applyAdversary(action) {
     switch (action) {
       case 'mutate': {
@@ -1655,7 +1713,7 @@
         snapshot.monitoring = 'stale';
         snapshot.failure = 'SCAN_STALE';
         state('blocked', { code: snapshot.failure });
-        showToast('Monitoring marked stale: 37 minutes.');
+        showToast('Rehearsal only. Simulated scan age is 37 minutes.');
         break;
       case 'pause': {
         const paused = snapshot.monitoring !== 'paused';
@@ -1669,42 +1727,33 @@
         } else {
           render();
         }
-        try {
-          const result = await apiPost('/api/autopilot/toggle-service', { enable: !paused, dry_os_register: true });
-          if (result.status !== 200) throw new Error();
-        } catch (_err) {
-          snapshot.monitoring = paused ? 'active' : 'paused';
-          render();
-          showToast('Could not change the Studio worker. Check sign-in settings in runtime status.');
-          break;
-        }
-        await syncLiveWorkspace();
-        const confirmed = live.workerState === (paused ? 'idle' : 'running');
-        showToast(confirmed ? (paused ? 'Studio binder worker paused.' : 'Studio binder worker resumed.') :
-          'Worker change unconfirmed. Check runtime status.');
+        showToast(paused ? 'Rehearsal paused. Studio monitoring is unchanged.' : 'Rehearsal resumed. Studio monitoring is unchanged.');
         break;
       }
       case 'revoke':
         snapshot.repositoryPermission = 'revoked';
         snapshot.failure = 'REPO_PERMISSION_REVOKED';
         state('blocked', { code: snapshot.failure });
-        showToast('Repository permission revoked; release blocked.');
+        showToast('Rehearsal only. Repository permissions are unchanged.');
         break;
       case 'eco': {
-        snapshot.eco = !snapshot.eco;
-        const targetMode = snapshot.eco ? 'balanced' : 'all_cores';
-        render();
+        const toggle = $('#eco-toggle');
+        if (toggle.disabled) break;
+        const targetMode = snapshot.eco ? 'all_cores' : 'balanced';
+        toggle.disabled = true;
         try {
           const res = await apiPost('/api/autopilot/cpu-mode', { cpu_mode: targetMode });
-          if (res.status === 200) {
-            showToast('CPU mode persisted: ' + targetMode);
-            render();
-            break;
+          if (res.status !== 200 || res.body?.ok !== true || res.body.service?.cpu_mode !== targetMode) {
+            throw new Error('Unconfirmed CPU setting');
           }
+          snapshot.eco = targetMode === 'balanced';
+          render();
+          showToast(snapshot.eco ? 'Balanced CPU mode saved.' : 'All cores selected.');
         } catch (_err) {
-          // Fall through to local toast.
+          showToast('Could not confirm the CPU setting. Refresh status and try again.');
+        } finally {
+          toggle.disabled = false;
         }
-        showToast(snapshot.eco ? 'Eco CPU (balanced) enabled.' : 'Standard CPU (all_cores) restored.');
         break;
       }
       case 'refresh':
@@ -1714,16 +1763,9 @@
         snapshot = createReleaseSnapshot();
         ui.passkeyVerified = false;
         ui.passkeyMode = 'NONE';
-        try {
-          // Resetting the scenario resumes monitoring only; it must never register a real OS login item.
-          await apiPost('/api/autopilot/toggle-service', { enable: true, dry_os_register: true });
-        } catch (_err) {
-          // Offline fallback.
-        }
         await syncLiveWorkspace();
-        snapshot.monitoring = 'active';
         state('ready_for_review');
-        showToast('Release gate scenario reset.');
+        showToast('Rehearsal reset. Studio monitoring is unchanged.');
         break;
     }
   }
@@ -1806,6 +1848,7 @@
   $('#open-scope').addEventListener('click', (ev) => showUtility('scope', ev.currentTarget || $('#open-scope')));
   $('#island-scope').addEventListener('click', (ev) => showUtility('scope', ev.currentTarget || $('#island-scope')));
   $('#open-materials').addEventListener('click', (ev) => showUtility('materials', ev.currentTarget || $('#open-materials')));
+  $('#scope-worker').addEventListener('click', changeStudioWorker);
   $('#eco-toggle').addEventListener('click', () => applyAdversary('eco'));
   $('#export-zip').addEventListener('click', async () => {
     const previous = live.scanKey;
@@ -1904,18 +1947,12 @@
       showToast('Release gate not authorizing.');
       return;
     }
-    const expected = expectedConfirmCode();
-    if (expected === null) {
-      rejectAuthorization('CHALLENGE_REFUSED');
-      return;
-    }
     stopChallengePoll();
     ui.passkeyVerified = true;
     ui.passkeyMode = 'LOCAL_REHEARSAL_ONLY';
     $('#simulate-passkey').disabled = true;
-    $('#verify-hardware-passkey').disabled = true;
     $('#ceremony-message').className = 'ceremony-message success';
-    $('#ceremony-message').textContent = 'Rehearsal check recorded. Select matching code ' + expected + ' on the paired-device miniature.';
+    $('#ceremony-message').textContent = 'Rehearsal check recorded. Select matching code ' + expectedConfirmCode() + ' on the paired-device miniature.';
   });
   $('#mutate-during-ceremony').addEventListener('click', () => applyAdversary('mutate'));
   $('#cameraless-toggle').addEventListener('click', () => {
