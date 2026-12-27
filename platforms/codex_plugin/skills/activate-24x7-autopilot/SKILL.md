@@ -1,6 +1,6 @@
 ---
 name: activate-24x7-autopilot
-description: Launch the 6-slide CompliAhead onboarding flow, install persistent 24/7 OS background services (LaunchAgent / systemd / Task Scheduler + Git hooks + Read-Only Cloud sync), and keep the user's Audit Binder continuously updated without manual work.
+description: Launch the 6-slide CompliAhead onboarding flow, install local OS background services (LaunchAgent / systemd / Task Scheduler + Git hooks + optional read-only GitHub PR checks), and maintain local project review drafts without manual YAML edits.
 ---
 
 # Activate 24/7 Autonomous Compliance Autopilot

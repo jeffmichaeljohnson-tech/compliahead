@@ -1,6 +1,6 @@
 """Nomos-42 Shared Pre-Tool Shell Lexer, Write-Target Resolver & Post-Edit Reconstructor (`engine/hook_shell_and_payload.py`)."""
 from __future__ import annotations
-import dataclasses, glob, json, os, re  # noqa: E401
+import dataclasses, glob, itertools, json, os, re  # noqa: E401
 from pathlib import Path
 from typing import Any
 from engine import WORKSPACE_ROOT
@@ -17,7 +17,7 @@ _CLI_NAMES = frozenset("nomos compliahead cli_main cli_main.py bootstrap.cli_mai
 _CLI_MUTATORS = frozenset("init approve reject enroll-authority bootstrap".split())
 _KEYWORDS = frozenset("if then else elif do while until ! time coproc exec command builtin noglob nocorrect".split())
 _WRAPPERS = frozenset("env sudo doas nohup nice ionice timeout gtimeout xargs parallel stdbuf caffeinate arch script unbuffer watch flock setsid taskpolicy sandbox-exec chronic".split())
-_SHELLS = frozenset("sh bash zsh dash ksh mksh fish csh tcsh eval".split())
+_SHELLS, _DECODERS, _DEC_FLAGS = frozenset("sh bash zsh dash ksh mksh fish csh tcsh eval".split()), frozenset("base64 gbase64 base32 xxd openssl".split()), frozenset("-d -D --decode -r -rp -pr -revert --revert -di -Di".split())
 _ALL_ARG_WRITERS = frozenset("tee rm rmdir unlink touch truncate chmod chown chgrp chflags xattr shred mkdir mv ln setfacl".split())
 _DEST_WRITERS, _INPLACE_WRITERS = frozenset("cp install rsync ditto scp".split()), frozenset("sed gsed perl".split())
 _TREE_WRITERS = frozenset("tar bsdtar gtar unzip patch gpatch git awk gawk".split())
@@ -44,6 +44,7 @@ def _tokens(text: str) -> list[tuple[str, bool]]:
             nt_sep = os.name == "nt" and i + 1 < len(text) and (text[i + 1].isalnum() or text[i + 1] in "._/\\:-")
             word.append("\\" if nt_sep else text[i + 1 : i + 2]); has_word, i = True, i + (0 if nt_sep else 1)
         elif ch in "'\"":
+            if ch == "'" and word and word[-1] == "$" and text[i - 1] == "$" and (i - 1 - len(text[: i - 1].rstrip("\\"))) % 2 == 0: word.pop()
             quote, has_word = ch, True
         elif ch.isspace() or ch in _PUNCT:
             out.extend([("".join(word), False)] if has_word else [])
@@ -57,8 +58,7 @@ def _tokens(text: str) -> list[tuple[str, bool]]:
         else:
             word, has_word = [*word, ch], True
         i += 1
-    if quote:
-        raise ValueError("unbalanced quote")
+    if quote: raise ValueError("unbalanced quote")
     return [*out, ("".join(word), False)] if has_word else out
 def _commands(toks: list[tuple[str, bool]]) -> list[tuple[list[str], list[str]]]:
     cmds, words, targets, pending = [], [], [], ""
@@ -74,7 +74,7 @@ def _commands(toks: list[tuple[str, bool]]) -> list[tuple[list[str], list[str]]]
                     pending = op
                 else:
                     cmds.append((words, targets))
-                    words, targets = [], []
+                    words, targets, pending = [], [], ""
     return [c for c in [*cmds, (words, targets)] if c[0] or c[1]]
 def _norm(word: str) -> str:
     base = (re.sub(r"\.(?:exe|cmd|bat)$", "", b) if os.name == "nt" else b) if (b := re.split(r"[/\\]", word)[-1].casefold()) else ""
@@ -93,7 +93,6 @@ def _cli_mutates(rest: list[str]) -> bool:
     if pos[0] in _CLI_MUTATORS or (pos[0] == "status" and any(len(o := t.split("=", 1)[0]) >= 3 and "--seal".startswith(o) for t in low)):
         return True
     return (pos[1:2] != ["show"]) if pos[0] == "lease" else (pos[0] == "profile" and len(pos) >= 2)
-
 def _write_targets(name: str, args: list[str], root_str: str) -> list[str]:
     plain, opts, done = [], [], False
     for a in args:
@@ -108,53 +107,54 @@ def _write_targets(name: str, args: list[str], root_str: str) -> list[str]:
         dirs, words = val("-C", "-d", "--directory", "--work-tree"), [a for a in plain if a not in val("-C", "-c", "-d", "-i", "-f", "--directory", "--file")]
         if name in ("awk", "gawk"):
             return (words if "-f" in args else words[1:]) if "inplace" in val("-i", "--include") or "-iinplace" in args else []
+        if name == "git" and any(v.casefold().split("=", 1)[0].strip() == "core.hookspath" for v in val("-c", "--config-env")): return [".git/hooks/"]
         if name == "git" and words[:1] == ["config"]:
-            return [] if any(o in ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "--global", "--system") for o in opts) else [os.path.join(d, ".git/config") for d in (dirs or ["."])]
+            ro = any(o in ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l") for o in opts)
+            if not ro and any(w.casefold() == "core.hookspath" or w.casefold().startswith("core.hookspath=") for w in words[1:]): return [".git/hooks/"]
+            return [] if (ro or any(o in ("--global", "--system") for o in opts)) else [os.path.join(d, ".git/config") for d in (dirs or ["."])]
         if name in ("git", "patch", "gpatch"):
             return (dirs or [root_str]) if (name != "git" or (words[:1] and words[0] in _GIT_TREE_VERBS)) else []
-        if name == "unzip":
-            return [] if any(o in ("-l", "-t", "-v", "-Z", "-p") for o in opts) else dirs or ["."]
+        if name == "unzip": return [] if any(o in ("-l", "-t", "-v", "-Z", "-p") for o in opts) else dirs or ["."]
         if any(o in ("--extract", "--get") or (not o.startswith("--") and "x" in o) for o in opts) or re.fullmatch(r"[a-zA-Z]*x[a-zA-Z]*", (args or [""])[0]):
             return dirs or ["."]
         return val("--file") + [args[k + 1] for k, a in enumerate(args[:-1]) if re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*", a) or (k == 0 and re.fullmatch(r"[a-zA-Z]*f[a-zA-Z]*", a))]
     if name in _DEST_WRITERS:
         return ([args[k + 1] for k, a in enumerate(args[:-1]) if a == "-t"] + [a[2:] for a in args if a.startswith("-t") and len(a) > 2 and a[2] != "="] + [a.split("=", 1)[1] for a in args if a.startswith("--target-directory=")]) or plain[-1:]
     return plain if name in _ALL_ARG_WRITERS or (name in _INPLACE_WRITERS and any(o.startswith("--in-place") or (not o.startswith("--") and "i" in o) for o in opts)) else []
-
 def _protected_target(target: str, cwds: set[str], root_str: str) -> bool:
     t, prefixes = os.path.expandvars(os.path.expanduser(target)), IMMUTABLE_PROTECTED_PREFIXES + DATA_PROTECTED_PREFIXES
     if not t or "$" in t or "`" in t or ("{" in t and "}" in t) or (not os.path.isabs(t) and "" in cwds) or (len(t) >= 2 and t[1] == ":" and not os.path.isabs(t)):
         return bool(t)
     for base in [""] if os.path.isabs(t) else sorted(cwds):
         joined = os.path.join(base, t)
-        for cand in (glob.glob(joined) if any(c in t for c in "*?[") else []) + [joined]:
+        for cand in (itertools.chain(itertools.islice(glob.iglob(joined), 200), [joined]) if any(c in t for c in "*?[") else [joined]):
             full, r_pfx = os.path.realpath(cand), root_str.rstrip(os.sep).casefold()
             if full.casefold() == root_str.casefold() or (full.casefold().startswith(r_pfx + os.sep) and (is_immutable_protected_path(rel := full[len(r_pfx) + 1 :].replace("\\", "/"), prefixes) or any(p.casefold().startswith(rel.casefold().rstrip("/") + "/") for p in prefixes))):
                 return True
     return False
-
 def analyze_shell_command(text: str, cwds: set[str], depth: int = 0, workspace_root: Path | None = None) -> tuple[bool, list[str]]:
-    if depth > 6:
-        return True, ["<nesting-too-deep>"]
+    if depth > 6: return True, ["<nesting-too-deep>"]
     root_str = os.path.realpath(workspace_root or WORKSPACE_ROOT)
     try:
         toks = _tokens(text)
     except ValueError:
         toks = [(w, w[0] in _PUNCT) for w in re.findall(r"[;&|()<>`]+|[^\s;&|()<>`]+", text.replace("'", "").replace('"', ""))]
-    cli, hits = False, []
+    cli, hits, seen_dec = False, [], False
     for words, targets in _commands(toks):
         k, via_xargs = _program(words) if words else (0, False)
         names = [_norm(w) for w in words]
-        nested = [w.replace("$(", " ; ").replace("`", " ; ") for w in words if "$(" in w or "`" in w]
+        nested = [w.replace("$(", " ; ").replace("<(", " ; ").replace(">(", " ; ").replace("`", " ; ") for w in words if any(s in w for s in ("$(", "<(", ">(", "`"))]
         sh = next((j for j in range(k, len(words)) if names[j] in _SHELLS), -1) if k < len(words) and (names[k] in _SHELLS or names[k] in _WRAPPERS) else -1
         nested += ([" ".join(words[sh + 1 :])] if names[sh] == "eval" else [w for w in words[sh + 1 :] if not w.startswith("-")]) if sh >= 0 else []
         for script in nested:
             c, h = analyze_shell_command(script, cwds, depth + 1, workspace_root)
             cli, hits = cli or c, hits + h
         cli = cli or (k < len(words) and names[k] in _CLI_NAMES and _cli_mutates([] if via_xargs else words[k + 1 :]))
-        inl = k < len(words) and (names[k] in ("node", "ruby", "php") or bool(_PY_RE.fullmatch(names[k]))) and any(w in ("-e", "-c", "-r") or w.startswith(("-e", "-c", "-r", "<<")) for w in words[k + 1 :]) and bool(re.search(r"writeFileSync|appendFileSync|\bopen\s*\(|write_(?:text|bytes)|unlink|rmtree|sqlite3\.connect|os\.replace", text))
-        found = targets + (_write_targets(names[k], words[k + 1 :], root_str) if k < len(words) and names[k] in _WRITERS else []) + (["$(xargs)"] if via_xargs and names[k] in _WRITERS else []) + (re.findall(r"[A-Za-z0-9_~.-]*(?:/[A-Za-z0-9_./~-]+)|nomos|\.mcp\.json", text) if inl else [])
+        inl = k < len(words) and (names[k] in ("node", "ruby", "php", "perl", "awk", "deno", "bun", "pypy3") or bool(_PY_RE.fullmatch(names[k]))) and (names[k] == "awk" or any(w in ("-e", "-c", "-r", "eval") or w.startswith(("-e", "-c", "-r", "-E", "<<")) for w in words[k + 1 :])) and bool(re.search(r"writeFileSync|appendFileSync|\bopen\s*\(|write_(?:text|bytes)|unlink|rmtree|sqlite3\.connect|os\.replace|os\.symlink|os\.link|os\.rename|os\.chmod|os\.makedirs|shutil\.\w+|symlink_to|hardlink_to|urllib\.request|subprocess\.\w+|getattr\s*\(|__import__\s*\(|importlib|fetch\(|fs\.(?:write|symlink|rm|unlink|rename)|>\s*['\"]", text))
+        found = targets + (_write_targets(names[k], words[k + 1 :], root_str) if k < len(words) and names[k] in _WRITERS else []) + (["$(xargs)"] if via_xargs and names[k] in _WRITERS else []) + (re.findall(r"[A-Za-z0-9_~.-]*(?:/[A-Za-z0-9_./~-]+)|nomos|\.mcp\.json|\b(?:engine|governance)\b", text) if inl else [])
         hits += [t for t in found if _protected_target(t, cwds, root_str)]
+        if seen_dec and k < len(words) and (sh >= 0 or any((names[j] == "node" or bool(_PY_RE.fullmatch(names[j]))) and (not any(not w.startswith("-") for w in words[j + 1 :]) or "-" in words[j + 1 :] or bool(re.search(r"\bstdin\b|\binput\s*\(|readFileSync\s*\(\s*0\b", " ".join(words[j + 1 :])))) for j in range(k, len(words)) if j == k or names[k] in _WRAPPERS)): hits.append("<decoded-shell-pipe>")
+        seen_dec = seen_dec or (k < len(words) and any(names[j] in _DECODERS and any(w in _DEC_FLAGS for w in words[j + 1 :]) for j in range(k, len(words)) if j == k or names[k] in _WRAPPERS))
         if k < len(words) and names[k] in ("cd", "pushd"):
             dest = os.path.expandvars(os.path.expanduser(next((w for w in words[k + 1 :] if not w.startswith("-")), "~")))
             cwds |= {""} if "$" in dest else {os.path.realpath(os.path.join(c, dest)) for c in cwds if c}
@@ -168,8 +168,7 @@ def extract_all_target_paths(inp: dict[str, Any]) -> list[str]:
     direct = str(inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or inp.get("Path") or inp.get("TargetFile") or "")
     return [direct] if direct else list(dict.fromkeys(m for m in _PATCH_HDR_RE.findall(str(inp.get("patch") or inp.get("diff") or inp.get("input") or "")) if m != "/dev/null"))
 
-def _extract_target_path(inp: dict[str, Any]) -> str:
-    return (extract_all_target_paths(inp) or [""])[0]
+def _extract_target_path(inp: dict[str, Any]) -> str: return (extract_all_target_paths(inp) or [""])[0]
 
 def _extract_write_content(inp: dict[str, Any]) -> str:
     keys = ("content", "Content", "CodeContent", "new_string", "Replacement", "ReplacementContent", "patch", "diff", "input", "command", "CommandLine")
