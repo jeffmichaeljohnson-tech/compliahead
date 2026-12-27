@@ -107,24 +107,29 @@ class TestP0HttpAndAtomicWriterHardening(unittest.TestCase):
         from platforms.agent_ecosystems.rest_openapi_gateway import DualModeOpenApiMcpGateway
 
         with tempfile.TemporaryDirectory() as td:
-            gw = DualModeOpenApiMcpGateway(workspace_root=Path(td).resolve(), bearer_token=secrets.token_urlsafe(16))
+            tok = secrets.token_urlsafe(16)
+            gw = DualModeOpenApiMcpGateway(workspace_root=Path(td).resolve(), bearer_token=tok)
             srv = gw.create_loopback_http_server(port=0)
             port = srv.server_address[1]
             t = threading.Thread(target=srv.serve_forever, daemon=True)
             t.start()
             try:
-                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
-                try:
-                    # Send header claiming 5 MiB body with zero bytes written: must return 413 immediately, not time out.
-                    conn.putrequest("POST", "/v1/scan")
-                    conn.putheader("Content-Length", "5000000")
-                    conn.endheaders()
-                    resp = conn.getresponse()
-                    body = resp.read()
-                finally:
-                    conn.close()
-                self.assertEqual(resp.status, 413)
-                self.assertIn(b"PAYLOAD_TOO_LARGE", body)
+                for method, path, hdrs, want in (
+                    ("POST", "/v1/scan", {"Content-Length": "5000000"}, 413),
+                    ("GET", "/v1/health", {"Content-Length": "5000000"}, 400),
+                    ("POST", "/v1/verify-binder", {"Host": "evil.test", "Authorization": f"Bearer {tok}", "Content-Length": "300000"}, 403),
+                ):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                    try:
+                        conn.putrequest(method, path, skip_host=("Host" in hdrs))
+                        for hk, hv in hdrs.items():
+                            conn.putheader(hk, hv)
+                        conn.endheaders()
+                        resp = conn.getresponse()
+                        body = resp.read()
+                    finally:
+                        conn.close()
+                    self.assertEqual(resp.status, want, (method, path, body))
             finally:
                 srv.shutdown()
                 srv.server_close()

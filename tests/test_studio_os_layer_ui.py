@@ -1,8 +1,6 @@
 """OS Layer status and binder actions in an offline browser with synthetic responses."""
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import sys
 import tempfile
 import unittest

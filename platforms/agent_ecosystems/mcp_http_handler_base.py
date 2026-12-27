@@ -20,6 +20,7 @@ from apps.verification.loopback_http_guard import (
     DUP_GUARDED_HEADERS,
     MAX_JSON_NESTING,
     LoopbackHttpSecurityGuard,
+    check_header_framing,
     check_json_nesting_depth,
     parse_bounded_content_length,
 )
@@ -53,13 +54,10 @@ class GuardedJsonHandlerBase(http.server.BaseHTTPRequestHandler):
         self._send_data(code, "application/json; charset=utf-8", body, csp=API_CSP, extra=extra)
 
     def _check_header_framing(self) -> bool:
-        if self.headers.get_all("Transfer-Encoding"):
-            self._send_json(400, {"error": "TRANSFER_ENCODING_NOT_SUPPORTED"})
+        err = check_header_framing(self.headers, guarded_headers=DUP_GUARDED_HEADERS)
+        if err is not None:
+            self._send_json(400, {"error": err})
             return False
-        for hname in DUP_GUARDED_HEADERS:
-            if len(self.headers.get_all(hname) or []) > 1:
-                self._send_json(400, {"error": f"DUPLICATE_HEADER_REJECTED:{hname}"})
-                return False
         return True
 
     def _read_body(self) -> bytes | None:

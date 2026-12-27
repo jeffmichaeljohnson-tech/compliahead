@@ -26,7 +26,6 @@ from bootstrap.compliance_modes import evaluate_mode_aware_gate, workspace_selec
 from bootstrap.project_installer import bootstrap_project
 from bootstrap.publish_gate import evaluate_project_publish_readiness
 from bootstrap.recon_lockfile_scanner import build_redacted_secret_exposures, extract_manifest_and_lockfile_licenses
-from bootstrap.repo_recon import scan_target_project
 from engine.integrity_ledger import PersistentWormLedgerFIM
 from shields.redaction_primitives import SECRET_SCAN_REGEXES
 

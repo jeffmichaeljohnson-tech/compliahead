@@ -20,6 +20,7 @@ from apps.verification.loopback_http_guard import (
     DUP_GUARDED_HEADERS,
     MAX_JSON_NESTING,
     LoopbackHttpSecurityGuard,
+    check_header_framing,
     check_json_nesting_depth,
     constant_time_str_equal,
     parse_bounded_content_length,
@@ -316,29 +317,21 @@ class DualModeOpenApiMcpGateway:
                 self._send_bytes(code, encoded, "application/json; charset=utf-8", "default-src 'none'; frame-ancestors 'none'")
 
             def _handle_all(self, method: str) -> None:
-                if self.headers.get_all("Transfer-Encoding"):
-                    self._send_json(400, {"error": "TRANSFER_ENCODING_NOT_SUPPORTED"})
+                framing_err = check_header_framing(self.headers, guarded_headers=_DUP_GUARDED_HEADERS)
+                if framing_err is not None:
+                    self._send_json(400, {"error": framing_err})
                     return
-                for hname in _DUP_GUARDED_HEADERS:
-                    if len(self.headers.get_all(hname) or []) > 1:
-                        self._send_json(400, {"error": f"DUPLICATE_HEADER_REJECTED:{hname}"})
-                        return
+                pre = LoopbackHttpSecurityGuard.validate_request(method=method, headers=dict(self.headers), body_bytes=b"", max_body_bytes=VERIFY_BINDER_MAX_BODY_BYTES)
+                if pre.status_code == 403 or (method.upper() in ("GET", "HEAD") and pre.status_code == 400):
+                    self._send_json(pre.status_code, {"error": "DNS_REBINDING_BLOCKED" if pre.status_code == 403 else pre.message})
+                    return
                 route_only = urllib.parse.urlparse(self.path).path
                 # The larger binder cap applies only once the Bearer token checks out: an anonymous caller is limited to 256 KiB.
                 big = route_only.rstrip("/") in VERIFY_BINDER_ROUTES and gateway.verify_bearer(str(self.headers.get("Authorization", "")))
                 max_body_bytes = VERIFY_BINDER_MAX_BODY_BYTES if big else DEFAULT_MAX_BODY_BYTES
                 length, cl_err = parse_bounded_content_length(self.headers, max_body_bytes)
                 if cl_err is not None:
-                    if cl_err.startswith("PAYLOAD_TOO_LARGE"):
-                        verdict = LoopbackHttpSecurityGuard.validate_request(
-                            method=method, headers=dict(self.headers), body_bytes=b"", max_body_bytes=max_body_bytes,
-                        )
-                        if verdict.status_code == 403:
-                            self._send_json(403, {"error": "DNS_REBINDING_BLOCKED"})
-                            return
-                        self._send_json(413, {"error": "PAYLOAD_TOO_LARGE"})
-                        return
-                    self._send_json(400, {"error": cl_err})
+                    self._send_json(413 if cl_err.startswith("PAYLOAD_TOO_LARGE") else 400, {"error": "PAYLOAD_TOO_LARGE" if cl_err.startswith("PAYLOAD_TOO_LARGE") else cl_err})
                     return
                 raw = self.rfile.read(length) if length > 0 else b""
                 verdict = LoopbackHttpSecurityGuard.validate_request(

@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from apps.verification.loopback_http_guard import (
     BoundedThreadingHTTPServer,
     DUP_GUARDED_HEADERS,
+    check_header_framing,
     parse_bounded_content_length,
 )
 
@@ -146,11 +147,9 @@ def create_command_center_http_server(
             return None
 
         def _handle(self, method: str) -> None:
-            dup_hdrs = [h for h in _GUARDED_HEADERS if len(self.headers.get_all(h) or []) > 1]
-            if self.headers.get_all("Transfer-Encoding"):
-                code, out_hdrs, out_body = studio._safe_json({"error": "TRANSFER_ENCODING_NOT_SUPPORTED"}, 400)
-            elif dup_hdrs:
-                code, out_hdrs, out_body = studio._safe_json({"error": "DUPLICATE_SECURITY_HEADER_REJECTED"}, 400)
+            framing_err = check_header_framing(self.headers, guarded_headers=_GUARDED_HEADERS, dup_error_prefix=None)
+            if framing_err is not None:
+                code, out_hdrs, out_body = studio._safe_json({"error": framing_err}, 400)
             else:
                 hdrs = {k: v for k, v in self.headers.items()}
                 limit = AUDITOR_MAX_BODY_BYTES if self.path.split("?", 1)[0] in LARGE_BODY_ROUTES else MAX_BODY_BYTES

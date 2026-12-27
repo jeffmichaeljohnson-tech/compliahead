@@ -1,7 +1,6 @@
 """Layout and first-visit behavior in a disposable browser using synthetic data."""
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile

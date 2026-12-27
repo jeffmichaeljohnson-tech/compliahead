@@ -1,18 +1,14 @@
 """Studio dispatcher. The HTTP transport, static assets and CLI are in http_transport."""
 
 from __future__ import annotations
-import hashlib, json, os, secrets, sys, unicodedata, urllib.parse
+import json, os, secrets, sys, urllib.parse
 from pathlib import Path
 from typing import Any
 
-from apps.autopilot.binder_organizer import binder_synthesis_lock
 from apps.command_center.inchat_cards import evaluate_shield_studio_payload, normalize_webauthn_rp_id
 from apps.command_center.covenant_store import (
-    TIER_RANKS as _TIER_RANKS,
     check_tier_downgrade_guard,
     evaluate_questionnaire_post,
-    persist_signed_covenant,
-    validate_accountable_identity,
 )
 from apps.command_center.connection_routes import connection_response
 from apps.command_center.credit_routes import credit_response
@@ -31,7 +27,7 @@ from apps.command_center.compliance_mode_routes import dispatch_compliance_mode_
 from apps.command_center.extension_receipts_bridge import dispatch_extension_receipts_get, dispatch_extension_receipts_post
 from bootstrap.gdpr_subject_vault import dispatch_gdpr_vault_get, dispatch_gdpr_vault_post
 from apps.command_center.onboarding_routes import (
-    chat_preview, dispatch_autopilot_get, dispatch_autopilot_post, limited_gate, project_folders, readiness_preview,
+    chat_preview, dispatch_autopilot_get, dispatch_autopilot_post, readiness_preview,
 )
 from apps.command_center.surface_routes import dispatch_surface_get, dispatch_surface_post
 from apps.verification.loopback_http_guard import LoopbackHttpSecurityGuard
@@ -40,19 +36,13 @@ from bootstrap.brand_loader import load_brand_tokens
 from bootstrap.cli_main import resolve_cli_workspace_root
 from bootstrap.publish_gate import evaluate_project_publish_readiness
 from bootstrap.questionnaire_wizard import (
-    ACCEPTED_CONFIRMATION_TOKENS,
     COMPLIANCE_TIERS,
     CORE_VALUES_MODES,
     PUBLISHING_SURFACES,
     QUESTIONNAIRE_PHASES,
     REGIONAL_INDUSTRY_PACKS,
     load_founders_note,
-    render_project_core_values,
-    sign_human_ai_covenant,
-    validate_core_values_mode,
 )
-from bootstrap.repo_recon import scan_target_project
-from engine.integrity_ledger import PersistentWormLedgerFIM, derive_fim_hmac_key
 from shields.brand_clearance import DEFAULT_PROTECTED_AI_MARKS
 
 inferred_anger_or_yelling: bool = False

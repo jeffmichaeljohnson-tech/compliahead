@@ -1,8 +1,6 @@
 """Exercise the actual Studio picker with in-memory settings and no workspace writes."""
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch

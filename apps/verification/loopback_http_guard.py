@@ -31,6 +31,21 @@ DUP_GUARDED_HEADERS: tuple[str, ...] = (
 MAX_JSON_NESTING: int = 64
 
 
+def check_header_framing(
+    headers: Any,
+    *,
+    guarded_headers: tuple[str, ...] = DUP_GUARDED_HEADERS,
+    dup_error_prefix: str | None = "DUPLICATE_HEADER_REJECTED:",
+) -> str | None:
+    """Reject `Transfer-Encoding` and duplicate security headers across all HTTP transports."""
+    if hasattr(headers, "get_all") and headers.get_all("Transfer-Encoding"):
+        return "TRANSFER_ENCODING_NOT_SUPPORTED"
+    for hname in guarded_headers:
+        if hasattr(headers, "get_all") and len(headers.get_all(hname) or []) > 1:
+            return f"{dup_error_prefix}{hname}" if dup_error_prefix else "DUPLICATE_SECURITY_HEADER_REJECTED"
+    return None
+
+
 def constant_time_str_equal(left: str, right: str) -> bool:
     """Constant-time compare on UTF-8 bytes so non-ASCII latin-1 HTTP headers never raise `TypeError`."""
     return hmac.compare_digest(
