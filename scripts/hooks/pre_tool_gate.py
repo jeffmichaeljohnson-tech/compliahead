@@ -18,6 +18,18 @@ while sys.path and sys.path[0] in ("", "."):
     sys.path.pop(0)
 os.umask(0o077)
 
+IS_AGY_PROTOCOL = "--protocol=antigravity" in sys.argv[1:]
+MAX_STDIN_BYTES = 1 * 1024 * 1024
+
+
+def _deny(is_agy: bool, reason: str) -> int:
+    if is_agy:
+        sys.stdout.write(json.dumps({"decision": "deny", "reason": reason}) + "\n")
+        return 0
+    sys.stderr.write(reason + "\n")
+    return 2
+
+
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -40,7 +52,7 @@ try:
 except BaseException as _import_exc:  # noqa: BLE001 - a broken engine must block, never allow (`AUD-08`)
     sys.stderr.write(f"NOMOS_PRE_TOOL_IMPORT_FAIL_CLOSED: {type(_import_exc).__name__}: {_import_exc}\n")
     sys.stdout.write(json.dumps({"decision": "deny", "reason": "NOMOS_PRE_TOOL_IMPORT_FAIL_CLOSED"}) + "\n")
-    raise SystemExit(2) from None
+    raise SystemExit(0 if IS_AGY_PROTOCOL else 2) from None
 
 WRITE_TOOLS = {"write", "edit", "multiedit", "write_file", "edit_file", "notebookedit", "write_to_file", "replace_file_content", "multi_replace_file_content", "apply_patch"}
 
@@ -77,14 +89,6 @@ def _allow(is_agy: bool) -> int:
     return 0
 
 
-def _deny(is_agy: bool, reason: str) -> int:
-    if is_agy:
-        sys.stdout.write(json.dumps({"decision": "deny", "reason": reason}) + "\n")
-        return 0
-    sys.stderr.write(reason + "\n")
-    return 2
-
-
 def _eval_gate_texts(
     ledger: PersistentWormLedgerFIM,
     payload: dict[str, Any],
@@ -115,20 +119,23 @@ def _eval_gate_texts(
 
 
 def main() -> int:
-    raw_stdin = sys.stdin.read().strip() if not sys.stdin.isatty() else ""
+    raw_bytes = sys.stdin.buffer.read(MAX_STDIN_BYTES + 1) if not sys.stdin.isatty() else b""
+    if len(raw_bytes) > MAX_STDIN_BYTES:
+        return _deny(IS_AGY_PROTOCOL, "NOMOS_HOOK_STDIN_OVERSIZED_FAIL_CLOSED")
+    try:
+        raw_stdin = raw_bytes.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return _deny(IS_AGY_PROTOCOL, "NOMOS_HOOK_STDIN_MALFORMED_FAIL_CLOSED")
     if not raw_stdin:
-        sys.stderr.write("NOMOS_HOOK_STDIN_EMPTY_FAIL_CLOSED\n")
-        return 2
+        return _deny(IS_AGY_PROTOCOL, "NOMOS_HOOK_STDIN_EMPTY_FAIL_CLOSED")
     try:
         payload = json.loads(raw_stdin)
-    except json.JSONDecodeError:
-        sys.stderr.write("NOMOS_HOOK_STDIN_MALFORMED_FAIL_CLOSED\n")
-        return 2
+    except (ValueError, RecursionError):
+        return _deny(IS_AGY_PROTOCOL, "NOMOS_HOOK_STDIN_MALFORMED_FAIL_CLOSED")
     if not isinstance(payload, dict):
-        sys.stderr.write("NOMOS_HOOK_STDIN_NOT_OBJECT_FAIL_CLOSED\n")
-        return 2
+        return _deny(IS_AGY_PROTOCOL, "NOMOS_HOOK_STDIN_NOT_OBJECT_FAIL_CLOSED")
 
-    is_agy = _is_antigravity_payload(payload)
+    is_agy = IS_AGY_PROTOCOL or _is_antigravity_payload(payload)
     try:
         tool, inp, raw_paths, content_text, cmd_text = _extract_payload(payload)
         if cmd_text:
@@ -190,6 +197,5 @@ if __name__ == "__main__":
     try:
         _rc = main()
     except BaseException as _exc:  # noqa: BLE001 - e.g. undecodable stdin must still block
-        sys.stderr.write(f"NOMOS_PRE_TOOL_FAIL_CLOSED: {type(_exc).__name__}\n")
-        _rc = 2
+        _rc = _deny(IS_AGY_PROTOCOL, f"NOMOS_PRE_TOOL_FAIL_CLOSED: {type(_exc).__name__}")
     raise SystemExit(_rc)

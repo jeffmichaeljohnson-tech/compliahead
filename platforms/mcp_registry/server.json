@@ -1,8 +1,8 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schema/server.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "org.compliahead/compliahead",
   "title": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
-  "description": "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA with tamper-evident WORM gates.",
+  "description": "Local socketless AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA. Conformity: NOT CLAIMED.",
   "repository": {
     "url": "https://github.com/jeffmichaeljohnson-tech/compliahead",
     "source": "github"
@@ -19,7 +19,8 @@
       "command": "python3",
       "args": [
         "-I",
-        "mcp/compliahead_mcp_server.py"
+        "-m",
+        "compliahead_mcp.compliahead_mcp_server"
       ]
     },
     {
@@ -71,7 +72,6 @@
     "mcp"
   ],
   "capabilities": {
-    "tools": true,
-    "resources": true
+    "tools": true
   }
 }
