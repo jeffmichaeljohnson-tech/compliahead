@@ -357,6 +357,7 @@ async function click(target) {
                 cwd=tmpdir,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 timeout=10,
                 check=True,
             )
@@ -594,6 +595,7 @@ async function click(target) {
                 cwd=tmpdir,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
                 timeout=10,
                 check=True,
             )
