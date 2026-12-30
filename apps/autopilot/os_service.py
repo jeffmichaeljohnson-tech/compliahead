@@ -103,11 +103,19 @@ def detect_host_capabilities(workspace_root: Path) -> dict[str, Any]:
     }
 
 
+def _cpu_settings(caps: dict[str, Any], mode: str) -> dict[str, Any]:
+    total = caps["cpu_cores_total"]
+    return {"cpu_mode": mode, "total_cpu_cores": total,
+            "allocated_cpu_cores": caps["cpu_cores_balanced"] if mode == "balanced" else total}
+
+
 def persist_autopilot_state(workspace_root: Path, state: dict[str, Any]) -> dict[str, Any]:
     """Atomically write `autopilot_state.json` (regular file, no symlink traversal) and return the state."""
     ws = _validate_workspace_path(workspace_root)
     verify_no_symlink_ancestors(ws)
     from apps.autopilot.binder_organizer import binder_synthesis_lock
+    if state.get("cpu_mode") in ALLOWED_CPU_MODES:
+        state.update(_cpu_settings(detect_host_capabilities(ws), state["cpu_mode"]))
     with binder_synthesis_lock(ws, _autopilot_dir(ws)):
         write_regular_file_atomic(_autopilot_dir(ws) / "autopilot_state.json", json.dumps(state, indent=2, sort_keys=True) + "\n", root_boundary=ws)
     return state
@@ -141,7 +149,6 @@ def install_persistent_os_services(
 
     clean_cloud = [s for s in (cloud_scopes or []) if isinstance(s, str) and s in ALLOWED_CLOUD_SCOPES]
     caps = detect_host_capabilities(ws)
-    allocated_cores = caps["cpu_cores_total"] if cpu_mode == "all_cores" else caps["cpu_cores_balanced"]
     if onboarding_profile is None:
         prior = _load_raw_state(ws).get("onboarding_profile")
         onboarding_profile = prior if isinstance(prior, dict) else {}
@@ -206,9 +213,7 @@ def install_persistent_os_services(
         "service_manifest_path": os_plist_installed_path,
         "staged_manifests": {"macos_plist": str(plist_local), "linux_systemd": str(systemd_local),
                              "windows_task": str(win_local), "git_pre_push": str(pre_push_local)},
-        "cpu_mode": cpu_mode,
-        "allocated_cpu_cores": allocated_cores,
-        "total_cpu_cores": caps["cpu_cores_total"],
+        **_cpu_settings(caps, cpu_mode),
         **details,
         "os_registration_confirmed": os_registration_mode == "MACOS_LAUNCHAGENT_LOADED",
         "macos_full_disk_uri": MACOS_FULL_DISK_URI,
@@ -228,6 +233,7 @@ def get_autopilot_service_state(workspace_root: Path) -> dict[str, Any]:
         scopes = loaded.get("cloud_scopes")
         selected = [s for s in scopes if isinstance(s, str) and s in ALLOWED_CLOUD_SCOPES] if isinstance(scopes, list) else []
         loaded.update(scope_details(ws, saved["watch_scope"], saved, selected))
+        loaded.update(_cpu_settings(caps, saved["cpu_mode"]))
         loaded["os_registration_confirmed"] = loaded.get("os_registration_mode") == "MACOS_LAUNCHAGENT_LOADED"
         loaded["macos_full_disk_granted"] = caps["macos_full_disk_granted"]
         return loaded
@@ -235,9 +241,7 @@ def get_autopilot_service_state(workspace_root: Path) -> dict[str, Any]:
         "installed": False,
         "service_label": LAUNCH_AGENT_LABEL,
         "os_registration_mode": "NOT_INSTALLED",
-        "cpu_mode": "all_cores",
-        "allocated_cpu_cores": caps["cpu_cores_total"],
-        "total_cpu_cores": caps["cpu_cores_total"],
+        **_cpu_settings(caps, "all_cores"),
         **scope_details(ws, "workspace_only", {}, []),
         "os_registration_confirmed": False,
         "macos_full_disk_uri": MACOS_FULL_DISK_URI,
@@ -277,18 +281,19 @@ def uninstall_persistent_os_services(workspace_root: Path, *, dry_os_register: b
     return state
 
 
+def check_cli_registration(state: dict, dry_os: bool) -> None:
+    """A simulation cannot replace an existing macOS registration or report it stopped."""
+    if dry_os and state.get("os_registration_mode") in ("MACOS_LAUNCHAGENT_LOADED", "MACOS_LAUNCHAGENT_WRITTEN"):
+        raise ValueError("REVIEW_EXISTING_LOGIN_ITEM")
+
+
 def cli_run_autopilot(argv: list[str] | None = None) -> int:
     """CLI entrypoint for `./compliahead autopilot <install|status|run-once|daemon|uninstall|binder|fix-preview|apply-fix>`."""
-    from apps.autopilot.binder_organizer import AutopilotOrganizer, deregister_background_worker
+    from apps.autopilot.binder_organizer import deregister_background_worker
+    from bootstrap.cli_subcommands import add_autopilot_arguments, autopilot_scan_command
 
     p = argparse.ArgumentParser(prog="compliahead autopilot")
-    p.add_argument("action", nargs="?", default="status", choices=("install", "status", "run-once", "daemon", "uninstall", "binder", "fix-preview", "apply-fix"))
-    p.add_argument("--id", default="")
-    p.add_argument("--sha", default="")
-    p.add_argument("--workspace", default=".")
-    p.add_argument("--cpu-mode", default="all_cores", choices=tuple(sorted(ALLOWED_CPU_MODES)))
-    p.add_argument("--watch-scope", choices=tuple(sorted(ALLOWED_WATCH_SCOPES)))
-    p.add_argument("--dry-os", action="store_true")
+    add_autopilot_arguments(p)
     args = p.parse_args(argv)
 
     if args.action == "daemon":
@@ -299,42 +304,32 @@ def cli_run_autopilot(argv: list[str] | None = None) -> int:
             sys.stdout.write(json.dumps({"ok": False, "status": "WORKSPACE_MISSING_CLEAN_EXIT"}, sort_keys=True) + "\n")
             return 0
     ws = _validate_workspace_path(Path(args.workspace))
-    if args.action in ("binder", "fix-preview", "apply-fix"):
-        from apps.autopilot.binder_inspection import apply_single_fix, build_fix_preview, inspect_deliverable
-
-        organizer = AutopilotOrganizer.from_saved_state(ws)
-        if args.action == "fix-preview":
-            code, out = build_fix_preview(organizer, args.id)
-        elif args.action == "apply-fix":
-            code, out = apply_single_fix(organizer, args.id, args.sha)
-        elif args.id:
-            code, out = inspect_deliverable(organizer, args.id)
-        else:
-            code, out = 200, organizer.get_cached_or_build_summary()
-        sys.stdout.write(json.dumps(out, indent=2, sort_keys=True) + "\n")
-        return 0 if code == 200 else 1
-    if args.action == "install":
+    if args.action in ("install", "run-once", "binder", "fix-preview", "apply-fix"):
         try:
-            saved = load_saved_autopilot_settings(ws)
-            st = install_persistent_os_services(Path(args.workspace), cpu_mode=args.cpu_mode,
-                                                watch_scope=args.watch_scope or saved["watch_scope"],
-                                                cloud_scopes=[], dry_os_register=args.dry_os)
-        except PermissionError as exc:
-            sys.stdout.write(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True) + "\n")
+            reason = _workspace_dir_reason(Path(args.workspace))
+            if reason:
+                raise PermissionError(f"{_REG_BLOCKED}: {reason}")
+            code, out = autopilot_scan_command(ws, args)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True))
             return 2
-        summary = AutopilotOrganizer.from_saved_state(ws, cpu_mode=args.cpu_mode).build_full_audit_binder()
-        sys.stdout.write(json.dumps({"service": st, "binder": summary}, indent=2, sort_keys=True) + "\n")
-        return 0
-    if args.action == "run-once":
-        summary = AutopilotOrganizer.from_saved_state(ws, cpu_mode=args.cpu_mode).build_full_audit_binder()
-        sys.stdout.write(json.dumps(summary, indent=2, sort_keys=True) + "\n")
-        return 0
+        print(json.dumps(out, indent=2, sort_keys=True))
+        return 0 if code == 200 else 1
     if args.action == "uninstall":
+        try:
+            check_cli_registration(_load_raw_state(ws), args.dry_os)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True))
+            return 2
         deregister_background_worker(ws)
-        sys.stdout.write(json.dumps(uninstall_persistent_os_services(Path(args.workspace), dry_os_register=args.dry_os), indent=2, sort_keys=True) + "\n")
+        state = uninstall_persistent_os_services(Path(args.workspace), dry_os_register=args.dry_os)
+        print(json.dumps(state, indent=2, sort_keys=True))
         return 0
     if args.action == "daemon":
         from apps.autopilot.background_status import run_daemon
+        saved = load_saved_autopilot_settings(ws)
+        args.cpu_mode = args.cpu_mode or saved["cpu_mode"]
+        args.watch_scope = args.watch_scope or saved["watch_scope"]
         return run_daemon(ws, raw_ws, args)
 
     state = get_autopilot_service_state(ws)

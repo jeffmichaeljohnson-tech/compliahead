@@ -125,6 +125,8 @@ def bootstrap_project(
         # The ledger's ordinary mkdir would inherit the parent project's ACL.
         from bootstrap.windows_storage import initialize_metadata
         initialize_metadata(root)
+    from bootstrap.local_metadata import exclude_local_metadata
+    exclude_local_metadata(root)
     ledger = PersistentWormLedgerFIM(root)
     raw_key = ledger.key_path.read_bytes()
     hmac_key = derive_fim_hmac_key(raw_key[:32], raw_key[32:])
@@ -170,7 +172,7 @@ def bootstrap_project(
             _write_regular_file(root / "TERMS.md", _render_starter_terms_md(recon), root_boundary=root)
 
     gate_cmd = (
-        f"PYTHONPATH={shlex.quote(str(NOMOS_ROOT))} {shlex.quote(PINNED_PYTHON)} -I "
+        f"PYTHONPATH={shlex.quote(str(NOMOS_ROOT))} {shlex.quote(PINNED_PYTHON)} -I -B "
         f"{shlex.quote(str(NOMOS_ROOT / 'bootstrap' / 'publish_gate.py'))} "
         f"--project-root {shlex.quote(str(root))} --hook-stdin"
     )
@@ -225,6 +227,12 @@ def bootstrap_project(
 def cli_bootstrap_project(target_dir: str = ".", profile: str = "shield") -> int:
     """CLI helper invoked by `./compliahead bootstrap <target_dir> --profile <tier>`."""
     os.umask(0o077)
+    from bootstrap.questionnaire_apply import require_unconfigured
+    try:
+        require_unconfigured(Path(target_dir).resolve())
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     rep = bootstrap_project(
         target_dir=target_dir,
         answers_override={

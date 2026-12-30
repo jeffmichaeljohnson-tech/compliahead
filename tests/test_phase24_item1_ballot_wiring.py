@@ -174,7 +174,8 @@ class TestBallot3AOnboardingAndCovenantBackend(unittest.TestCase):
                 t.join(timeout=10)
             self.assertEqual(codes, [200] * len(patches))
             final_raw = json.loads((ws / ".nomos42_data/autopilot/onboarding_state.json").read_text(encoding="utf-8"))
-            self.assertTrue(final_raw["v5_setup_completed"])
+            self.assertTrue(final_raw["quick_setup_completed"])
+            self.assertNotIn("v5_setup_completed", final_raw)
             self.assertTrue(final_raw["beliefs_enabled"])
             self.assertEqual(final_raw["scene"], "glacier")
             self.assertEqual(final_raw["regions"], ["us", "eu"])
@@ -247,7 +248,7 @@ PHASE24_DOM_SCENARIOS = r"""
     await until(() => $("ceremony-layer").getAttribute("hidden") === null && $("onboard-view").getAttribute("hidden") === null, "auto-open 3-step v5 setup on unconfigured /");
     report.autoOpenedMode = $("ceremony-cluster").getAttribute("data-ceremony");
 
-    // Step 1 -> Step 2 (toggle optional beliefs) -> Step 3 -> Save & open guardian
+    // Step 1 -> Step 2 (toggle optional beliefs) -> Step 3 -> Save preferences
     $("onboard-next").click();
     $("beliefs-toggle").click();
     $("onboard-next").click();
@@ -345,7 +346,9 @@ class TestBallot4AShortcutSceneAndProgressiveDom(unittest.TestCase):
             self.assertTrue(r1["spotlightClosedOnSecondCmdK"])
 
             saved_draft = json.loads((ws / ".nomos42_data/autopilot/onboarding_state.json").read_text(encoding="utf-8"))
-            self.assertTrue(saved_draft["v5_setup_completed"])
+            self.assertTrue(saved_draft["quick_setup_completed"])
+            self.assertNotIn("v5_setup_completed", saved_draft)
+            self.assertEqual(r1["step3Label"], "Save preferences")
             self.assertTrue(saved_draft["beliefs_enabled"])
             self.assertEqual(saved_draft["scene"], "glacier")
 

@@ -74,6 +74,22 @@ class CreatorReleaseTests(unittest.TestCase):
                 self.assertEqual(notice.count("https://compliahead.org/" + page), 1)
             self.assertIn("Try demo", instructions)
 
+    def test_verify_final_bridge_declarations(self):
+        entries = {n: v for n, v in self.payload.items() if n.endswith((".zip", ".whl"))}
+        name = f"compliahead-openai-plugin-{kit.VERSION}.zip"
+        with ZipFile(BytesIO(entries[name])) as src:
+            original = json.loads(src.read("mcp.json"))["mcpServers"]
+            for change in ({"other": next(iter(original.values()))},
+                           {**original, "compliahead-remote": {"url": "https://example.invalid/mcp"}},
+                           {k: {**v, "env": {"PATH": "/tmp"}} for k, v in original.items()}):
+                altered = BytesIO()
+                with ZipFile(altered, "w") as dst:
+                    for path in src.namelist():
+                        data = json.dumps({"mcpServers": change}) if path == "mcp.json" else src.read(path)
+                        dst.writestr(path, data)
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    kit._check(entries | {name: altered.getvalue()})
+
     def test_missing_or_mixed_editor_rejected(self):
         entries = {n: v for n, v in self.payload.items() if n.endswith((".zip", ".whl"))}
         name = f"compliahead-openai-plugin-{kit.VERSION}.zip"

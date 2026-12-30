@@ -210,7 +210,7 @@
       if (out.status !== 200 || out.data?.ok !== true || out.data.service?.cpu_mode !== mode) {
         throw new Error("Unconfirmed CPU setting");
       }
-      setText("org-cpu-status", "CPU mode saved: " + mode);
+      setText("org-cpu-status", "CPU mode saved: " + (mode === "all_cores" ? "parallel" : "balanced"));
       await refreshStatus();
     } catch (_) {
       setText("org-cpu-status", "Could not confirm the CPU setting. Refresh status and try again.");

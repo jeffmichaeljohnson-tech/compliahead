@@ -3,26 +3,22 @@
 from __future__ import annotations
 
 from contextlib import closing
-import hashlib
 import json
 import os
 from pathlib import Path
 import sqlite3
-import stat
 from typing import TYPE_CHECKING, Any
 
 from apps.autopilot.binder_organizer import binder_synthesis_lock
 from apps.autopilot.os_service import render_os_service_manifests
 from apps.autopilot.workspace_scope import load_saved_autopilot_settings
-from apps.command_center.autopilot_detail_routes import onboarding_draft_lock
+from apps.command_center.autopilot_detail_routes import level_revision, load_onboarding_draft, onboarding_draft_lock
+from apps.command_center.initial_core_values import initial_core_values, verify_core_values_file
+from apps.command_center.initial_git_hooks import create_hooks, hook_conflict, roll_back_hooks, verify_installed_hooks
 from apps.command_center.policy_routes import questionnaire_scope
 from apps.command_center.starter_policy_bridge import _validate_rel_path, create_starter_policy_file
 from bootstrap.compliance_modes import check_mode_downgrade_allowed, normalize_compliance_mode
-from bootstrap.covenant_core_values import (
-    render_project_core_values,
-    sign_human_ai_covenant,
-    validate_core_values_mode,
-)
+from bootstrap.covenant_core_values import sign_human_ai_covenant
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.project_installer import _build_project_charter
 from bootstrap.recon_signatures import IGNORED_SCAN_DIRS
@@ -38,7 +34,9 @@ _POSIX_SCANDIR_FD = os.name == "posix"
 
 def _has_existing_checkpoint_seal(ws: Path) -> bool:
     gov = ws / "governance"
-    if os.path.lexists(gov / "AIMS_AND_GDPR_CHARTER.json") or os.path.lexists(gov / "HUMAN_AI_COMPLIANCE_COVENANT.json"):
+    if any(os.path.lexists(gov / name) for name in (
+        "AIMS_AND_GDPR_CHARTER.json", "HUMAN_AI_COMPLIANCE_COVENANT.json", "COVENANT_ACCOUNTABLE_HUMAN.json",
+    )):
         return True
     db_path = ws / ".nomos42_data" / "worm_ledger.sqlite3"
     if not os.path.lexists(db_path):
@@ -53,17 +51,6 @@ def _has_existing_checkpoint_seal(ws: Path) -> bool:
             return bool(row and int(row[0]) > 0)
     except sqlite3.Error:
         return True
-
-
-def _validate_onboarding_draft_extras(raw: dict[str, Any], out: dict[str, Any]) -> None:
-    if "state_markets" in raw and isinstance(raw["state_markets"], list):
-        out["state_markets"] = sorted({str(s).upper()[:2] for s in raw["state_markets"] if isinstance(s, str) and len(s.strip()) == 2})
-    if "commercial_publishing" in raw and isinstance(raw["commercial_publishing"], bool):
-        out["commercial_publishing"] = raw["commercial_publishing"]
-    if "custom_core_values_text" in raw and isinstance(raw["custom_core_values_text"], str) and len(raw["custom_core_values_text"]) <= 16384:
-        out["custom_core_values_text"] = raw["custom_core_values_text"]
-    if "disabled_core_values_sections" in raw and isinstance(raw["disabled_core_values_sections"], list):
-        out["disabled_core_values_sections"] = [str(s)[:48] for s in raw["disabled_core_values_sections"][:16] if isinstance(s, str)]
 
 
 def list_project_directories(workspace_root: Path, prefix: str = "") -> dict[str, Any]:
@@ -112,7 +99,9 @@ def list_project_directories(workspace_root: Path, prefix: str = "") -> dict[str
     return {"ok": True, "prefix": rel, "dirs": dirs, "truncated": truncated}
 
 
-def initialize_governance_baseline(studio: "CommandCenterStudio", payload: dict[str, Any]) -> tuple[int, dict[str, str], bytes]:
+def initialize_governance_baseline(
+    studio: "CommandCenterStudio", payload: dict[str, Any], *, cli_answers: dict[str, Any] | None = None,
+) -> tuple[int, dict[str, str], bytes]:
     """Explicit opt-in Studio governance baseline init with fail-closed pre-checks and atomic rollback."""
     ws = Path(studio.workspace_root).resolve()
     try:
@@ -146,7 +135,9 @@ def initialize_governance_baseline(studio: "CommandCenterStudio", payload: dict[
     if not (saved.get("configured") is True and saved.get("watch_scope") == "all_files"):
         return studio._safe_json({"ok": False, "error": "FULL_WORKSPACE_SCOPE_REQUIRED"}, 409)
 
-    install_hooks = bool(payload.get("install_git_hooks", False))
+    install_hooks = payload.get("install_git_hooks", False)
+    if type(install_hooks) is not bool:
+        return studio._safe_json({"ok": False, "error": "INVALID_INSTALL_GIT_HOOKS"}, 400)
     git_dir = ws / ".git"
     git_hooks_installed = False
     git_hooks_skipped_reason = ""
@@ -161,19 +152,32 @@ def initialize_governance_baseline(studio: "CommandCenterStudio", payload: dict[
         else:
             git_hooks_skipped_reason = "NO_GIT_REPOSITORY"
 
-    try:
-        cv_mode = validate_core_values_mode(payload.get("core_values_mode", "founder_default"))
-    except ValueError as exc:
-        return studio._safe_json({"ok": False, "error": str(exc)}, 400)
-
-    commercial = bool(payload.get("commercial_publishing", saved.get("commercial_publishing", True)))
+    commercial = payload.get("commercial_publishing", saved.get("commercial_publishing", True))
+    if type(commercial) is not bool:
+        return studio._safe_json({"ok": False, "error": "INVALID_COMMERCIAL_PUBLISHING"}, 400)
     regions = list(saved.get("regions") or ["us"])
     surface = str(payload.get("surface") or "code_agents")
-    q_scope = questionnaire_scope(regions, surface)
+    # Only a local interactive caller supplies validated catalog answers. Never read them from HTTP payloads.
+    q_scope = cli_answers or questionnaire_scope(regions, surface)
     fim_scope = "whole_tree" if tier == "emergency" else "governance_and_supply_chain"
 
+    created_hooks = {}
     created_paths: list[Path] = []
     with binder_synthesis_lock(ws, ws / ".nomos42_data" / "autopilot"), onboarding_draft_lock(ws):
+        if _has_existing_checkpoint_seal(ws):
+            return studio._safe_json({"ok": False, "error": "GOVERNANCE_ALREADY_INITIALIZED"}, 409)
+        if "level_revision" in payload:
+            current = load_onboarding_draft(ws).get("compliance_mode_updated_ns")
+            if payload["level_revision"] != level_revision(current):
+                return studio._safe_json({"ok": False, "error": "LEVEL_CHANGED"}, 409)
+        if install_hooks and not git_hooks_skipped_reason and (reason := hook_conflict(ws)):
+            return studio._safe_json({"ok": False, "error": reason}, 409)
+        try:
+            cv_mode, cv_text, cv_sha = initial_core_values(ws, payload)
+        except FileExistsError as exc:
+            return studio._safe_json({"ok": False, "error": str(exc)}, 409)
+        except ValueError as exc:
+            return studio._safe_json({"ok": False, "error": str(exc)}, 400)
         try:
             ledger = PersistentWormLedgerFIM(ws)
             raw_k = (data_dir / "anchors" / "fim_session.key").read_bytes()
@@ -183,8 +187,6 @@ def initialize_governance_baseline(studio: "CommandCenterStudio", payload: dict[
             if os.path.lexists(gov_dir):
                 verify_no_symlink_ancestors(gov_dir, boundary=ws)
 
-            cv_text = render_project_core_values(mode=cv_mode, workspace_root=ws)
-            cv_sha = hashlib.sha256(cv_text.encode("utf-8")).hexdigest()
             cv_path = gov_dir / "CORE_VALUES.md"
             if not os.path.lexists(cv_path):
                 write_regular_file_atomic(cv_path, cv_text, root_boundary=ws)
@@ -193,25 +195,13 @@ def initialize_governance_baseline(studio: "CommandCenterStudio", payload: dict[
             hook_digests: dict[str, str] = {}
             if install_hooks and not git_hooks_skipped_reason:
                 manifests = render_os_service_manifests(ws, cpu_mode="balanced", watch_scope="all_files")
-                hooks_dir = git_dir / "hooks"
-                hooks_dir.mkdir(parents=True, exist_ok=True)
-                for hook_name, m_key in (("pre-commit", "git_pre_commit_hook"), ("pre-push", "git_pre_push_hook")):
-                    hp = hooks_dir / hook_name
-                    content = manifests[m_key].encode("utf-8")
-                    if os.path.lexists(hp) and not hp.is_symlink() and hp.is_file():
-                        bk = hooks_dir / f"{hook_name}.compliahead.bak"
-                        if not os.path.lexists(bk):
-                            bk.write_bytes(hp.read_bytes())
-                    write_regular_file_atomic(hp, content, executable=True, root_boundary=ws)
-                    os.chmod(hp, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP)
-                    created_paths.append(hp)
-                    hook_digests[hook_name] = hashlib.sha256(content).hexdigest()
+                hook_digests = create_hooks(ws, manifests, created_hooks)
                 git_hooks_installed = True
 
             covenant_in = {
                 "covenant_accepted": True,
-                "project_mode": "BROWNFIELD",
-                "actor_role": "creator" if surface == "media_voice" else "developer",
+                "project_mode": q_scope.get("project_mode", "BROWNFIELD"),
+                "actor_role": q_scope.get("actor_role", "creator" if surface == "media_voice" else "developer"),
                 "compliance_tier": tier,
                 "regulatory_tracks": q_scope["regulatory_tracks"],
                 "regional_industry_packs": q_scope["regional_industry_packs"],
@@ -246,8 +236,12 @@ def initialize_governance_baseline(studio: "CommandCenterStudio", payload: dict[
             write_regular_file_atomic(ident_path, json.dumps(ident_doc, indent=2, sort_keys=True) + "\n", root_boundary=ws)
             created_paths.append(ident_path)
 
+            verify_core_values_file(ws, cv_text.encode("utf-8"))
+            if git_hooks_installed:
+                verify_installed_hooks(ws, created_hooks)
             cp = ledger.create_checkpoint(event_type="STUDIO_GOVERNANCE_INIT")
         except Exception as exc:
+            roll_back_hooks(ws, created_hooks)
             for p in reversed(created_paths):
                 try:
                     if os.path.lexists(p) and not p.is_symlink():
@@ -289,7 +283,6 @@ def dispatch_bridge_post(studio: "CommandCenterStudio", route: str, payload: dic
 
 
 __all__ = [
-    "_validate_onboarding_draft_extras",
     "create_starter_policy_file",
     "dispatch_bridge_get",
     "dispatch_bridge_post",

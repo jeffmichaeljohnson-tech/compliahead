@@ -131,8 +131,9 @@ def render_os_service_manifests(
     gate_py = repo_root / "bootstrap" / "publish_gate.py"
     use_script = cli_path.is_file() and not cli_path.is_symlink() and not force_module_mode
     py_bin = select_service_python(use_script)
-    entry_args = [str(cli_path)] if use_script else ["-m", "bootstrap.cli_main"]
-    gate_args = [str(gate_py)] if (gate_py.is_file() and not force_module_mode) else ["-m", "bootstrap.publish_gate"]
+    # Desktop scripts live in the application bundle. Keep their import tree unchanged.
+    entry_args = ["-B", str(cli_path)] if use_script else ["-m", "bootstrap.cli_main"]
+    gate_args = ["-B", str(gate_py)] if (gate_py.is_file() and not force_module_mode) else ["-m", "bootstrap.publish_gate"]
     nice_val = 2 if cpu_mode == "all_cores" else 10
     log_dir = _autopilot_dir(ws) / "logs"
 
@@ -174,10 +175,9 @@ def render_os_service_manifests(
     )
 
     ws_win = str(ws)
-    win_entry = [str(cli_path)] if use_script else ["-m", "bootstrap.cli_main"]
     esc_py = html.escape(str(py_bin), quote=True)
     esc_args = html.escape(
-        " ".join(_win_quote_arg(a) for a in ("-I", *win_entry, "autopilot", "daemon", "--workspace", ws_win, "--cpu-mode", cpu_mode, "--watch-scope", watch_scope)),
+        " ".join(_win_quote_arg(a) for a in ("-I", *entry_args, "autopilot", "daemon", "--workspace", ws_win, "--cpu-mode", cpu_mode, "--watch-scope", watch_scope)),
         quote=True,
     )
     win_xml = (

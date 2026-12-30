@@ -15,6 +15,7 @@ import json
 import os
 import select
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -99,12 +100,25 @@ class TestPromoterConfirmsOnARealTerminal(unittest.TestCase):
         self.dry = json.loads(buf.getvalue())
         PersistentWormLedgerFIM(self.ws).set_scoped_write_lease(list(self.dry["recommended_lease_globs"]), label="w6_tty_test")
 
+    def _apply_command(self) -> list[str]:
+        return [PY, "-I", "-B", str(ROOT / "scripts/promote_stage_to_canonical.py"),
+                "--stage-dir", str(self.stage), "--workspace-root", str(self.ws), "--apply"]
+
     def _apply(self, typed: str) -> tuple[int, str, dict]:
-        argv = [PY, "-I", "-B", str(ROOT / "scripts/promote_stage_to_canonical.py"), "--stage-dir", str(self.stage),
-                "--workspace-root", str(self.ws), "--apply"]
+        argv = self._apply_command()
         rc, tty_text, out = run_on_pty(argv, "Type the confirm_phrase from your --dry-run review: ", typed)
         self.assertNotIn("not seekable", out + tty_text)
         return rc, tty_text, json.loads(out)
+
+    def test_piped_correct_phrase_without_a_terminal_cannot_promote(self) -> None:
+        before = _snap(self.ws)
+        argv = self._apply_command()
+        result = subprocess.run(argv, env=_child_env(), input=self.dry["confirm_phrase"] + "\n", start_new_session=True,
+                                capture_output=True, text=True, timeout=20)
+        report = json.loads(result.stdout)
+        self.assertEqual((result.returncode, report["ok"]), (2, False))
+        self.assertIn("/dev/tty", report["error"])
+        self.assertEqual(_snap(self.ws), before)
 
     def test_wrong_phrase_is_refused_and_writes_nothing(self) -> None:
         before = _snap(self.ws)
@@ -134,11 +148,25 @@ class TestSigningExecutorConfirmsOnARealTerminal(unittest.TestCase):
         step = {"argv": ["/usr/bin/codesign", "--verify", str(root / "App.zip")]}  # reports on stderr, so stdout stays pure JSON
         self.plan.write_text(json.dumps({"artifact_root": str(root), "steps": [step]}), encoding="utf-8")
 
+    def _command(self) -> list[str]:
+        return [PY, "-I", "-B", str(self.ws / "scripts/execute_signing_plan.py"), "--plan-json", str(self.plan)]
+
     def _run(self, *mode: str, typed: str = "") -> tuple[int, str, dict]:
-        argv = [PY, "-I", "-B", str(self.ws / "scripts/execute_signing_plan.py"), "--plan-json", str(self.plan), *mode]
+        argv = [*self._command(), *mode]
         rc, tty_text, out = run_on_pty(argv, "signing step(s): ", typed)
         self.assertNotIn("not seekable", out + tty_text)
         return rc, tty_text, json.loads(out)
+
+    def test_piped_correct_token_without_a_terminal_cannot_run_steps(self) -> None:
+        before = _snap(self.ws)
+        argv = self._command()
+        dry = subprocess.run(argv, env=_child_env(), capture_output=True, text=True, timeout=20, check=True)
+        token = json.loads(dry.stdout)["confirmation_token"]
+        result = subprocess.run([*argv, "--apply"], env=_child_env(), input=token + "\n", start_new_session=True,
+                                capture_output=True, text=True, timeout=20)
+        report = json.loads(result.stdout)
+        self.assertEqual((result.returncode, report["error"], report["steps_executed"]), (2, "NO_TTY_CONFIRMATION_REFUSED", 0))
+        self.assertEqual(_snap(self.ws), before)
 
     def test_wrong_token_is_refused_and_runs_nothing(self) -> None:
         before = _snap(self.ws)

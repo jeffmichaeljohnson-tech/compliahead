@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""CompliAhead Category B preflight: builds and re-verifies the opt-in `.well-known` documents (Apple AASA `webcredentials` +
-optional `applinks` for `/verify/...`, Android `assetlinks.json`), the MCP DNS TXT record and a standalone Claude marketplace
-manifest, then checks the 13 archives in `.nomos42_data/dist/` and, on request, plugin `.mcp.json` bridge targets. Stdlib only.
-`--offline-fixtures` runs the same checks plus a signed updater manifest on synthetic inputs inside a temporary directory."""
+"""Check release archives and domain documents. Repeat --plugin-dir to verify each bridge. Stdlib only."""
 
 from __future__ import annotations
 
@@ -13,6 +10,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:] = [str(ROOT), *(p for p in sys.path if p not in ("", ".", str(ROOT)))]  # repo root first; never the cwd
 
+from bootstrap.plugin_bridge_inputs import local_bridges  # noqa: E402
 from bootstrap.brand_loader import load_brand_tokens  # noqa: E402
 from bootstrap.cli_v1_helpers import rehearse_signed_updater_manifest, tree_fingerprint  # noqa: E402
 from engine import agent_config_scanner as acs  # noqa: E402
@@ -38,7 +36,7 @@ LIVE_INPUTS = ("--dist-dir", "--apple-team-id", "--android-cert-sha256", "--mcp-
 CLI_FLAGS, CLI_OPTIONS = ("--build", "--include-applinks", "--offline-fixtures"), ("--workspace", "--apple-bundle-ids", *LIVE_INPUTS)
 FIXTURE_TEAM_ID, FIXTURE_PLUGINS = "A1B2C3D4E5", ("grok", "cursor", "windsurf", "codex")  # rehearsal values, never live credentials
 USAGE = (f"usage: category_b_domain_and_store_preflight.py [-h] {' '.join(f'[{f}]' for f in CLI_FLAGS)} {' '.join(f'[{o} VALUE]' for o in CLI_OPTIONS)}\n"
-         "Exit 0 pass, 1 check failure, 2 refused input. --offline-fixtures: synthetic inputs in a temporary directory; refuses LIVE_INPUTS.\n")
+         "Repeat --plugin-dir for each plugin. Exit 0 pass, 1 check failure, 2 refused input. --offline-fixtures: synthetic inputs in a temporary directory; refuses LIVE_INPUTS.\n")
 
 def build_mcp_dns_txt_record(ed25519_public_key: bytes) -> str:
     """MCP registry domain-verification TXT value for a raw 32-byte Ed25519 public key."""
@@ -267,20 +265,21 @@ def _python_target(args: list[str]) -> tuple[str, str]:
 def check_plugin_bridge_paths(plugin_dir: Path | str) -> list[str]:
     """Each stdio server in `.mcp.json` runs `-m <BRIDGE_MODULE>` or a script shipped in `plugin_dir` (any `cwd` but `.` fails)."""
     base, out = Path(plugin_dir).resolve(), []
-    servers: Any = {}
-    with contextlib.suppress(OSError, ValueError, AttributeError):  # unreadable, malformed or non-object `.mcp.json`
-        servers = {} if (base / ".mcp.json").is_symlink() else json.loads((base / ".mcp.json").read_text(encoding="utf-8")).get("mcpServers")
-    for name, srv in ((str(k), v) for k, v in (servers.items() if isinstance(servers, dict) else ()) if isinstance(v, dict) and "command" in v):
-        kind, target = _python_target([str(a) for a in _field(srv, "args", list)])  # `url` transports ship no local file and are skipped above
+    try:
+        servers = local_bridges(base)
+    except (OSError, ValueError, RecursionError):
+        return ["PLUGIN_MCP_JSON_MISSING_SYMLINKED_OR_EMPTY"]
+    for name, srv in servers.items():
+        kind, target = _python_target(srv.get("args", []))
         rel = "" if kind else re.sub(r"^\$\{[A-Z_]*PLUGIN_(?:ROOT|DIR)(?::[?-][^}]*)?\}/", "", target)  # `${CLAUDE_PLUGIN_ROOT}/x.py`
         path, cwd_ok = base / rel, srv.get("cwd", ".") in (".", "./")
         if not PY_COMMAND_RE.fullmatch(str(srv["command"]).replace("\\", "/").rsplit("/", 1)[-1]):
             out.append(f"PLUGIN_BRIDGE_COMMAND_NOT_PYTHON:{name}")
         elif kind == "-m":
-            out += [] if target == BRIDGE_MODULE else [f"PLUGIN_BRIDGE_UNKNOWN_MODULE:{name}"]
+            out += [] if cwd_ok and target == BRIDGE_MODULE else [f"PLUGIN_BRIDGE_UNKNOWN_MODULE:{name}"]
         elif not cwd_ok or not rel or "\\" in rel or _entry_name_problem(rel) or path.is_symlink() or not path.resolve().is_relative_to(base) or not path.is_file():
             out.append(f"PLUGIN_BRIDGE_TARGET_NOT_SHIPPED:{name}:{rel[:160]}")
-    return out if isinstance(servers, dict) and servers else ["PLUGIN_MCP_JSON_MISSING_SYMLINKED_OR_EMPTY"]
+    return out
 
 def _write_json(path: Path, doc: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -288,18 +287,17 @@ def _write_json(path: Path, doc: Any) -> None:
         tmp.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 def _offline_fixtures(tmp: Path) -> dict[str, str]:
-    """Synthetic rehearsal options, all inside `tmp`: fixture team ID, two distinct certs, a non-zero Ed25519 key file, a fresh build."""
     certs = [":".join(re.findall("..", hashlib.sha256(f"compliahead-offline-fixture-cert-{n}".encode()).hexdigest().upper())) for n in (1, 2)]
     (key := tmp / "mcp_ed25519_pubkey.bin").write_bytes(hashlib.sha256(b"compliahead-offline-fixture-ed25519").digest())
     return {"--build": "1", "--dist-dir": str(tmp / "dist"), "--apple-team-id": FIXTURE_TEAM_ID, "--android-cert-sha256": ",".join(certs),
             "--mcp-ed25519-pubkey-b64": base64.b64encode(key.read_bytes()).decode("ascii")}
 
-def run_preflight(ws: Path, opts: dict[str, str], fixture_dir: Path | None = None) -> dict[str, Any]:
-    """One pass over parsed options; `OSError`/`ValueError`/`KeyError` are refusals (exit 2). `fixture_dir` adds the rehearsal checks."""
+def run_preflight(ws: Path, opts: dict[str, str], fixture_dir: Path | None = None, *, prior_plugins: tuple[str, ...] = ()) -> dict[str, Any]:
     team, applinks = opts.get("--apple-team-id", ""), "--include-applinks" in opts
     certs = [p.strip().upper() for p in opts.get("--android-cert-sha256", "").split(",") if p.strip()]
     dist = Path(opts["--dist-dir"]).resolve() if opts.get("--dist-dir") else ws / ".nomos42_data" / "dist"
     refused = [f"EMPTY_VALUE_REFUSED:{k}" for k in LIVE_INPUTS if k in opts and not opts[k].strip()]  # e.g. `--apple-team-id "$UNSET"`
+    refused += ["EMPTY_VALUE_REFUSED:--plugin-dir"] if any(not path.strip() for path in prior_plugins) else []
     refused += ["ANDROID_CERT_SHA256_DUPLICATE"] if len(set(certs)) != len(certs) else []
     refused += ["INCLUDE_APPLINKS_AND_APPLE_BUNDLE_IDS_REQUIRE_APPLE_TEAM_ID"] if (applinks or "--apple-bundle-ids" in opts) and not team else []
     if refused:
@@ -320,8 +318,9 @@ def run_preflight(ws: Path, opts: dict[str, str], fixture_dir: Path | None = Non
         checks["assetlinks"] = verify_android_assetlinks(links, opts["--android-cert-sha256"])
         if not checks["assetlinks"]:
             _write_json(written.setdefault("assetlinks", dist / "well-known" / "assetlinks.json"), links)
-    if opts.get("--plugin-dir"):
-        checks["plugin_bridge"] = check_plugin_bridge_paths(opts["--plugin-dir"])
+    paths = prior_plugins + ((opts["--plugin-dir"],) if "--plugin-dir" in opts else ())
+    for index, path in enumerate(paths, 1):
+        checks["plugin_bridge" if len(paths) == 1 else f"plugin_bridge:{index}"] = check_plugin_bridge_paths(path)
     if fixture_dir is not None:
         checks.update({f"plugin_bridge:{p}": check_plugin_bridge_paths(ws / "platforms" / f"{p}_plugin") for p in FIXTURE_PLUGINS})
         checks["updater_manifest"] = rehearse_signed_updater_manifest(fixture_dir, dist / expected_release_archives(ws)["mcpb"], str(load_brand_tokens(ws)["version"]))
@@ -331,17 +330,18 @@ def run_preflight(ws: Path, opts: dict[str, str], fixture_dir: Path | None = Non
     return {**report, "passed": report["passed"] and not report["extra_failures"]}
 
 def main(argv: list[str] | None = None) -> int:
-    """`-h` prints `USAGE`. Options are `CLI_FLAGS` and `CLI_OPTIONS`; `--include-applinks` and `--apple-bundle-ids` need `--apple-team-id`."""
     os.umask(0o077)
-    args, opts = iter(sys.argv[1:] if argv is None else argv), {}
+    args, opts, plugin_dirs = iter(sys.argv[1:] if argv is None else argv), {}, []
     for arg in args:
         if arg in ("-h", "--help"):
             sys.stdout.write(USAGE)
             return 0
         value = "1" if arg in CLI_FLAGS else next(args, None) if arg in CLI_OPTIONS else None
-        if value is None:  # unknown flag, or an option with no value after it
+        if value is None or value.startswith("--") or value == "-h":
             sys.stdout.write(json.dumps({"error": f"UNKNOWN_ARGUMENT:{arg[:60]}"}) + "\n")
             return 2
+        if arg == "--plugin-dir":
+            plugin_dirs.append(value)
         opts[arg] = value
     ws, offline = Path(opts.get("--workspace") or ROOT).resolve(), "--offline-fixtures" in opts
     data_before = tree_fingerprint(ws / ".nomos42_data")  # an existing `.nomos42_data` must also come out unchanged
@@ -350,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"OFFLINE_FIXTURES_CONFLICT:{clash[0]}")
         with tempfile.TemporaryDirectory(prefix="compliahead-preflight-fixtures-") if offline else contextlib.nullcontext("") as raw:
             fixture = Path(raw).resolve() if raw else None
-            report = run_preflight(ws, {**opts, **_offline_fixtures(fixture)} if fixture else opts, fixture)
+            report = run_preflight(ws, {**opts, **_offline_fixtures(fixture)} if fixture else opts, fixture, prior_plugins=tuple(plugin_dirs[:-1]))
     except (OSError, ValueError, KeyError) as exc:
         sys.stdout.write(json.dumps({"error": f"{type(exc).__name__}:{str(exc)[:200]}"}, sort_keys=True) + "\n")
         return 2

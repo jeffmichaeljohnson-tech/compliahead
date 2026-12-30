@@ -22,6 +22,51 @@ from scripts.stage_tauri_runtime import stage_tauri_runtime, verify_staged_runti
 
 
 class DistributionTests(unittest.TestCase):
+    def test_editor_bridge_checked_before_reserialization(self):
+        good = b'"args":["-I","scripts/run_mcp_bridge.py"]'
+        for filename in (".mcp.json", "mcp.json"):
+            rel = "platforms/codex_plugin/" + filename
+            for args in (b'"args":[],' + good, b'"args":"bad"', b'"args":["-I","missing.py"]', good + b',"env":[]'):
+                raw = b'{"mcpServers":{"local":{"command":"python3",' + args + b'}}}'
+                with self.subTest(name=filename, args=args), self.assertRaises(ValueError):
+                    dist.kit.creator_plugin_payload(rel, raw)
+
+    def test_plugin_preflight_checks_both_editor_entry_points(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "run.py").touch()
+            config = {"command": "python3", "args": ["-I", "run.py"]}
+            payload = {"mcpServers": {"editor": config}}
+            (folder / ".mcp.json").write_text(json.dumps(payload))
+            mirror = folder / "mcp.json"
+            mirror.write_text(json.dumps(payload, indent=2))
+            self.assertEqual(dist.stores.check_plugin_bridge_paths(folder), [])
+            config["args"][-1] = "missing.py"
+            mirror.write_text(json.dumps(payload))
+            self.assertTrue(dist.stores.check_plugin_bridge_paths(folder))
+
+    def test_plugin_preflight_rejects_invalid_declarations(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "run.py").touch()
+            local = {"command": "python3", "args": ["-I", "run.py"]}
+            for server in ({"url": "https://example.invalid:wrong/mcp"},
+                           {"url": "https://example.invalid:65536/mcp"},
+                           {"url": "https://example.invalid/mcp", "other": float("nan")},
+                           {**local, "env": {"INVALID": False}}, {**local, "env": {"BAD=KEY": "1"}}):
+                with self.subTest(server=server):
+                    (folder / ".mcp.json").write_text(json.dumps({"mcpServers": {"test": server}}))
+                    self.assertTrue(dist.stores.check_plugin_bridge_paths(folder))
+
+    def test_plugin_counts_include_legal_files(self):
+        with TemporaryDirectory() as temp:
+            report = dist.build_packages(ROOT, Path(temp).resolve() / "dist")
+            for host in dist.kit.HOSTS:
+                entry = report[host + "_plugin"]
+                with self.subTest(host=host), ZipFile(entry[host + "_plugin_zip_path"]) as archive:
+                    self.assertEqual(entry["files_count"], len(archive.infolist()))
+                    self.assertTrue({"LICENSE", "THIRD_PARTY_NOTICES.md"}.issubset(archive.namelist()))
+
     def test_desktop_cli_runs_from_staged_files_only(self):
         with TemporaryDirectory() as temp:
             root = Path(temp).resolve()

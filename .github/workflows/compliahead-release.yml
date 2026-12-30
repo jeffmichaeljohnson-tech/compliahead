@@ -132,10 +132,6 @@ jobs:
             --android-cert-sha256 "${COMPLIAHEAD_ANDROID_CERT_SHA256:-${REHEARSAL_ANDROID_CERT_SHA256}}" \
             --mcp-ed25519-pubkey-b64 "${MCP_ED25519_PUBKEY_B64:-${REHEARSAL_ED25519_PUBKEY_B64}}" \
             --plugin-dir platforms/grok_plugin --plugin-dir platforms/cursor_plugin --plugin-dir platforms/windsurf_plugin --plugin-dir platforms/codex_plugin
-          # The preflight CLI keeps only the last --plugin-dir it is given, so each plugin bridge is also checked on its own.
-          for plugin_dir in platforms/grok_plugin platforms/cursor_plugin platforms/windsurf_plugin platforms/codex_plugin; do
-            python -I scripts/category_b_domain_and_store_preflight.py --dist-dir .nomos42_data/dist --plugin-dir "${plugin_dir}"
-          done
 
       # upload-artifact skips hidden directories such as .nomos42_data, so stage the archives in a visible one.
       - name: Stage distributions

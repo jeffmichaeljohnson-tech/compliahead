@@ -24,6 +24,67 @@ from bootstrap.cli_v1_commands import register_v1_subcommands
 inferred_anger_or_yelling: bool = False
 
 
+def add_autopilot_arguments(parser: argparse.ArgumentParser, *, action: str = "action", workspace: str = ".") -> None:
+    """Both entry points must distinguish omitted preferences from explicit overrides."""
+    parser.add_argument(action, nargs="?", default="status", choices=("install", "status", "run-once", "daemon", "uninstall", "binder", "fix-preview", "apply-fix"))
+    parser.add_argument("--id", default="")
+    parser.add_argument("--sha", default="")
+    # The rendered LaunchAgent / systemd / Task Scheduler entries pass `--workspace`; without it every launch exits 2.
+    parser.add_argument("--workspace", default=workspace)
+    parser.add_argument("--cpu-mode", choices=("all_cores", "balanced"))
+    parser.add_argument("--watch-scope", choices=("all_files", "workspace_only"))
+    parser.add_argument("--dry-os", action="store_true")
+
+
+def _check_scan_settings(state: dict, saved: dict) -> None:
+    """Refuse a broken saved selection before installing or scanning with fallback defaults."""
+    from apps.autopilot.workspace_scope import validate_regions
+    if not saved["configured"]:
+        return
+    profile = state.get("onboarding_profile", {})
+    if (state.get("watch_scope") != saved["watch_scope"] or not isinstance(profile, dict)
+            or state.get("cpu_mode", saved["cpu_mode"]) != saved["cpu_mode"]
+            or any(type(profile.get(k, False)) is not bool for k in ("commercial_publishing", "auto_stage_fixes"))
+            or ("regions" in profile and validate_regions(profile["regions"])[1])
+            or not isinstance(state.get("cloud_scopes", []), list)):
+        raise ValueError("INVALID_AUTOPILOT_SETTINGS")
+    if saved["folders_unavailable"]:
+        raise ValueError("FOLDER_UNAVAILABLE")
+
+
+def autopilot_scan_command(ws: Path, args: argparse.Namespace) -> tuple[int, dict]:
+    """Resolve the selected scope once, under the same lock used by Studio setup."""
+    from apps.autopilot import os_service as service
+    from apps.autopilot.binder_inspection import apply_single_fix, build_fix_preview, inspect_deliverable
+    from apps.autopilot.binder_organizer import AutopilotOrganizer, binder_synthesis_lock
+    from apps.autopilot.workspace_scope import check_scan_folders, load_saved_autopilot_settings
+
+    with binder_synthesis_lock(ws, service._autopilot_dir(ws)):
+        saved = load_saved_autopilot_settings(ws)
+        state = service._load_raw_state(ws)
+        _check_scan_settings(state, saved)
+        scope = args.watch_scope or saved["watch_scope"]
+        if scope != saved["watch_scope"] and (saved["configured"] or args.action != "install"):
+            raise ValueError("SCAN_SCOPE_CHANGED")
+        if scope == "workspace_only":
+            check_scan_folders(ws, saved["selected_folders"])
+        if args.action == "install":
+            service.check_cli_registration(state, args.dry_os)
+            installed = service.install_persistent_os_services(
+                Path(args.workspace), cpu_mode=args.cpu_mode or saved["cpu_mode"], watch_scope=scope,
+                cloud_scopes=state.get("cloud_scopes", []), dry_os_register=args.dry_os,
+            )
+        organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=args.cpu_mode)
+        if args.action == "fix-preview":
+            return build_fix_preview(organizer, args.id)
+        if args.action == "apply-fix":
+            return apply_single_fix(organizer, args.id, args.sha)
+        if args.action == "binder":
+            return inspect_deliverable(organizer, args.id) if args.id else (200, organizer.get_cached_or_build_summary())
+        summary = organizer.build_full_audit_binder()
+        return 200, {"service": installed, "binder": summary} if args.action == "install" else summary
+
+
 def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -> None:
     """Attach Phase 4–13 extended subcommands to the root ArgumentParser subparsers."""
     s_boot = sub.add_parser("bootstrap")
@@ -33,8 +94,10 @@ def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -
         func=lambda a: importlib.import_module("bootstrap.project_installer").cli_bootstrap_project(a.target_dir, a.profile)
     )
 
-    sub.add_parser("questionnaire").set_defaults(
-        func=lambda _: importlib.import_module("bootstrap.questionnaire_wizard").cli_run_questionnaire()
+    questions = sub.add_parser("questionnaire", help="Preview answers or apply them to a fresh Git project")
+    questions.add_argument("--apply", action="store_true", help="Scan this project and confirm governance and Git hook installation")
+    questions.set_defaults(
+        func=lambda a: importlib.import_module("bootstrap.questionnaire_wizard").cli_run_questionnaire(apply=a.apply)
     )
 
     s_pub = sub.add_parser("publish-check")
@@ -161,24 +224,15 @@ def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -
     sub.add_parser("oracles").set_defaults(func=_cmd_oracles)
 
     s_ap = sub.add_parser("autopilot")
-    s_ap.add_argument("ap_action", nargs="?", default="status", choices=("install", "status", "run-once", "daemon", "uninstall", "binder", "fix-preview", "apply-fix"))
-    s_ap.add_argument("--id", default="")
-    s_ap.add_argument("--sha", default="")
-    # The rendered LaunchAgent / systemd / Task Scheduler entries pass `--workspace`; without it every launch exits 2.
-    s_ap.add_argument("--workspace", default="")
-    s_ap.add_argument("--cpu-mode", default="all_cores", choices=("all_cores", "balanced"))
-    s_ap.add_argument("--watch-scope", default="all_files", choices=("all_files", "workspace_only"))
-    s_ap.add_argument("--dry-os", action="store_true")
+    add_autopilot_arguments(s_ap, action="ap_action", workspace="")
     s_ap.set_defaults(
         func=lambda a: importlib.import_module("apps.autopilot.os_service").cli_run_autopilot(
             [
                 a.ap_action,
                 "--workspace",
                 a.workspace or str(resolve_ws_fn()),
-                "--cpu-mode",
-                a.cpu_mode,
-                "--watch-scope",
-                a.watch_scope,
+                *(["--cpu-mode", a.cpu_mode] if a.cpu_mode else []),
+                *(["--watch-scope", a.watch_scope] if a.watch_scope else []),
                 "--id",
                 a.id,
                 "--sha",

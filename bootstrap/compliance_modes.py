@@ -142,6 +142,11 @@ def check_mode_downgrade_allowed(workspace_root: Path, target_mode: str, stepup_
     return f"TIER_DOWNGRADE_STEPUP_REQUIRED:{locked_tier}->{target}"
 
 
+def level_revision(updated_ns: int | None) -> str:
+    """Use a string on the wire so JavaScript preserves every nanosecond."""
+    return str(updated_ns or 0)
+
+
 def workspace_selection(workspace_root: Path) -> dict[str, Any]:
     """Return active compliance mode; covenant/charter locked tier always wins over unsealed draft."""
     ws = Path(workspace_root).resolve()
@@ -176,6 +181,7 @@ def workspace_selection(workspace_root: Path) -> dict[str, Any]:
     return {
         "selected": selected,
         "first_launch_required": not selected,
+        "level_revision": level_revision(draft.get("compliance_mode_updated_ns")),
         "compliance_mode": mode,
         "mode_spec": get_mode_spec(mode),
         "shield_floor_blocking": True,

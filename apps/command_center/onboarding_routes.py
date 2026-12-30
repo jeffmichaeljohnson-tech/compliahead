@@ -5,16 +5,17 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any
 
-from apps.command_center.onboarding_install import onboard_install as _onboard_install  # noqa: F401
+from apps.command_center.onboarding_install import _SCALE_TO_TIER, finish_scan, onboard_install as _onboard_install
 from apps.command_center.inchat_cards import build_inchat_simulation_response
 from bootstrap import policy_review
 from bootstrap.runtime_status import worker_state
-from apps.command_center.compliance_mode_routes import selected_level
+from apps.command_center.compliance_mode_routes import selected_level, setup_level
+from bootstrap.compliance_modes import check_mode_downgrade_allowed
 from apps.command_center.policy_routes import market_options, market_change
 from bootstrap.publish_gate import evaluate_project_publish_readiness
 from readiness.verifier import ReadinessOracle
 from apps.command_center.autopilot_detail_routes import (
-    finish_scan, load_covenant_status, load_onboarding_draft,
+    ONBOARDING_ENUMS, level_revision, load_covenant_status, load_onboarding_draft,
 )
 from apps.autopilot.binder_organizer import (
     AutopilotOrganizer, background_worker_status, binder_synthesis_lock,
@@ -117,6 +118,7 @@ def dispatch_autopilot_get(
         worker = background_worker_status(ws)
         worker = {**worker, "activity": worker_state(worker, int(time.time()))}
         organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode).cached_summary()
+        draft = load_onboarding_draft(ws)
         # A monitor cycle can fail before scanning. The saved summary tracks interrupted scans.
         return studio._safe_json(
             {
@@ -126,7 +128,8 @@ def dispatch_autopilot_get(
                 "service": svc,
                 "worker": worker,
                 "organizer": organizer,
-                "onboarding_state": load_onboarding_draft(ws),
+                "onboarding_state": draft,
+                "level_revision": level_revision(draft.get("compliance_mode_updated_ns")),
                 "selected_compliance_mode": selected_level(ws),
                 "project_name": ws.name,
                 "state_markets": market_options(ws),
@@ -159,12 +162,39 @@ def dispatch_autopilot_post(
                 return studio._safe_json({"error": f"INVALID_CPU_MODE:{cpu_mode[:32]}"}, 400)
             settings = load_saved_autopilot_settings(ws)
             profile = change = None
+            pending = {}
+            setup_keys = {"scale", "surface", "commercial_publishing", "auto_stage_fixes", "compliance_tier", "level_revision"}
+            if setup_keys.intersection(payload) and "first_scope" not in payload:
+                return studio._safe_json({"error": "FIRST_SCOPE_REQUIRED"}, 400)
             if "first_scope" in payload:
                 if settings["configured"] or svc.get("installed") or background_worker_status(ws).get("worker_running"):
                     return studio._safe_json({"error": "SCAN_SCOPE_CHANGED"}, 409)
                 try:
-                    raw = {key: value for key, value in payload.items() if key != "state_markets"}
+                    raw = {key: value for key, value in payload.items() if key != "state_markets" and key not in setup_keys}
                     scope, profile = first_scan_settings(ws, raw)
+                    for key in ("scale", "surface"):
+                        if key in payload:
+                            if payload[key] not in ONBOARDING_ENUMS[key]:
+                                return studio._safe_json({"error": "INVALID_" + key.upper()}, 400)
+                            profile[key] = payload[key]
+                    for key in ("commercial_publishing", "auto_stage_fixes"):
+                        if key in payload:
+                            if type(payload[key]) is not bool:
+                                return studio._safe_json({"error": "INVALID_" + key.upper()}, 400)
+                            profile[key] = payload[key]
+                    requested = payload.get("compliance_tier")
+                    if "compliance_tier" in payload and (not isinstance(requested, str) or not requested.strip()):
+                        return studio._safe_json({"error": "INVALID_COMPLIANCE_TIER"}, 400)
+                    if requested or "scale" in profile:
+                        try:
+                            tier, pending = setup_level(ws, requested, _SCALE_TO_TIER.get(profile.get("scale"), "builder"))
+                        except ValueError:
+                            return studio._safe_json({"error": "INVALID_COMPLIANCE_TIER"}, 400)
+                        if "level_revision" in payload and payload["level_revision"] != level_revision(pending.get("revision")):
+                            return studio._safe_json({"error": "LEVEL_CHANGED"}, 409)
+                        if refusal := check_mode_downgrade_allowed(ws, tier):
+                            return studio._safe_json({"error": refusal}, 403)
+                        profile["compliance_tier"] = tier
                     change = market_change(ws, payload, profile["regions"])
                 except policy_review.StaleReview:
                     return studio._safe_json({"error": "MARKETS_CHANGED"}, 409)
@@ -194,7 +224,7 @@ def dispatch_autopilot_post(
                 persist_autopilot_state(ws, svc)
             try:
                 organizer = finish_scan(studio, cpu_mode, change, setup="first_scope" in payload,
-                                        retry="expected_scope" in payload)
+                                        retry="expected_scope" in payload, **pending)
             except ScanUnavailable:
                 return studio._safe_json({"error": "FOLDER_UNAVAILABLE"}, 409)
             except policy_review.StaleReview:

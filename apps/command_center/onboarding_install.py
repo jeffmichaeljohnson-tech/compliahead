@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
+import time
 from typing import TYPE_CHECKING, Any
 
 from apps.autopilot.binder_organizer import (
-    background_worker_status,
+    AutopilotOrganizer, background_worker_status,
     deregister_background_worker,
     get_or_create_background_worker,
 )
@@ -28,12 +28,14 @@ from apps.autopilot.workspace_scope import (
     normalize_selected_folders,
     validate_regions,
 )
-from apps.command_center.autopilot_detail_routes import finish_scan
+from apps.command_center.autopilot_detail_routes import (
+    level_revision, load_onboarding_draft, merge_and_save_onboarding_draft,
+)
 from apps.command_center.compliance_mode_routes import selected_level, setup_level
 from apps.command_center.policy_routes import market_change, market_options, questionnaire_scope
 from bootstrap import policy_review
 from bootstrap.compliance_modes import check_mode_downgrade_allowed
-from bootstrap.covenant_core_values import render_project_core_values, validate_core_values_mode
+from apps.command_center.initial_core_values import render_selection
 from bootstrap.fs_atomic_writer import write_regular_file_atomic
 
 if TYPE_CHECKING:
@@ -43,12 +45,47 @@ inferred_anger_or_yelling: bool = False
 _SCALE_TO_TIER = {"solo": "shield", "startup": "builder", "enterprise": "enterprise"}
 
 
+def finish_scan(studio, cpu_mode, change, *, setup=False, tier=None, revision=None, inferred=False, retry=False):
+    """Only a successful scan for the saved setup can finish onboarding."""
+    ws = studio.workspace_root
+    organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode)
+    draft = load_onboarding_draft(ws)
+    recovering = retry and draft.get("pending_setup_key") == organizer.cache_key
+    if recovering:
+        inferred = draft.get("pending_setup_inferred") is True
+        revision = draft.get("pending_setup_revision")
+        tier = draft.get("pending_setup_tier") if revision == draft.get("compliance_mode_updated_ns") else None
+        if tier is not None:
+            profile = get_autopilot_service_state(ws).get("onboarding_profile") or {}
+            if tier != profile.get("compliance_tier") or check_mode_downgrade_allowed(ws, tier):
+                raise ValueError("Review the current setup before retrying")
+
+    def prepare():
+        if change is not None:
+            policy_review.update(ws, change)
+        if setup:
+            merge_and_save_onboarding_draft(ws, {"pending_setup_key": organizer.cache_key,
+                                                 "pending_setup_tier": tier,
+                                                 "pending_setup_revision": revision,
+                                                 "pending_setup_inferred": inferred})
+
+    summary = organizer.build_full_audit_binder(prepare=prepare)
+    if (setup or recovering) and summary["status"] in ("SCAN_COMPLETE", "PARTIAL"):
+        complete = {"v5_setup_completed": True, "pending_setup_key": None,
+                    "pending_setup_tier": None, "pending_setup_revision": None, "pending_setup_inferred": None}
+        if tier is not None:
+            complete.update(compliance_mode=tier, compliance_mode_selected=True, compliance_mode_updated_ns=time.time_ns(),
+                            compliance_mode_source="onboarding_scale" if inferred else "onboarding_wizard")
+        merge_and_save_onboarding_draft(ws, complete, expected_level_revision=revision)
+    return summary
+
+
 def onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> tuple[int, dict[str, str], bytes]:
     """Validate and apply onboarding setup choices, install optional OS services, and run the initial scan."""
     ws = studio.workspace_root
     cpu_mode = str(payload.get("cpu_mode", "all_cores")).strip()
     watch_scope = str(payload.get("watch_scope", "workspace_only")).strip()
-    for key in ("always_on", "dry_os_register", "auto_stage_fixes"):
+    for key in ("always_on", "dry_os_register", "auto_stage_fixes", "commercial_publishing"):
         if key in payload and type(payload[key]) is not bool:
             return studio._safe_json({"error": f"INVALID_{key.upper()}"}, 400)
     if cpu_mode not in ALLOWED_CPU_MODES:
@@ -62,7 +99,7 @@ def onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> t
     cloud_scopes = [s for s in (raw_cloud or []) if isinstance(s, str) and s in ALLOWED_CLOUD_SCOPES]
 
     try:
-        cv_mode = validate_core_values_mode(payload.get("core_values_mode", "founder_default"))
+        cv_mode, rendered, cv_sha = render_selection(payload)
     except ValueError as exc:
         return studio._safe_json({"error": f"INVALID_CORE_VALUES_MODE:{exc}"}, 400)
     regions, region_err = validate_regions(payload.get("regions", list(ALLOWED_REGIONS)))
@@ -85,38 +122,33 @@ def onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> t
         return studio._safe_json({"error": "INVALID_FOLDER_OR_MARKETS"}, 400)
 
     scale = str(payload.get("scale", "startup")).strip().lower()
-    raw_tier = payload.get("compliance_tier") or payload.get("compliance_mode")
+    raw_tier = payload.get("compliance_tier", payload.get("compliance_mode"))
+    if ("compliance_tier" in payload or "compliance_mode" in payload) and (
+        not isinstance(raw_tier, str) or not raw_tier.strip()
+    ):
+        return studio._safe_json({"error": "INVALID_COMPLIANCE_TIER"}, 400)
     try:
         tier, pending = setup_level(ws, raw_tier, _SCALE_TO_TIER.get(scale, "builder"))
     except ValueError as exc:
         return studio._safe_json({"error": f"INVALID_COMPLIANCE_TIER:{exc}"}, 400)
+    if "level_revision" in payload and payload["level_revision"] != level_revision(pending.get("revision")):
+        return studio._safe_json({"error": "LEVEL_CHANGED"}, 409)
     dg_err = check_mode_downgrade_allowed(ws, tier, stepup_ticket_id=str(payload.get("stepup_ticket_id") or "").strip())
     if dg_err:
         return studio._safe_json({"error": dg_err}, 403)
     surface = str(payload.get("surface", "code_agents")).strip()[:40]
-    disabled = payload.get("disabled_core_values_sections", [])
-    custom = payload.get("custom_core_values_text", "")
-    if not isinstance(disabled, list) or not isinstance(custom, str):
-        return studio._safe_json({"error": "INVALID_CUSTOM_CORE_VALUES"}, 400)
-    try:
-        rendered = render_project_core_values(
-            mode=cv_mode,
-            custom_text=custom,
-            disabled_sections=[str(s) for s in disabled],
-        )
-    except ValueError as exc:
-        return studio._safe_json({"error": f"INVALID_CUSTOM_CORE_VALUES:{exc}"}, 400)
     preview = {
         "status": "UNSIGNED_PREVIEW",
         "compliance_tier": tier,
         "core_values_mode": cv_mode,
-        "core_values_sha256": hashlib.sha256(rendered.encode()).hexdigest(),
+        "core_values_sha256": cv_sha,
         **questionnaire_scope(regions, surface),
     }
     always_on = payload.get("always_on", False)
     auto_stage_fixes = bool(payload.get("auto_stage_fixes", True))
     profile_meta = {
         "scale": scale,
+        "commercial_publishing": payload.get("commercial_publishing", True),
         "compliance_tier": tier,
         "surface": surface,
         "regions": regions,
@@ -152,7 +184,12 @@ def onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> t
                 or not set(selected_folders) <= set(prior.get("selected_folders", []))
             ):
                 return studio._safe_json({"error": "REVIEW_EXISTING_MONITORING_SCOPE"}, 409)
-            profile_meta = {**prior, "selected_folders": selected_folders}
+            profile_meta = {
+                **prior, "selected_folders": selected_folders,
+                "core_values_mode": cv_mode, "core_values_sha256": preview["core_values_sha256"],
+            }
+            if "commercial_publishing" in payload:
+                profile_meta["commercial_publishing"] = payload["commercial_publishing"]
             if "regions" in payload:
                 profile_meta["regions"] = regions
             cloud_scopes = svc.get("cloud_scopes", [])
@@ -185,6 +222,7 @@ def onboard_install(studio: "CommandCenterStudio", payload: dict[str, Any]) -> t
             "organizer": organizer,
             "covenant_preview": preview,
             "selected_compliance_mode": selected_level(ws),
+            "level_revision": level_revision(load_onboarding_draft(ws).get("compliance_mode_updated_ns")),
             "state_markets": market_options(ws),
         }
     )

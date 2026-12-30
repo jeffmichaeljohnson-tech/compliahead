@@ -116,13 +116,13 @@ class TestReleaseWorkflow(unittest.TestCase):
         stage_i = build.index("- name: Stage distributions")
         self.assertTrue(dist_i < step_i < stage_i, (dist_i, step_i, stage_i))
         step = build[step_i:stage_i]
+        self.assertEqual(step.count("category_b_domain_and_store_preflight.py"), 1)
         self.assertIn("python -I scripts/category_b_domain_and_store_preflight.py --dist-dir .nomos42_data/dist --include-applinks", step)
         for needle in ("APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}", "COMPLIAHEAD_ANDROID_CERT_SHA256: ${{ vars.COMPLIAHEAD_ANDROID_CERT_SHA256 }}",
                        '--apple-team-id "${APPLE_TEAM_ID:-A1B2C3D4E5}"', '"${COMPLIAHEAD_ANDROID_CERT_SHA256:-${REHEARSAL_ANDROID_CERT_SHA256}}"',
-                       '"${MCP_ED25519_PUBKEY_B64:-${REHEARSAL_ED25519_PUBKEY_B64}}"', '--plugin-dir "${plugin_dir}"', "::notice title=Store preflight rehearsal::",
+                       '"${MCP_ED25519_PUBKEY_B64:-${REHEARSAL_ED25519_PUBKEY_B64}}"', "::notice title=Store preflight rehearsal::",
                        "--plugin-dir platforms/grok_plugin --plugin-dir platforms/cursor_plugin --plugin-dir platforms/windsurf_plugin --plugin-dir platforms/codex_plugin"):
             self.assertIn(needle, step)
-
     def _rehearsal_values(self) -> tuple[list[str], bytes]:
         certs = re.search(r'REHEARSAL_ANDROID_CERT_SHA256: "([^"]+)"', self.text).group(1).split(",")
         key = base64.b64decode(re.search(r'REHEARSAL_ED25519_PUBKEY_B64: "([^"]+)"', self.text).group(1), validate=True)

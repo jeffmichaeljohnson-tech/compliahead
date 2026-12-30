@@ -19,6 +19,7 @@ from apps.autopilot.workspace_scope import (
 )
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.fs_file_lock import exclusive_file_lock
+from bootstrap.local_metadata import local_state_directory
 from bootstrap.publish_gate import evaluate_project_publish_readiness
 from bootstrap.runtime_status import worker_state
 from bootstrap.repo_recon import scan_target_project
@@ -40,20 +41,12 @@ def binder_synthesis_lock(workspace_root: Path, base_dir: Path) -> Iterator[None
     """Only the outermost call per thread opens and locks the file descriptor."""
     with _SYNTHESIS_LOCK, contextlib.ExitStack() as held:
         depths: dict[str, int] = _LOCK_STATE.__dict__.setdefault("depths", {})
-        key = str(base_dir / BINDER_LOCK_NAME)
+        lock_file = base_dir / BINDER_LOCK_NAME
+        key = str(lock_file)
         depth = depths.get(key, 0)
         if depth == 0:
-            verify_no_symlink_ancestors(base_dir, boundary=workspace_root)
-            if os.name == "nt" and base_dir == workspace_root / ".nomos42_data" / "autopilot":
-                from bootstrap.windows_storage import autopilot_directory
-                held.enter_context(autopilot_directory(workspace_root))
-            else:
-                if os.name == "nt" and base_dir.is_relative_to(workspace_root / ".nomos42_data"):
-                    from bootstrap.windows_storage import initialize_metadata
-                    initialize_metadata(workspace_root)
-                base_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-            verify_no_symlink_ancestors(base_dir, boundary=workspace_root)
-            held.enter_context(exclusive_file_lock(key, timeout_sec=None))
+            held.enter_context(local_state_directory(workspace_root, lock_file))
+            held.enter_context(exclusive_file_lock(lock_file, timeout_sec=None))
         depths[key] = depth + 1
         try:
             yield
@@ -111,18 +104,26 @@ class AutopilotOrganizer:
         return {"status": status, "scan_scope": self.scope, "binder_deliverables": [],
                 "staged_fixes": [], "total_count": 0, "completion_percent": None}
 
-    def _scan(self) -> tuple[dict, dict, dict, dict]:
+    def _scan(self) -> tuple[dict, dict, dict, dict, int]:
         if self.watch_scope == "workspace_only":
             recon, pub, _, ready, binding = scan_limited_scope(self.workspace_root, self.scope)
-            return recon, pub, ready, binding
+            return recon, pub, ready, binding, 1
         exporter = EvidenceExporter(self.workspace_root)
         has_lock = (self.workspace_root / "governance" / "REQUIREMENTS_LOCK.json").is_file()
-        with ThreadPoolExecutor(max_workers=min(3, self.worker_threads)) as pool:
-            scan = pool.submit(scan_target_project, self.workspace_root)
-            publish = pool.submit(evaluate_project_publish_readiness, self.workspace_root, "git push")
-            ready = pool.submit(ReadinessOracle(self.workspace_root).verify_all, run_tests=False) if has_lock else None
-            return (scan.result(), publish.result(),
-                    ready.result() if ready else {"mode": "target_project"}, exporter.get_worm_anchor_binding())
+        # Count threads that execute checks, independent of the configured CPU budget.
+        def run(check, *args, **kwargs):
+            return threading.get_ident(), check(*args, **kwargs)
+
+        limit = 1 if self.cpu_mode == "balanced" else min(3, self.worker_threads)
+        with ThreadPoolExecutor(max_workers=limit) as pool:
+            jobs = [pool.submit(run, scan_target_project, self.workspace_root),
+                    pool.submit(run, evaluate_project_publish_readiness, self.workspace_root, "git push")]
+            if has_lock:
+                jobs.append(pool.submit(run, ReadinessOracle(self.workspace_root).verify_all, run_tests=False))
+            results = [job.result() for job in jobs]
+        used = len({thread_id for thread_id, _ in results})
+        ready = results[2][1] if has_lock else {"mode": "target_project"}
+        return results[0][1], results[1][1], ready, exporter.get_worm_anchor_binding(), used
 
     def _binder_synthesis_lock(self) -> contextlib.AbstractContextManager[None]:
         return binder_synthesis_lock(self.workspace_root, self.base_dir)
@@ -142,7 +143,7 @@ class AutopilotOrganizer:
                 return self._assemble_binder(t0, stamp)
 
     def _assemble_binder(self, t0: float, stamp: str | None) -> dict[str, Any]:
-        recon, pub, ready_summary, binding = self._scan()
+        recon, pub, ready_summary, binding, used = self._scan()
         check_scan_folders(self.workspace_root, self.selected_folders)
         check_grant(self.workspace_root, self.scope)
         observe_cycle(self.workspace_root, self.scope, recon)
@@ -173,12 +174,13 @@ class AutopilotOrganizer:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         manifest = build_binder_manifest(
             cache_key=self.cache_key, inventory=inventory, pub=pub, evidence=evidence, total=total, percent=percent,
-            now_iso=now_iso, elapsed_ms=elapsed_ms, worker_threads=self.worker_threads, recon=recon,
+            now_iso=now_iso, elapsed_ms=elapsed_ms, worker_threads=used, recon=recon,
             regions=self.regions, scope=self.scope, limited=limited, auto_stage_fixes=self.auto_stage_fixes,
             binder_items=binder_items, excluded=excluded, fixes=fixes, local_review_sources=locations,
             report_format=FORMAT, scan_epoch=scan_epoch,
             local_history_only=limited or load_saved_autopilot_settings(self.workspace_root)["configured"],
         )
+        manifest.update(cpu_mode=self.cpu_mode, cpu_thread_budget=self.worker_threads)
         local_summary = {**manifest, "_folder_stamp": stamp}
         write_regular_file_atomic(self.summary_path, json.dumps(local_summary, indent=2, sort_keys=True) + "\n",
                                   root_boundary=self.workspace_root)
@@ -255,6 +257,9 @@ class AutopilotBackgroundWorker:
         st = worker_settings(self.workspace_root, self.watch_scope, self._configured)
         if self.external_scope and self.external_scope != scope_id(self.workspace_root, st["watch_scope"], st["selected_folders"]):
             raise PermissionError("BACKGROUND_SCOPE_CHANGED")
+        # The sign-in command may predate a Studio change. Keep explicit standalone CLI overrides.
+        if self.external_scope:
+            self.cpu_mode = st["cpu_mode"]
         self._configured = st["configured"]
         return AutopilotOrganizer(self.workspace_root, cpu_mode=str(self.cpu_mode), selected_folders=st["selected_folders"],
                                   regions=st["regions"], auto_stage_fixes=st["auto_stage_fixes"],
@@ -274,12 +279,12 @@ class AutopilotBackgroundWorker:
             with binder_synthesis_lock(self.workspace_root, self.workspace_root / ".nomos42_data" / "autopilot"):
                 organizer = self._build_cycle_organizer()
                 self.last_cycle_cpu_mode = organizer.cpu_mode
-                self.last_cycle_worker_threads = organizer.worker_threads
                 sig = self._compute_quick_mtime_signature(organizer)
                 # A manual attempt can leave a pending marker without changing any input.
                 if (self._last_error or sig != self._last_signature or
                         organizer.cached_summary()["status"] in ("WAITING_FOR_SCAN", "SCAN_ERROR", "FOLDER_UNAVAILABLE")):
                     summary = organizer.build_full_audit_binder()
+                    self.last_cycle_worker_threads = summary.get("cpu_threads_used", 0)
                     self._scan_record = WorkerScan.capture(organizer, summary.get("last_organized_epoch"))
                     self._last_signature = sig
             self._last_error = ""

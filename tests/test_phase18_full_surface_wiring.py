@@ -272,6 +272,11 @@ const scenarios = {
     document.querySelector('[data-org-cpu-mode="balanced"]').click();
     await until(() => $("org-cpu-status").textContent.includes("balanced"), "cpu mode");
     report.cpuStatus = $("org-cpu-status").textContent;
+    const scan = $("btn-organizer-scan-now");
+    await until(() => !document.querySelector('[data-org-cpu-mode="balanced"]').disabled, "CPU refresh");
+    scan.click();
+    report.rescanStarted = scan.textContent === "Scanning...";
+    await until(() => scan.textContent !== "Scanning...", "rescan");
   },
   async shields() {
     await until(() => $("tab-shields").classList.contains("active"), "tab routing");
@@ -1165,8 +1170,8 @@ class TestDomExecution(_StudioCase):
     STUDIO_SCRIPTS = [PWA / "cameraless.js", STATIC / "sensor_sdk.js", STATIC / "onboarding.js", STATIC / "app.js", STATIC / "organizer_detail.js", STATIC / "studio_wiring.js"]
 
     def test_view2_reflects_onboarding_and_runs_inspect_diff_apply_cpu(self) -> None:
-        self.live.post("/api/autopilot/onboarding-state", {"state": {"scale": "enterprise", "surface": "saas_api", "regions": ["eu", "us"], "slide": 2}})
-        self.live.post("/api/autopilot/scan-now", {})
+        self.live.post("/api/autopilot/onboarding-state", {"state": {"scale": "enterprise", "surface": "saas_api", "regions": ["eu", "us"], "cpu_mode": "all_cores", "slide": 2}})
+        self.live.post("/api/autopilot/scan-now", {"cpu_mode": "all_cores"})
         r = self._run("organizer", "/?view=organizer", self.STUDIO_SCRIPTS)
         self.assertTrue(r["organizerVisible"])
         self.assertIn("Enterprise", r["teamPill"])
@@ -1177,6 +1182,12 @@ class TestDomExecution(_StudioCase):
         self.assertGreater(r["detailBodyLength"], 0)
         self.assertTrue(r["applied"].startswith("Applied to"))
         self.assertIn("balanced", r["cpuStatus"])
+        self.assertTrue(r["rescanStarted"])
+        _, saved = self.live.get("/api/autopilot/status")
+        self.assertEqual(saved["service"]["cpu_mode"], "balanced")
+        self.assertEqual(saved["organizer"]["cpu_mode"], "balanced")
+        self.assertEqual(saved["organizer"]["cpu_thread_budget"], saved["service"]["allocated_cpu_cores"])
+        self.assertEqual(saved["organizer"]["cpu_threads_used"], 1)
 
     def test_tab_param_routes_to_view3_tab3_and_runs_a_real_shield(self) -> None:
         # Only a returning user goes straight to Advanced from the old extension link.

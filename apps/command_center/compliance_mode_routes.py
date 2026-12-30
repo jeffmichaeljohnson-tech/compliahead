@@ -193,6 +193,10 @@ def dispatch_compliance_mode_post(
             return studio._safe_json({"ok": False, "error": str(exc)}, 400)
         try:
             with onboarding_draft_lock(studio.workspace_root):
+                if "level_revision" in payload:
+                    current = workspace_selection(studio.workspace_root)
+                    if payload["level_revision"] != current["level_revision"]:
+                        return studio._safe_json({"ok": False, "error": "LEVEL_CHANGED"}, 409)
                 save_workspace_compliance_mode(
                     studio.workspace_root,
                     normalized,

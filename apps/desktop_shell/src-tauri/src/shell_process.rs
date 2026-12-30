@@ -12,6 +12,7 @@ use std::time::Duration;
 #[path = "windows_workspace.rs"] mod windows_workspace;
 
 const SAFE_ENV_KEYS: &[&str] = &[
+    "COMPLIAHEAD_DISABLE_OS_REGISTER",
     "PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "SystemRoot", "USERPROFILE", "TEMP", "COMPLIAHEAD_ROOT", "LOCALAPPDATA", "XDG_DATA_HOME",
 ];
 
@@ -149,16 +150,16 @@ pub(crate) fn is_loopback_port_listening(port: u16) -> bool {
 }
 
 pub(crate) fn is_valid_bootstrap_meta_with_nonce(buf: &[u8], expected_nonce: Option<&str>) -> bool {
-    let text = String::from_utf8_lossy(buf);
+    let Ok(text) = std::str::from_utf8(buf) else { return false };
     let Some((head, body)) = text.split_once("\r\n\r\n") else { return false };
-    let first = head.lines().next().unwrap_or("");
-    if !(first.starts_with("HTTP/1.1 200") || first.starts_with("HTTP/1.0 200")) {
+    let mut status = head.lines().next().unwrap_or("").split_ascii_whitespace();
+    if !matches!(status.next(), Some("HTTP/1.1" | "HTTP/1.0")) || status.next() != Some("200") {
         return false;
     }
-    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(body.trim()) else { return false };
-    let base_ok = parsed.get("csrf_token").and_then(|v| v.as_str()).is_some()
-        && parsed.get("rp_id").and_then(|v| v.as_str()).is_some();
-    base_ok && expected_nonce.map_or(true, |n| parsed.get("launch_nonce").and_then(|v| v.as_str()) == Some(n))
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(body) else { return false };
+    let field = |key: &str| parsed.get(key).and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty());
+    field("csrf_token").is_some() && field("rp_id") == Some("localhost")
+        && expected_nonce.map_or(true, |n| field("launch_nonce") == Some(n))
 }
 
 #[cfg(test)]
@@ -313,27 +314,6 @@ pub(crate) fn run_bounded_router_command(cmd: &mut Command, capture_stdout: bool
     None
 }
 
-#[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-
-    #[cfg(unix)]
-    #[test]
-    fn unix_ancestor_mode_rejects_world_or_group_writable_and_foreign_uid() {
-        assert!(is_safe_unix_ancestor_mode(0o755, 0, 501));
-        assert!(is_safe_unix_ancestor_mode(0o700, 501, 501));
-        assert!(!is_safe_unix_ancestor_mode(0o1777, 0, 501));
-        assert!(!is_safe_unix_ancestor_mode(0o775, 501, 501));
-        assert!(!is_safe_unix_ancestor_mode(0o755, 999, 501));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn graceful_stop_child_terminates_via_sigterm_before_sigkill() {
-        use std::os::unix::process::ExitStatusExt;
-        let mut child = Command::new("/bin/sleep").arg("30").spawn().unwrap();
-        graceful_stop_child(&mut child);
-        assert_eq!(child.wait().unwrap().signal(), Some(15));
-        assert!(run_bounded_router_command(Command::new("/bin/sleep").arg("30"), true, Duration::from_millis(120)).is_none());
-    }
-}
+#[cfg(test)]
+#[path = "shell_process_tests.rs"]
+mod tests;

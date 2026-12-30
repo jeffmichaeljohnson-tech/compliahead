@@ -13,7 +13,7 @@ from apps.autopilot import binder_organizer, correction_history, media_cache, me
 from apps.autopilot import media_index, media_progress as progress
 from apps.autopilot.os_service import persist_autopilot_state
 from apps.command_center import autopilot_detail_routes as onboarding
-from bootstrap import policy_sources, windows_storage as storage, windows_workspace as workspace
+from bootstrap import local_metadata, policy_sources, windows_storage as storage, windows_workspace as workspace
 from bootstrap.fs_file_lock import FileLockTimeout
 from readiness.creator_launch import _audio
 from tests.test_windows_storage import _LocalHandles, _WindowsOS
@@ -40,7 +40,7 @@ def adapt(case):
         case.enterContext(patch.object(storage, "_validate_root", return_value=None))
         case.enterContext(patch.object(storage, "native", _Handles))
         windows = _WindowsOS()
-        for module in (media, policy_sources, binder_organizer, storage, onboarding):
+        for module in (media, policy_sources, binder_organizer, storage, onboarding, local_metadata):
             case.enterContext(patch.object(module, "os", windows))
 
 

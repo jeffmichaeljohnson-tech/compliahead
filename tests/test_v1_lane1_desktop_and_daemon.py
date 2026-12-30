@@ -35,6 +35,18 @@ class TestCleanVenvServiceManifests(unittest.TestCase):
         self.ws = self.tmp / "ws"
         self.ws.mkdir()
 
+    def test_desktop_launchers_and_git_hooks_keep_packaged_scripts_read_only(self) -> None:
+        manifests = sm.render_os_service_manifests(self.ws)
+        mac = plistlib.loads(manifests["macos_launchagent_plist"].encode())["ProgramArguments"]
+        self.assertEqual(mac[1:4], ["-I", "-B", str(ROOT / "compliahead")])
+        self.assertIn(" -I -B ", manifests["linux_systemd_unit"])
+        self.assertIn("<Arguments>-I -B ", manifests["windows_task_xml"])
+        for event in ("pre_commit", "pre_push"):
+            line = manifests[f"git_{event}_hook"].splitlines()[-1]
+            args = shlex.split(line)
+            start = args.index("-I")
+            self.assertEqual(args[start:start + 3], ["-I", "-B", str(ROOT / "bootstrap/publish_gate.py")])
+
     def test_module_mode_emits_unresolved_venv_interpreter(self) -> None:
         if sys.platform != "win32": self.assertTrue(self.venv_py.is_symlink(), "venv interpreter is expected to be a symlink")
         with mock.patch.object(sm.sys, "executable", str(self.venv_py)):

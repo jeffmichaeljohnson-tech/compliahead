@@ -412,7 +412,7 @@ class TestCustomerOnboardingAndRealtimeAdmin(unittest.TestCase):
             self.assertEqual(cw, 200)
             self.assertEqual(json.loads(rw)["git_hooks_skipped_reason"], "GIT_WORKTREE_SKIPPED")
 
-            # 4) Hook backup preserved & rollback when create_checkpoint raises (must NOT unlink pre-existing backup!)
+            # 4) Existing hooks and previous backups must survive. A failed clean install rolls back.
             ws_rb = td_p / "rb"
             ws_rb.mkdir()
             subprocess.run(["git", "init", "-b", "main", str(ws_rb)], check=True, capture_output=True)
@@ -421,26 +421,41 @@ class TestCustomerOnboardingAndRealtimeAdmin(unittest.TestCase):
             (ws_rb / ".git" / "hooks" / "pre-commit").write_text("#!/bin/sh\necho orig\n", encoding="utf-8")
             s_rb = CommandCenterStudio(workspace_root=ws_rb)
             self.assertEqual(_onboard_all_files(s_rb), 200)
-            with mock.patch("apps.command_center.onboarding_bootstrap_bridge.PersistentWormLedgerFIM.create_checkpoint", side_effect=RuntimeError("boom")):
-                cr, _, _ = s_rb.dispatch_request("POST", "/api/autopilot/initialize-governance", _hdr(s_rb), json.dumps({
+            def initialize(hooks=True):
+                return s_rb.dispatch_request("POST", "/api/autopilot/initialize-governance", _hdr(s_rb), json.dumps({
                     "compliance_tier": "builder", "accountable_human_name": "A", "accountable_human_email": "a@example.test",
-                    "covenant_confirmation": "I ACCEPT", "install_git_hooks": True,
+                    "covenant_confirmation": "I ACCEPT", "install_git_hooks": hooks,
                 }).encode("utf-8"))
-            self.assertEqual(cr, 500)
+            folder = ws_rb / ".git" / "hooks"
+            existing = folder / "pre-commit"
+            original = existing.read_bytes()
+            backup = folder / "pre-commit.compliahead.bak"
+            backup.write_bytes(b"prior backup")
+            for malformed in ("false", 1, None):
+                self.assertEqual(initialize(malformed)[0], 400)
+            cr, _, response = initialize()
+            self.assertEqual((cr, json.loads(response)["error"]), (409, "GIT_HOOK_EXISTS"))
+            self.assertEqual(existing.read_bytes(), original)
+            self.assertFalse((folder / "pre-push").exists())
+            existing.rename(folder / "pre-push")
+            self.assertEqual(initialize()[0], 409)
+            self.assertFalse(existing.exists())
+            self.assertEqual((folder / "pre-push").read_bytes(), original)
+            (folder / "pre-push").unlink()
+            subprocess.run(["git", "-C", str(ws_rb), "config", "core.hooksPath", "custom-hooks"], check=True)
+            cr, _, response = initialize()
+            self.assertEqual((cr, json.loads(response)["error"]), (409, "GIT_HOOKS_PATH_OVERRIDE"))
+            self.assertFalse(existing.exists())
+            subprocess.run(["git", "-C", str(ws_rb), "config", "--unset", "core.hooksPath"], check=True)
+            with mock.patch("apps.command_center.onboarding_bootstrap_bridge.PersistentWormLedgerFIM.create_checkpoint", side_effect=RuntimeError("boom")):
+                self.assertEqual(initialize()[0], 500)
+            self.assertFalse(existing.exists())
+            self.assertFalse((folder / "pre-push").exists())
             self.assertFalse((ws_rb / "governance" / "AIMS_AND_GDPR_CHARTER.json").exists())
             self.assertFalse((ws_rb / "governance" / "HUMAN_AI_COMPLIANCE_COVENANT.json").exists())
             self.assertFalse((ws_rb / "governance" / "CORE_VALUES.md").exists())
-            # Restore original pre-commit hook before second real init, confirm backup survives
-            self.assertIn("echo orig", (ws_rb / ".git" / "hooks" / "pre-commit.compliahead.bak").read_text())
-            (ws_rb / ".git" / "hooks" / "pre-commit").write_text("#!/bin/sh\necho orig\n", encoding="utf-8")
-            (ws_rb / ".git" / "hooks" / "pre-commit.compliahead.bak").unlink()
-
-            cr2, _, _ = s_rb.dispatch_request("POST", "/api/autopilot/initialize-governance", _hdr(s_rb), json.dumps({
-                "compliance_tier": "builder", "accountable_human_name": "A", "accountable_human_email": "a@example.test",
-                "covenant_confirmation": "I ACCEPT", "install_git_hooks": True,
-            }).encode("utf-8"))
-            self.assertEqual(cr2, 200)
-            self.assertIn("echo orig", (ws_rb / ".git" / "hooks" / "pre-commit.compliahead.bak").read_text())
+            self.assertEqual(initialize()[0], 200)
+            self.assertEqual(backup.read_bytes(), b"prior backup")
 
             # 5) Symlinked PRIVACY.md target refused on create-starter-policy
             ws_sl = td_p / "sl"

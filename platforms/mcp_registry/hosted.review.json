@@ -1,0 +1,13 @@
+{
+  "purpose": "Internal review draft for public MCP directories. Recheck the endpoint before submission.",
+  "name": "CompliAhead — AI Compliance Gate",
+  "mcp_endpoint": "https://compliahead.org/mcp",
+  "auth": {"type": "none"},
+  "description": "Free, read-only MCP tools for creators. Check a short, non-sensitive text sample for potential issues, view framework coverage, or screen a proposed brand name. The hosted service receives the text you submit. The separate Apache-2.0 package runs locally. Informational only. No legal advice. Conformity is not claimed.",
+  "tools": [
+    {"name": "compliahead_info", "readOnlyHint": true, "arguments": []},
+    {"name": "compliahead_scan_text", "readOnlyHint": true, "arguments": [{"name": "text", "type": "string"}]},
+    {"name": "compliahead_framework_matrix", "readOnlyHint": true, "arguments": []},
+    {"name": "compliahead_vet_brand_name", "readOnlyHint": true, "arguments": [{"name": "name", "type": "string"}]}
+  ]
+}

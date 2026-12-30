@@ -220,7 +220,7 @@
               <div class="ca-row-label-col">
                 <span class="ca-row-label" id="ca-intent-lbl">Distribution</span>
               </div>
-              <label class="chk-label"><input type="checkbox" id="onb-commercial-publishing"> Commercial publishing (enables copyleft/NC license checks)</label>
+              <label class="chk-label"><input type="checkbox" id="onb-commercial-publishing" checked> Check licenses for commercial publishing</label>
             </div>
 
             <details id="state-markets">
@@ -258,7 +258,7 @@
           </div>
           <div id="first-scan" hidden>
             <button type="button" id="btn-first-scan">Scan all project files locally</button>
-            <small>Saves your selection and builds an evidence binder. Originals stay unchanged. Background monitoring stays off.</small>
+            <small>Saves your selection and builds an evidence binder. Background monitoring stays off. Git enforcement requires separate setup.</small>
           </div>
           <div id="first-scan-status" role="status"></div>
           <button type="button" class="btn-secondary" id="btn-check-scan-status" hidden>Check scan status</button>
@@ -361,7 +361,7 @@
               <div class="ca-pill-group" role="radiogroup" aria-labelledby="ca-cpu-lbl">
                 <button class="choice-pill" type="button" role="radio" aria-checked="false" data-cpu-mode="all_cores">
                   <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
-                  <span id="lbl-all-cores-title">All idle CPU cores</span>
+                  <span id="lbl-all-cores-title">Parallel</span>
                 </button>
                 <button class="choice-pill selected" type="button" role="radio" aria-checked="true" data-cpu-mode="balanced">
                   <span class="ca-ind-circle" aria-hidden="true"><span class="ca-ind-dot"></span></span>
@@ -369,7 +369,7 @@
                 </button>
               </div>
             </div>
-            <span class="ca-cpu-note">Balanced uses fewer cores while preparing the binder.</span>
+            <span class="ca-cpu-note">Balanced runs one check at a time. Parallel can run up to three full-project checks at once. Selected folders use one check.</span>
           </div>
 
           <div class="ca-trust-row">
@@ -475,20 +475,23 @@
                   </div>
                 </div>
                 <div class="is-hidden" id="onb-byo-panel">
-                  <textarea id="onb-custom-cv-input" aria-label="Custom beliefs markdown" rows="2"># Team Core Beliefs&#10;- Privacy and human oversight come first.</textarea>
+                  <label for="onb-custom-cv-input">Your beliefs in Markdown</label>
+                  <p class="ca-row-hint" id="custom-beliefs-help">Drafts are saved in this project. Leave out secrets and personal information.</p>
+                  <textarea id="onb-custom-cv-input" aria-describedby="custom-beliefs-help" maxlength="16384" rows="3"></textarea>
                 </div>
               </div>
             </div>
 
-            <div class="ca-row-box" id="onb-init-gov-card">
+            <div class="ca-row-box" id="onb-init-gov-card" role="group" aria-labelledby="baseline-heading" aria-describedby="baseline-help">
               <div class="ca-row-label-col">
-                <span class="ca-row-label">Initialize Governance Baseline &amp; Git Hooks</span>
-                <span class="ca-row-hint">Optional opt-in. Writes Charter, signed 95/5 Covenant, CORE_VALUES.md, and backs up existing Git hooks.</span>
+                <span class="ca-row-label" id="baseline-heading">Set up a governance baseline</span>
+                <span class="ca-row-hint" id="baseline-help">Creates a local charter, beliefs file and signed 95/5 covenant. A scan alone cannot stop a Git push. If you choose hooks, setup stops when a pre-commit or pre-push hook already exists.</span>
               </div>
               <div class="flex-row-gap8 flex-wrap-pills">
                 <input id="init-gov-name" aria-label="Accountable human name" placeholder="Your name" autocomplete="off">
                 <input id="init-gov-email" type="email" aria-label="Accountable human email" placeholder="you@example.com" autocomplete="off">
-                <label class="chk-label"><input type="checkbox" id="init-gov-hooks" checked> Install Git hooks (if Git repo)</label>
+                <label class="chk-label"><input type="checkbox" id="init-gov-hooks"> Install Git hooks for this repository</label>
+                <label>Type I ACCEPT to sign the 95/5 covenant <input id="init-gov-confirm" type="text" aria-describedby="init-gov-status" spellcheck="false" autocomplete="off"></label>
                 <button class="btn-secondary" id="btn-init-governance" type="button">Initialize Baseline</button>
               </div>
               <p id="init-gov-status" role="status"></p>
@@ -681,7 +684,7 @@
           <span class="badge badge-warn" id="org-pill-cpu">CPU: Balanced</span>
           <span class="badge badge-warn" id="org-pill-team">Team: Not set</span>
           <span class="badge badge-warn" id="org-pill-markets">Markets: Not set</span>
-          <button class="btn-ghost" type="button" data-org-cpu-mode="all_cores">Use All Cores</button>
+          <button class="btn-ghost" type="button" data-org-cpu-mode="all_cores">Use Parallel Mode</button>
           <button class="btn-ghost" type="button" data-org-cpu-mode="balanced">Use Balanced Mode</button>
           <span id="org-cpu-status" role="status"></span>
         </div>

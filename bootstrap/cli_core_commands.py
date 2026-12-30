@@ -36,6 +36,8 @@ def _ws() -> Path:
 
 
 def _ledger(ws: Path) -> PersistentWormLedgerFIM:
+    from bootstrap.local_metadata import exclude_local_metadata
+    exclude_local_metadata(ws)
     ledger = PersistentWormLedgerFIM(ws)
     if ledger.authority_pub is not None:
         ledger.authority_signer = lazy_cli_signer(ws, ledger.authority_pub)
@@ -103,7 +105,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_scan(args: argparse.Namespace) -> int:
     ws = _ws()
-    gate = PolicyGate(ws, PersistentWormLedgerFIM(ws))
+    gate = PolicyGate(ws, _ledger(ws))
     target, text = args.path or "", args.text or ""
     if target and not text:
         tp = Path(target)

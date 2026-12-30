@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 import hashlib
 import hmac
 import json
@@ -11,8 +11,9 @@ import stat
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from apps.command_center.initial_core_values import draft_beliefs
 from apps.autopilot.binder_inspection import apply_single_fix, build_fix_preview, inspect_deliverable, studio_binder
-from apps.autopilot.binder_organizer import AutopilotOrganizer, get_or_create_background_worker
+from apps.autopilot.binder_organizer import binder_synthesis_lock, get_or_create_background_worker
 from apps.autopilot.os_service import (
     ALLOWED_CLOUD_SCOPES, ALLOWED_CPU_MODES, ALLOWED_WATCH_SCOPES,
     get_autopilot_service_state, persist_autopilot_state,
@@ -21,10 +22,11 @@ from apps.autopilot.workspace_scope import (
     ALLOWED_REGIONS, MAX_FOLDER_PATH_CHARS, MAX_SELECTED_FOLDERS,
     ScanUnavailable, check_scan_folders, normalize_selected_folders,
 )
-from bootstrap import policy_review
 from bootstrap.brand_loader import resolve_workspace_data_dir
+from bootstrap.compliance_modes import level_revision
 from bootstrap.covenant_core_values import verify_human_ai_covenant
-from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
+from bootstrap.fs_atomic_writer import write_regular_file_atomic
+from bootstrap.local_metadata import local_state_directory
 from bootstrap.fs_file_lock import FileLockTimeout, exclusive_file_lock, workspace_rlock
 from engine.integrity_ledger import derive_fim_hmac_key
 
@@ -34,6 +36,7 @@ if TYPE_CHECKING:
 inferred_anger_or_yelling: bool = False
 
 ONBOARDING_ENUMS: dict[str, tuple[str, ...]] = {
+    "draft_tier": ("shield", "builder", "enterprise", "emergency", "skip"),
     "scale": ("solo", "startup", "enterprise"),
     "surface": ("code_agents", "media_voice", "saas_api"),
     "watch_scope": tuple(sorted(ALLOWED_WATCH_SCOPES)),
@@ -158,13 +161,27 @@ def validate_onboarding_draft(raw: Any) -> tuple[dict[str, Any] | None, str]:
             if str(raw[key]) not in allowed:
                 return None, f"INVALID_{key.upper()}"
             out[key] = str(raw[key])
+    if "draft_tier_revision" in raw:
+        rev = raw["draft_tier_revision"]
+        if "draft_tier" not in out or not isinstance(rev, str) or not (rev.isdecimal() and len(rev) <= 20):
+            return None, "INVALID_DRAFT_TIER_REVISION"
+        out["draft_tier_revision"] = rev
     if "regions" in raw:
         regions = raw["regions"]
         if not isinstance(regions, list) or any(str(r) not in ALLOWED_REGIONS for r in regions):
             return None, "INVALID_REGIONS"
         out["regions"] = [r for r in ALLOWED_REGIONS if r in {str(x) for x in regions}]
-    from apps.command_center.onboarding_bootstrap_bridge import _validate_onboarding_draft_extras as _ve
-    _ve(raw, out)
+    try:
+        out.update(draft_beliefs(raw))
+    except ValueError:
+        return None, "INVALID_CUSTOM_CORE_VALUES"
+    if "state_markets" in raw and isinstance(raw["state_markets"], list):
+        out["state_markets"] = sorted({s.upper() for s in raw["state_markets"] if isinstance(s, str) and len(s) == 2})
+    if "state_markets_revision" in raw:
+        rev = raw["state_markets_revision"]
+        if "state_markets" not in out or (rev is not None and (not isinstance(rev, str) or len(rev) > 64)):
+            return None, "INVALID_STATE_MARKETS_REVISION"
+        out["state_markets_revision"] = rev
     if "cloud_scopes" in raw:
         scopes = raw["cloud_scopes"]
         if not isinstance(scopes, list) or any(str(s) not in ALLOWED_CLOUD_SCOPES for s in scopes):
@@ -177,7 +194,7 @@ def validate_onboarding_draft(raw: Any) -> tuple[dict[str, Any] | None, str]:
         ):
             return None, "INVALID_SELECTED_FOLDERS"
         out["selected_folders"] = list(folders)
-    for key in ("always_on", "auto_stage_fixes", "beliefs_enabled", "v5_setup_completed"):
+    for key in ("always_on", "auto_stage_fixes", "beliefs_enabled", "v5_setup_completed", "quick_setup_completed", "commercial_publishing"):
         if key in raw:
             if not isinstance(raw[key], bool):
                 return None, f"INVALID_{key.upper()}"
@@ -215,17 +232,13 @@ def dispatch_autopilot_detail_get(
 def onboarding_draft_lock(workspace_root: Path):
     """Serialize Studio level changes with onboarding writes, including across processes."""
     lock_file = _draft_path(workspace_root).with_name(".onboarding_state.lock")
-    verify_no_symlink_ancestors(lock_file, boundary=workspace_root)
-    with workspace_rlock(workspace_root, "onboarding_draft"), ExitStack() as held:
-        if os.name == "nt":
-            # Onboarding can be the first writer. Use the binder's directory
-            # permissions and keep its handles open through the atomic save.
-            from bootstrap.windows_storage import autopilot_directory
-            held.enter_context(autopilot_directory(workspace_root))
-        else:
-            lock_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        held.enter_context(exclusive_file_lock(lock_file, timeout_sec=10.0))
-        yield
+    with workspace_rlock(workspace_root, "onboarding_draft"), local_state_directory(workspace_root, lock_file):
+        with exclusive_file_lock(lock_file, timeout_sec=10.0):
+            yield
+
+
+class StaleLevel(ValueError):
+    """A newer level selection superseded a wizard edit."""
 
 
 def merge_and_save_onboarding_draft(workspace_root: Path, patch: dict[str, Any], *,
@@ -233,48 +246,22 @@ def merge_and_save_onboarding_draft(workspace_root: Path, patch: dict[str, Any],
     draft_file = _draft_path(workspace_root)
     with onboarding_draft_lock(workspace_root):
         current = load_onboarding_draft(workspace_root)
+        if "draft_tier" in patch:
+            revision = level_revision(current.get("compliance_mode_updated_ns"))
+            if patch.get("draft_tier_revision", revision) != revision:
+                raise StaleLevel
+            patch = {**patch, "draft_tier_revision": revision}
+        if "state_markets" in patch:
+            current.pop("state_markets_revision", None)
         # A level explicitly saved after setup began takes priority over scan completion.
         if "compliance_mode" in patch and current.get("compliance_mode_updated_ns") != expected_level_revision:
             patch = {k: v for k, v in patch.items() if not k.startswith("compliance_mode")}
         merged = {**current, **patch}
+        if patch.get("v5_setup_completed"):
+            merged.pop("draft_tier", None)
+            merged.pop("draft_tier_revision", None)
         write_regular_file_atomic(draft_file, json.dumps(merged, indent=2, sort_keys=True) + "\n", root_boundary=workspace_root)
         return merged
-
-
-def finish_scan(studio, cpu_mode, change, *, setup=False, tier=None, revision=None, inferred=False, retry=False):
-    """Only a successful scan for the saved setup can finish onboarding."""
-    ws = studio.workspace_root
-    organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=cpu_mode)
-    draft = load_onboarding_draft(ws)
-    recovering = retry and draft.get("pending_setup_key") == organizer.cache_key
-    if recovering:
-        inferred = draft.get("pending_setup_inferred") is True
-        revision = draft.get("pending_setup_revision")
-        tier = draft.get("pending_setup_tier") if revision == draft.get("compliance_mode_updated_ns") else None
-        if tier is not None:
-            from bootstrap.compliance_modes import check_mode_downgrade_allowed
-            profile = get_autopilot_service_state(ws).get("onboarding_profile") or {}
-            if tier != profile.get("compliance_tier") or check_mode_downgrade_allowed(ws, tier):
-                raise ValueError("Review the current setup before retrying")
-
-    def prepare():
-        if change is not None:
-            policy_review.update(ws, change)
-        if setup:
-            merge_and_save_onboarding_draft(ws, {"pending_setup_key": organizer.cache_key,
-                                                 "pending_setup_tier": tier,
-                                                 "pending_setup_revision": revision,
-                                                 "pending_setup_inferred": inferred})
-
-    summary = organizer.build_full_audit_binder(prepare=prepare)
-    if (setup or recovering) and summary["status"] in ("SCAN_COMPLETE", "PARTIAL"):
-        complete = {"v5_setup_completed": True, "pending_setup_key": None,
-                    "pending_setup_tier": None, "pending_setup_revision": None, "pending_setup_inferred": None}
-        if tier is not None:
-            complete.update(compliance_mode=tier, compliance_mode_selected=True,
-                            compliance_mode_source="onboarding_scale" if inferred else "onboarding_wizard")
-        merge_and_save_onboarding_draft(ws, complete, expected_level_revision=revision)
-    return summary
 
 
 def dispatch_autopilot_detail_post(
@@ -318,13 +305,12 @@ def dispatch_autopilot_detail_post(
         if cpu_mode not in ALLOWED_CPU_MODES:
             return studio._safe_json({"error": f"INVALID_CPU_MODE:{cpu_mode[:32]}"}, 400)
         try:
-            state = get_autopilot_service_state(ws)
-            total = max(1, int(state.get("total_cpu_cores") or 1))
-            state["cpu_mode"] = cpu_mode
-            state["allocated_cpu_cores"] = total if cpu_mode == "all_cores" else max(1, total // 2)
-            persist_autopilot_state(ws, state)
-            worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=False)
-            return studio._safe_json({"ok": True, "service": get_autopilot_service_state(ws), "worker": worker.status_dict()})
+            with binder_synthesis_lock(ws, ws / ".nomos42_data" / "autopilot"):
+                state = get_autopilot_service_state(ws)
+                state["cpu_mode"] = cpu_mode
+                persist_autopilot_state(ws, state)
+                worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=False)
+                return studio._safe_json({"ok": True, "service": state, "worker": worker.status_dict()})
         except PermissionError as exc:
             return studio._safe_json({"error": f"CPU_MODE_FORBIDDEN:{exc}"}, 403)
         except OSError as exc:
@@ -333,8 +319,14 @@ def dispatch_autopilot_detail_post(
         draft, err = validate_onboarding_draft(payload.get("state"))
         if draft is None:
             return studio._safe_json({"error": err}, 400)
+        # Older desktop clients marked the preference card as a completed scan.
+        # Only finish_scan can certify a scan or clear a pending level.
+        if "v5_setup_completed" in draft:
+            draft.setdefault("quick_setup_completed", draft.pop("v5_setup_completed"))
         try:
             merged = merge_and_save_onboarding_draft(ws, draft)
+        except StaleLevel:
+            return studio._safe_json({"error": "LEVEL_CHANGED"}, 409)
         except FileLockTimeout as exc:
             return studio._safe_json({"error": f"ONBOARDING_STATE_LOCK_TIMEOUT:{exc}"}, 503)
         except PermissionError as exc:

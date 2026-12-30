@@ -664,8 +664,8 @@ class ProjectEvidence(unittest.TestCase):
         original = AutopilotOrganizer._scan
 
         def checked(org):
-            recon, pub, _, binding = original(org)
-            return recon, pub, {"total_count": 3, "verified_count": 1, "all_verified": False}, binding
+            recon, pub, _, binding, used = original(org)
+            return recon, pub, {"total_count": 3, "verified_count": 1, "all_verified": False}, binding, used
 
         with patch.object(AutopilotOrganizer, "_scan", checked):
             self.scan()

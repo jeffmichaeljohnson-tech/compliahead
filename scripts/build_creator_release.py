@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
+from bootstrap.plugin_bridge_inputs import parse_bridge_manifest
 from scripts.build_extension_archives import (
     build_cursor_plugin_archive, build_grok_plugin_archive, build_openai_plugin_archive,
     build_windsurf_plugin_archive, write_repro_zip_entry,
@@ -105,6 +106,26 @@ Your project and saved evidence stay outside the kit. Maintenance commands are i
 """
 
 
+def _creator_bridge(data, *, staged=False):
+    config, local = parse_bridge_manifest(data)
+    servers = config["mcpServers"]
+    if not staged and "compliahead-remote" not in local:
+        servers.pop("compliahead-remote", None)
+    if len(local) != 1 or servers != local:
+        raise ValueError("Expected one local bridge")
+    server = next(iter(local.values()))
+    targets = (["-I", "scripts/run_mcp_bridge.py"], ["-I", "./scripts/run_mcp_bridge.py"])
+    if (server["command"] != "python3" or server.get("args") not in targets
+            or server.get("cwd", ".") not in (".", "./")):
+        raise ValueError("Unexpected local bridge command")
+    env = server.get("env", {})
+    if not staged:
+        env.pop("PATH", None)
+    if any(key.upper() == "PATH" for key in env):
+        raise ValueError("Unexpected editor PATH override")
+    return config
+
+
 def creator_plugin_payload(relative, data):
     """Prepare the local editor configuration used by both release paths."""
     path = Path(relative)
@@ -123,15 +144,7 @@ def creator_plugin_payload(relative, data):
                 manifest["displayName"] = "CompliAhead — Creator Launch Review"
             data = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
         if path.name in ("mcp.json", ".mcp.json"):
-            config = json.loads(data)
-            servers = config["mcpServers"]
-            servers.pop("compliahead-remote", None)
-            if len(servers) != 1:
-                raise ValueError("Expected one local bridge")
-            server = next(iter(servers.values()))
-            if server["command"] != "python3" or "url" in server:
-                raise ValueError("Unexpected local bridge command")
-            server.get("env", {}).pop("PATH", None)
+            config = _creator_bridge(data)
             data = (json.dumps(config, indent=2) + "\n").encode()
     return data
 
@@ -230,6 +243,14 @@ def _check(entries):
             host = name.split("-")[1]
             if any(json.loads(archive.read(p))["version"] != VERSION for p in MANIFESTS[host]):
                 raise ValueError("Editor version mismatch")
+            required = {".mcp.json", "mcp.json"} if host == "openai" else {".mcp.json"}
+            if not required.issubset(names):
+                raise ValueError("Missing editor bridge manifest")
+            config = _creator_bridge(archive.read(".mcp.json"), staged=True)
+            if "mcp.json" in names:
+                mirror = _creator_bridge(archive.read("mcp.json"), staged=True)
+                if mirror["mcpServers"] != config["mcpServers"]:
+                    raise ValueError("Conflicting editor bridge declarations")
             scripts = ["scripts/run_mcp_bridge.py"]
             if host == "openai":
                 scripts.append("scripts/hook_runner.py")

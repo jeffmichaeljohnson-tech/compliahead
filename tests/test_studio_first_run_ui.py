@@ -1,6 +1,7 @@
 """Layout and first-visit behavior in a disposable browser using synthetic data."""
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,7 +48,7 @@ window.fetch = async (url, init={}) => {
     seen.push(body);
     Object.assign(model,{organizer,can_start_scan:false,ok:true,state_markets:{...market,...body.state_markets,revision:1}});
   }
-  if (url.endsWith('/onboarding-state')) result={ok:true};
+  if (url.endsWith('/onboarding-state')) result={ok:true,onboarding_state:JSON.parse(init.body).state};
   return {status:200,ok:true,json:async()=>result};
 };
 """
@@ -210,6 +211,86 @@ def fixture():
     html = html.replace('id="studio-session" hidden', 'id="studio-session"')
     script = MOCK + "\n" + (STATIC / "onboarding.js").read_text(encoding="utf-8") + "\n" + (STATIC / "organizer_detail.js").read_text(encoding="utf-8") + "\n" + EXERCISE
     return html.replace("</body>", "<script>" + script + "</script></body>")
+
+
+class StudioDraftUI(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node required for offline UI checks")
+    def test_reopen_replacement_and_discard_superseded_choices(self):
+        script = r"""
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const code = require("node:fs").readFileSync("onboarding.js", "utf8");
+const model = {level_revision:"1812345678901234567", selected_compliance_mode:"shield",
+  organizer:{status:"WAITING_FOR_SCAN"}, service:{}, can_start_scan:true, onboarding_state:{},
+  state_markets:{states:[],revision:null,options:{CA:"California"}}};
+const scans = [];
+let incomplete = true;
+async function open() {
+  const events = {};
+  const nodes = {"btn-save-draft":{}, "setup-draft-status":{}, "first-scan":{}, "btn-first-scan":{}, "state-options":{appendChild(){}}};
+  const tiers = ["shield", "enterprise", "emergency"].map(tier => ({
+    classList:{toggle(){}}, closest:q=>q==="[data-compliance-tier]" ? {getAttribute:()=>tier} : null,
+    getAttribute:()=>tier, setAttribute(k,v){this[k]=v;}
+  }));
+  const document = {
+    readyState:"complete", getElementById:id=>nodes[id], addEventListener:(k,f)=>events[k]=f,
+    querySelectorAll:q=>q==="[data-compliance-tier]" ? tiers : [],
+    createElement:()=>({appendChild(){},addEventListener(){}})
+  };
+  const fetch = async (url, options) => {
+    if (url.endsWith("/onboarding-state")) {
+      model.onboarding_state=JSON.parse(options.body).state;
+      if (incomplete) return {status:200,json:async()=>({ok:true,onboarding_state:{...model.onboarding_state,regions:[]}})};
+      model.onboarding_state.regions.reverse();
+    }
+    if (url.endsWith("/scan-now")) scans.push(JSON.parse(options.body));
+    return {status:200,json:async()=>({...model,csrf_token:"mock",ok:true})};
+  };
+  const window = {location:{search:""}};
+  vm.runInNewContext(code, {window, document, fetch, URLSearchParams, setTimeout:setImmediate, clearTimeout:clearImmediate});
+  await new Promise(setImmediate);
+  const click = target=>events.click({target, preventDefault(){}});
+  return {selected:()=>tiers.filter(t=>t["aria-checked"]==="true").map(t=>t.getAttribute()),
+    retry:()=>click({closest:q=>q==="#btn-save-draft" ? nodes["btn-save-draft"] : null}),
+    warning:()=>nodes["setup-draft-status"].textContent,
+    edit:()=>click(tiers[1]), refresh:()=>window.CompliAheadOnboarding.refreshStatus(),
+    scan:()=>click({closest:q=>q==="#btn-first-scan" ? nodes["btn-first-scan"] : null})};
+}
+(async()=>{
+  const initial=await open();
+  assert.deepEqual(initial.selected(),["shield"]);
+  await initial.edit();
+  await new Promise(setImmediate);
+  assert.match(initial.warning(),/unconfirmed/);
+  incomplete = false;
+  await initial.retry();
+  assert.equal(initial.warning(),"");
+  assert.equal(model.onboarding_state.draft_tier,"enterprise");
+  assert.equal(model.onboarding_state.draft_tier_revision,model.level_revision);
+  Object.assign(model.onboarding_state,{cpu_mode:"all_cores",auto_stage_fixes:false,state_markets:["CA"],state_markets_revision:null});
+  const resumed=await open();
+  assert.deepEqual(resumed.selected(),["enterprise"]);
+  assert.equal(scans.length,0);
+  await resumed.scan();
+  assert.equal(scans[0].cpu_mode,"all_cores");
+  assert.equal(scans[0].auto_stage_fixes,false);
+  assert.equal(scans[0].compliance_tier,"enterprise");
+  assert.equal(scans[0].level_revision,model.level_revision);
+  assert.deepEqual(scans[0].state_markets.states,["CA"]);
+  model.level_revision="1812345678901234568";
+  model.selected_compliance_mode="emergency";
+  model.state_markets.revision="new";
+  await resumed.refresh();
+  assert.deepEqual(resumed.selected(),["emergency"]);
+  const fresh=await open();
+  assert.deepEqual(fresh.selected(),["emergency"]);
+  await fresh.scan();
+  assert.equal(scans[1].compliance_tier,undefined);
+  assert.equal(scans[1].state_markets,undefined);
+})();
+"""
+        result = subprocess.run(["node", "-e", script], cwd=STATIC, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 @unittest.skipUnless(BROWSER, "Chromium or Google Chrome required for layout checks")
@@ -375,6 +456,19 @@ window.addEventListener("load",async()=>{
   } catch(error) {document.body.dataset.recovery=error.message;}
 });
 """, "?view=onboarding")
+
+    def test_resume_draft_can_scan_without_reselecting(self):
+        self.check_recovery("""
+model.selected_compliance_mode=null;
+model.onboarding_state={regions:["us"],watch_scope:"all_files",draft_tier:"enterprise",slide:2};
+window.addEventListener("load",()=>{
+  const get=id=>document.getElementById(id);
+  const tier=document.querySelector('[data-compliance-tier="enterprise"]');
+  const ok=get("onboard-slide-2").offsetWidth && !get("btn-first-scan").disabled &&
+           tier.getAttribute("aria-checked")==="true" && !seen.length;
+  document.body.dataset.recovery=ok?"pass":"resume failed";
+});
+""", "")
 
     def test_malformed_draft_requires_new_market_and_scope_choices(self):
         self.check_recovery("""

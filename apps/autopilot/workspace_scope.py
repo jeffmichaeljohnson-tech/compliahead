@@ -10,6 +10,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
+from apps.autopilot.service_manifests import ALLOWED_CPU_MODES
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
 from bootstrap.policy_monitor import policy_location, read_policy_document
 from bootstrap.repo_recon import (
@@ -162,7 +163,8 @@ def validate_regions(raw: Any) -> tuple[list[str] | None, str]:
 def first_scan_settings(ws: Path, payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     """Validate an explicit scan selection without falling back to broader access."""
     scope = payload.get("first_scope")
-    if (set(payload) != {"cpu_mode", "first_scope"} or payload["cpu_mode"] != "balanced"
+    cpu = payload.get("cpu_mode")
+    if (set(payload) != {"cpu_mode", "first_scope"} or not isinstance(cpu, str) or cpu not in ALLOWED_CPU_MODES
             or not isinstance(scope, dict) or set(scope) != {"mode", "selected_folders", "regions"}
             or scope["mode"] not in ("workspace_only", "all_files")
             or not isinstance(scope["selected_folders"], list)
@@ -213,10 +215,11 @@ def load_saved_autopilot_settings(workspace_root: Path) -> dict[str, Any]:
         folders, unavailable = [], True
     cpu_mode = str(state.get("cpu_mode", "all_cores"))
     return {
-        "cpu_mode": cpu_mode if cpu_mode in ("all_cores", "balanced") else "all_cores",
+        "cpu_mode": cpu_mode if cpu_mode in ALLOWED_CPU_MODES else "all_cores",
         "configured": not state_missing, "folders_unavailable": unavailable,
         "watch_scope": scope,
         "regions": normalize_regions(profile.get("regions")),
+        "commercial_publishing": profile.get("commercial_publishing") is not False,
         "selected_folders": folders,
         "auto_stage_fixes": bool(profile.get("auto_stage_fixes", True)),
     }

@@ -69,6 +69,51 @@ const doc = {getElementById: id => nodes[id] || null};
 })().catch(e => {console.error(e); process.exitCode=1;});
 """, POPUP / "popup.js", api)
 
+    def test_tray_refreshes_shared_level_without_losing_a_local_edit(self):
+        run_js(r"""
+const vm = require("node:vm"), assert = require("node:assert/strict");
+const listeners = {}, el = id => ({hidden:true, addEventListener(k,f){listeners[id+k]=f;},
+  setAttribute(){}, removeAttribute(){}, querySelector(){return null;},
+  showModal(){this.open=true;}, close(){this.open=false;}});
+const modal = el("modal"), apply=el("apply"), change=el("change");
+const nodes = {"#compliance-launch-modal":modal, "#confirm-compliance-mode":apply,
+  "#compliance-apply-label":el("label"), "#cancel-compliance-mode":el("cancel"),
+  "#open-compliance-level":change};
+const input = {...el("input"), value:"shield", closest(){return {querySelector(){return {textContent:"Shield"};}};}};
+const document={readyState:"complete",querySelector:s=>nodes[s] || null,
+  querySelectorAll:()=>[input],addEventListener(k,f){listeners[k]=f;}};
+const window={addEventListener(k,f){listeners[k]=f;},dispatchEvent(){}};
+let current={ok:true,selected:false,first_launch_required:true,compliance_mode:"builder",
+             evaluation:"NOT_EVALUATED",level_revision:"0"}, writes=[];
+async function fetch(url,options){
+  if(url.endsWith("bootstrap-meta")) return {ok:true,json:async()=>({csrf_token:"fixture"})};
+  if(options.method==="POST"){
+    const body=JSON.parse(options.body); writes.push(body);
+    current={...current,compliance_mode:body.compliance_mode,level_revision:"9999999999999999999"};
+  }
+  return {ok:true,json:async()=>current};
+}
+vm.runInNewContext(require("node:fs").readFileSync(0,"utf8"),{document,window,fetch,CustomEvent:class{}});
+(async()=>{
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(modal.open,true);
+  current={...current,selected:true,first_launch_required:false,compliance_mode:"enterprise",
+           level_revision:"1798602233359636000"};
+  await listeners.focus();
+  assert.equal(modal.open,false);
+  assert.equal(window.CompliAheadComplianceMode.getState().compliance_mode,"enterprise");
+  assert.equal(writes.length,0);
+  listeners.changeclick();
+  input.checked=true; listeners.inputchange();
+  await listeners.visibilitychange();
+  assert.equal(input.checked,true);
+  await listeners.applyclick();
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].level_revision,"1798602233359636000");
+  assert.equal(writes[0].compliance_mode,"shield");
+})().catch(e=>{console.error(e);process.exitCode=1;});
+""", STUDIO)
+
     def test_project_settings_alone_never_decide_an_action(self):
         with tempfile.TemporaryDirectory() as folder:
             studio = CommandCenterStudio(Path(folder).resolve(), origin="http://localhost:8432")

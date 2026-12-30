@@ -284,7 +284,8 @@ def _build_plugin_dir_archive(workspace_root: Path, dist_dir: Path, rel_dir: str
             mode = 0o755 if rel.startswith("scripts/") and rel.endswith(".py") else 0o644
             write_repro_zip_entry(zf, rel, by_rel[rel].read_bytes(), mode=mode)
         _write_root_legal_notices(zf, workspace_root, skip=set(by_rel))
-    return {f"{label}_plugin_zip_path": str(zip_path), f"{label}_plugin_zip_sha256": hashlib.sha256(zip_path.read_bytes()).hexdigest(), "files_count": len(by_rel)}
+        count = len(zf.infolist())
+    return {f"{label}_plugin_zip_path": str(zip_path), f"{label}_plugin_zip_sha256": hashlib.sha256(zip_path.read_bytes()).hexdigest(), "files_count": count}
 
 
 def build_grok_plugin_archive(workspace_root: Path, dist_dir: Path) -> dict[str, Any]:

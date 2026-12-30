@@ -100,8 +100,14 @@ CompliAhead can be invoked directly through `./compliahead` or the legacy alias 
 # Check current publish readiness
 ./compliahead publish-check
 
-# Launch the interactive compliance discovery questionnaire
+# Preview only. A separate bootstrap command uses its own defaults.
 ./compliahead questionnaire
+
+# In a fresh Git project, answer once, scan the full project and confirm
+# local governance and Git hooks. No background service or automatic staging.
+# Review the named signer's details in governance/ before sharing any files.
+./compliahead questionnaire --apply
+./compliahead publish-check "git push"
 
 # Launch the local review interface on 127.0.0.1
 ./compliahead ui

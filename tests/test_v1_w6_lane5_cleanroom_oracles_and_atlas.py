@@ -225,7 +225,9 @@ class TestWheelModesAndProbes(unittest.TestCase):
         probes.extract_wheel_preserving_modes(good, pkgs := self.base / "w6")
         self.assertEqual(probes.bridge_mode_errors(good, pkgs), [])
         os.chmod(pkgs / "bootstrap/cli_main.py", 0o700)
-        os.chmod(pkgs / "bootstrap/other.py", 0o4644)
+        os.chmod(other := pkgs / "bootstrap/other.py", 0o4644)
+        if sys.platform != "win32" and not other.lstat().st_mode & stat.S_ISUID:
+            os.chmod(other, 0o1644)  # Some filesystems mask setuid. Exercise the sticky bit on a real file instead.
         if sys.platform != "win32": self.assertEqual(probes.bridge_mode_errors(good, pkgs), ["WHEEL_UNPACKED_MODE:bootstrap/cli_main.py:0o700", "WHEEL_SPECIAL_MODE_BITS:bootstrap/other.py"])
         partial = _wheel(self.base / "partial.whl", {"compliahead_mcp/server.py": 0o100755, "platforms/grok_plugin/scripts/run_mcp_bridge.py": 0o100644})
         probes.extract_wheel_preserving_modes(partial, pkgs := self.base / "partial")

@@ -90,7 +90,8 @@ def build_packages(source, output, *, marketplace=None):
         with atomic_archive_path(path) as tmp:
             tmp.write_bytes(single)
         entry["openai_plugin_zip_sha256"] = sha256(single).hexdigest()
-        entry["files_count"] -= 1
+        with ZipFile(path) as archive:
+            entry["files_count"] = len(archive.infolist())
         entry.update(purpose="editor_kit", directory_upload=False,
                      desktop_builder="scripts/build_openai_submission.py")
         _validate_packages(stage, output)

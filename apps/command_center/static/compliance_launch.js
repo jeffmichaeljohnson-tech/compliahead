@@ -130,19 +130,33 @@
     renderOptionSelection(data.compliance_mode);
   }
 
-  async function loadComplianceMode() {
+  // The tray and main windows share a project. Check again on return without
+  // discarding a pending edit when the saved level is unchanged.
+  function refreshVisibleMode() {
+    if (!document.hidden && !$('#confirm-compliance-mode')?.disabled) return loadComplianceMode(true);
+  }
+
+  async function loadComplianceMode(refresh = false) {
     const request = ++modeRequest;
+    const previous = activeState;
     const level = $('#compliance-mode-readout');
-    activeState = null;
-    resetCheck();
-    if (level) level.textContent = 'Loading…';
+    if (!refresh) {
+      activeState = null;
+      resetCheck();
+      if (level) level.textContent = 'Loading…';
+    }
     try {
-      const resp = await fetch('/api/compliance-mode', { credentials: 'same-origin' });
+      const resp = await fetch('/api/compliance-mode', { credentials: 'same-origin', cache: 'no-store' });
       if (!resp.ok) throw new Error('Settings unavailable');
       const data = await resp.json();
       if (request !== modeRequest) return;
+      if (refresh && previous && data?.ok === true && data.evaluation === 'NOT_EVALUATED' &&
+          data.level_revision === previous.level_revision && data.compliance_mode === previous.compliance_mode &&
+          data.selected === previous.selected) return;
       renderState(data);
       if (data.first_launch_required) openChooser();
+      else if (refresh && previous?.first_launch_required && data.selected) closeChooser();
+      else if ($('#compliance-launch-modal')?.open) setHidden($('#cancel-compliance-mode'), false);
     } catch (_err) {
       if (request !== modeRequest) return;
       activeState = null;
@@ -166,7 +180,7 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: {'Content-Type': 'application/json', 'X-CompliAhead-CSRF': token},
-        body: JSON.stringify({ compliance_mode: mode, source: 'os_layer_launch_modal' }),
+        body: JSON.stringify({ compliance_mode: mode, level_revision: activeState?.level_revision, source: 'os_layer_launch_modal' }),
       });
       const data = await resp.json();
       if (request !== modeRequest) return;
@@ -270,7 +284,8 @@
         controls.forEach(el => { el.disabled = true; });
         $('#compliance-apply-label').textContent = 'Applying…';
         try {
-          await saveComplianceMode(selectedMode);
+          if (activeState) await saveComplianceMode(selectedMode);
+          else await loadComplianceMode();
         } finally {
           controls.forEach(el => { el.disabled = false; });
           renderOptionSelection(selectedMode);
@@ -278,6 +293,8 @@
         }
       });
     }
+    document.addEventListener?.('visibilitychange', refreshVisibleMode);
+    window.addEventListener?.('focus', refreshVisibleMode);
     const openBtn = $('#open-compliance-level');
     if (openBtn) openBtn.addEventListener('click', openChooser);
     const toggleGateBtn = $('#toggle-gate-check');

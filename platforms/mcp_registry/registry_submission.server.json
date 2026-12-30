@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "org.compliahead/compliahead",
-  "title": "CompliAhead — AI Compliance, Gaps & ISO 42001 Check",
-  "description": "Local AI compliance gap checks for ISO 42001, EU AI Act, GDPR, NIST AI RMF and C2PA.",
+  "title": "CompliAhead — AI Compliance Gate",
+  "description": "Free read-only hosted MCP, no key. Apache-2.0 local package. No legal advice. Conformity not claimed",
   "version": "23.16.2",
   "websiteUrl": "https://compliahead.org",
   "repository": {
@@ -39,6 +39,29 @@
     {
       "type": "streamable-http",
       "url": "https://compliahead.org/mcp"
+    }
+  ],
+  "icons": [
+    {
+      "src": "https://compliahead.org/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    },
+    {
+      "src": "https://compliahead.org/icon-192.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "192x192"
+      ]
+    },
+    {
+      "src": "https://compliahead.org/compliahead-icon-transparent.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
     }
   ]
 }

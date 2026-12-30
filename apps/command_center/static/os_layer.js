@@ -145,7 +145,7 @@
     auditorRequest: 0,
     mintState: 'idle',
     anchorSeq: 0,
-    v5SetupCompleted: false,
+    preferencesSaved: false,
     coreValuesMode: '',
     covenantSigned: false,
     covenantSha256: '',
@@ -199,6 +199,7 @@
     receiptEnvelope: null,
     receiptFace: 'front',
     onboardPhase: 0,
+    savingPreferences: false,
     beliefs: false,
     scene: 'glacier',
     firstRunChecked: false,
@@ -451,7 +452,7 @@
   }
 
   function monitoringView() {
-    const cpuNote = snapshot.eco ? 'Eco (balanced)' : 'All cores';
+    const cpuNote = snapshot.eco ? 'Eco (balanced)' : 'Parallel';
     if (!live.connected || live.workerState === 'unknown') {
       return { status: 'unknown', title: 'Worker status unavailable', meta: 'Check the local Studio connection.' };
     }
@@ -525,7 +526,7 @@
       button.textContent = snapshot.monitoring === 'paused' ? 'Resume rehearsal' : 'Simulate pause';
     });
     setAttr($('#eco-toggle'), 'aria-pressed', String(snapshot.eco));
-    setAttr($('#eco-toggle'), 'title', snapshot.eco ? 'Eco CPU (balanced)' : 'Standard CPU (all_cores)');
+    setAttr($('#eco-toggle'), 'title', snapshot.eco ? 'Eco CPU (balanced)' : 'Parallel CPU mode');
     $$('#release-state-controls button').forEach((button) => {
       setAttr(button, 'aria-pressed', String(getAttr(button, 'data-release-state') === kind));
     });
@@ -693,12 +694,14 @@
         live.workerAction = managed ? '' : svc.installed === true && worker.worker_running === true ? 'stop' :
           svc.installed === false && live.workerState === 'idle' && scoped ? 'start' : '';
         const onb = st.onboarding_state || {};
-        if (typeof onb.beliefs_enabled === 'boolean') ui.beliefs = onb.beliefs_enabled;
-        if (typeof onb.core_values_mode === 'string') live.coreValuesMode = onb.core_values_mode;
+        if (!(ui.activeModal === 'ceremony-layer' && ui.ceremonyMode === 'onboarding')) {
+          if (typeof onb.beliefs_enabled === 'boolean') ui.beliefs = onb.beliefs_enabled;
+          if (typeof onb.core_values_mode === 'string') live.coreValuesMode = onb.core_values_mode;
+        }
         if (typeof onb.scene === 'string' && ['glacier', 'midnight', 'graphite'].includes(onb.scene)) {
           applyScene(onb.scene, false);
         }
-        live.v5SetupCompleted = Boolean(onb.v5_setup_completed);
+        live.preferencesSaved = onb.quick_setup_completed === true || onb.v5_setup_completed === true;
         const prof = svc.onboarding_profile || {};
         const cmState = window.CompliAheadComplianceMode && typeof window.CompliAheadComplianceMode.getState === 'function'
           ? window.CompliAheadComplianceMode.getState()
@@ -718,7 +721,7 @@
           const isRootEntry = (window.location.pathname || '/') === '/' && !queryParams.get('view') && !queryParams.get('tab');
           const complianceModalOpen = !isHidden($('#compliance-launch-modal'));
           const complianceHandled = Boolean(window.CompliAheadComplianceMode);
-          if (isRootEntry && !live.v5SetupCompleted && !svc.installed && !live.covenantSigned && !ui.activeModal && !ui.inspectorOpen && !complianceModalOpen && !complianceHandled) {
+          if (isRootEntry && !live.preferencesSaved && !svc.installed && !live.covenantSigned && !ui.activeModal && !ui.inspectorOpen && !complianceModalOpen && !complianceHandled) {
             openCeremony('onboarding', $('#open-setup'));
           }
         }
@@ -1270,6 +1273,7 @@
       }
     } else {
       ui.onboardPhase = 0;
+      $('#onboard-save-error').textContent = '';
       renderOnboarding();
     }
   }
@@ -1472,7 +1476,9 @@
     const run = async () => {
       try {
         const res = await apiPost('/api/autopilot/onboarding-state', { state: cleanPatch });
-        return res.status === 200;
+        const confirmed = res.body?.onboarding_state;
+        return res.status === 200 && res.body?.ok === true && confirmed &&
+          Object.entries(cleanPatch).every(([key, value]) => confirmed[key] === value);
       } catch (_err) {
         return false;
       }
@@ -1552,8 +1558,11 @@
     $$('[data-onboard-panel]').forEach((panel) => {
       setHidden(panel, Number(getAttr(panel, 'data-onboard-panel')) !== ui.onboardPhase);
     });
-    $('#onboard-back').disabled = ui.onboardPhase === 0;
-    $('#onboard-next-label').textContent = ui.onboardPhase === 2 ? 'Save & open guardian' : 'Continue';
+    $('#onboard-back').disabled = ui.onboardPhase === 0 || ui.savingPreferences;
+    $$('#onboard-view button').forEach((button) => {
+      if (button.id !== 'onboard-back') button.disabled = ui.savingPreferences;
+    });
+    $('#onboard-next-label').textContent = ui.onboardPhase === 2 ? 'Save preferences' : 'Continue';
     setAttr($('#beliefs-toggle'), 'aria-checked', String(ui.beliefs));
     setHidden($('#beliefs-details'), !ui.beliefs);
   }
@@ -1748,7 +1757,7 @@
           }
           snapshot.eco = targetMode === 'balanced';
           render();
-          showToast(snapshot.eco ? 'Balanced CPU mode saved.' : 'All cores selected.');
+          showToast(snapshot.eco ? 'Balanced CPU mode saved.' : 'Parallel CPU mode saved.');
         } catch (_err) {
           showToast('Could not confirm the CPU setting. Refresh status and try again.');
         } finally {
@@ -1986,27 +1995,47 @@
     ui.onboardPhase = Math.max(0, ui.onboardPhase - 1);
     renderOnboarding();
   });
-  $('#onboard-next').addEventListener('click', async () => {
+  async function saveQuickPreferences(openProject) {
+    if (ui.savingPreferences) return;
+    const seq = ui.ceremonySeq;
+    ui.savingPreferences = true;
+    $('#onboard-save-error').textContent = '';
+    renderOnboarding();
+    const patch = { quick_setup_completed: true, beliefs_enabled: ui.beliefs, scene: ui.scene };
+    if (!['customize_sections', 'bring_your_own'].includes(live.coreValuesMode)) {
+      patch.core_values_mode = ui.beliefs ? 'founder_default' : 'statutory_floor_only';
+    }
+    const saved = await persistOnboardingState(patch);
+    ui.savingPreferences = false;
+    renderOnboarding();
+    if (seq !== ui.ceremonySeq) return;
+    if (!saved) {
+      $('#onboard-save-error').textContent = 'Could not confirm your preferences. Please try again.';
+      return;
+    }
+    live.preferencesSaved = true;
+    if (openProject) {
+      navigateTo('/onboarding');
+      return;
+    }
+    closeModal(false);
+    setLayout(isTauriStudio ? 'islands' : 'compact');
+    showToast('Preferences saved. Open project setup to choose files and run a scan.');
+  }
+
+  $('#onboard-project').addEventListener('click', () => saveQuickPreferences(true));
+  $('#onboard-next').addEventListener('click', () => {
     if (ui.onboardPhase < 2) {
       ui.onboardPhase += 1;
       renderOnboarding();
     } else {
-      live.v5SetupCompleted = true;
-      const finishPatch = { v5_setup_completed: true, beliefs_enabled: ui.beliefs, scene: ui.scene };
-      if (!['customize_sections', 'bring_your_own'].includes(live.coreValuesMode)) {
-        finishPatch.core_values_mode = ui.beliefs ? 'founder_default' : 'statutory_floor_only';
-      }
-      const saved = await persistOnboardingState(finishPatch);
-      closeModal(false);
-      setLayout(isTauriStudio ? 'islands' : 'compact');
-      showToast(saved ? 'V5 quick setup saved to onboarding_state.json.' : 'Returned to quiet menu-bar guardian.');
+      saveQuickPreferences(false);
     }
   });
   $('#beliefs-toggle').addEventListener('click', () => {
     ui.beliefs = !ui.beliefs;
     live.coreValuesMode = ui.beliefs ? 'founder_default' : 'statutory_floor_only';
     renderOnboarding();
-    persistOnboardingState({ beliefs_enabled: ui.beliefs, core_values_mode: live.coreValuesMode });
   });
   $$('[data-studio-tab]').forEach((button) => button.addEventListener('click', () => setStudioTab(getAttr(button, 'data-studio-tab'))));
   $$('[data-studio-tab]').forEach((button) => button.addEventListener('keydown', (event) => {
