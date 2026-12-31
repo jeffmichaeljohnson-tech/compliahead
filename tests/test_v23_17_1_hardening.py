@@ -174,6 +174,45 @@ class TestV23171Hardening(unittest.TestCase):
         ):
             self.assertNotIn("unfailing", (ROOT / rel).read_text(encoding="utf-8").lower(), rel)
 
+    def test_browser_ext_wrappers_non_constructible_and_port_input_updates_links(self) -> None:
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        js = r"""
+const assert = require("assert");
+const path = process.argv[1];
+const page = require(path + "/page_mse_canvas_interceptor.js");
+class FakeCanvas { toBlob(cb) { cb(null); } }
+class FakeOffscreen { convertToBlob() { return Promise.resolve(null); } }
+class FakeSB { appendBuffer() {} }
+const win = {
+  location: { protocol: "https:", origin: "https://elevenlabs.io" },
+  postMessage() {},
+  HTMLCanvasElement: FakeCanvas,
+  OffscreenCanvas: FakeOffscreen,
+  SourceBuffer: FakeSB,
+};
+assert.ok(page.installMainWorldPlane1Interceptor(win));
+assert.throws(() => new win.HTMLCanvasElement.prototype.toBlob(), TypeError);
+assert.throws(() => new win.OffscreenCanvas.prototype.convertToBlob(), TypeError);
+assert.throws(() => new win.SourceBuffer.prototype.appendBuffer(), TypeError);
+const popupSrc = require("fs").readFileSync(path + "/popup.js", "utf8");
+assert.ok(popupSrc.includes('addEventListener("input"'));
+console.log("EXT_HARDENING_OK");
+"""
+        proc = subprocess.run(
+            [node, "-e", js, str(ROOT / "platforms/browser_extension")],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("EXT_HARDENING_OK", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

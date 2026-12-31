@@ -186,24 +186,34 @@ async function initPopupUi(doc) {
   const promptEl = doc.getElementById("extCompliancePrompt");
   const portInput = doc.getElementById("extStudioPort");
   const storage = extApi && extApi.storage && extApi.storage.local;
-  const applyStudioPort = (raw) => {
+  const parseValidPort = (raw) => {
     const rawStr = String(raw ?? "").trim();
-    const num = /^\d{4,5}$/.test(rawStr) ? Number.parseInt(rawStr, 10) : DEFAULT_STUDIO_PORT;
-    const validPort = Number.isInteger(num) && num >= 1024 && num <= 65535 ? num : DEFAULT_STUDIO_PORT;
-    if (portInput) portInput.value = String(validPort);
+    if (!/^\d{4,5}$/.test(rawStr)) return null;
+    const num = Number.parseInt(rawStr, 10);
+    return Number.isInteger(num) && num >= 1024 && num <= 65535 ? num : null;
+  };
+  const setStudioLinks = (validPort) => {
     const origin = `http://localhost:${validPort}`;
-    const links = [
+    for (const [id, href] of [
       ["openStagedFixes", `${origin}/?view=organizer`],
       ["openC2paSandbox", `${origin}/sandbox/c2pa-media`],
       ["openOsLayerGuardian", `${origin}/os-layer`],
-    ];
-    for (const [id, href] of links) {
+    ]) {
       const el = doc.getElementById(id);
       if (el) el.setAttribute("href", href);
     }
+  };
+  const applyStudioPort = (raw) => {
+    const validPort = parseValidPort(raw) ?? DEFAULT_STUDIO_PORT;
+    if (portInput) portInput.value = String(validPort);
+    setStudioLinks(validPort);
     return validPort;
   };
   if (portInput) {
+    portInput.addEventListener("input", () => {
+      const validPort = parseValidPort(portInput.value);
+      if (validPort !== null) setStudioLinks(validPort);
+    });
     portInput.addEventListener("change", async () => {
       const validPort = applyStudioPort(portInput.value);
       if (storage && typeof storage.set === "function") {

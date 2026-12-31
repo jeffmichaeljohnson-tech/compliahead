@@ -150,56 +150,72 @@
 
     if (win.HTMLCanvasElement && win.HTMLCanvasElement.prototype && win.HTMLCanvasElement.prototype.toBlob) {
       const origToBlob = win.HTMLCanvasElement.prototype.toBlob;
-      win.HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
-        const shouldSample = allowSample(this);
-        return origToBlob.call(
-          this,
-          (blob) => {
-            // Hashing starts in the background; the page's callback runs at once, as it would without the hook.
-            if (shouldSample) {
-              hashBlobAndPost("CANVAS_TO_BLOB", blob);
-            }
-            if (typeof callback === "function") {
-              callback(blob);
-            }
-          },
-          type,
-          quality
-        );
-      };
+      // Method shorthand keeps the wrapper non-constructible like native WebIDL methods (avoids `new` Illegal invocation).
+      win.HTMLCanvasElement.prototype.toBlob = {
+        toBlob(callback, type, quality) {
+          if (typeof win.HTMLCanvasElement === "function" && !(this instanceof win.HTMLCanvasElement)) {
+            return origToBlob.apply(this, arguments);
+          }
+          const shouldSample = allowSample(this);
+          return origToBlob.call(
+            this,
+            (blob) => {
+              // Hashing starts in the background; the page's callback runs at once, as it would without the hook.
+              if (shouldSample) {
+                hashBlobAndPost("CANVAS_TO_BLOB", blob);
+              }
+              if (typeof callback === "function") {
+                callback(blob);
+              }
+            },
+            type,
+            quality
+          );
+        },
+      }.toBlob;
     }
 
     if (win.OffscreenCanvas && win.OffscreenCanvas.prototype && win.OffscreenCanvas.prototype.convertToBlob) {
       const origConvertToBlob = win.OffscreenCanvas.prototype.convertToBlob;
-      win.OffscreenCanvas.prototype.convertToBlob = function (blobOptions) {
-        const shouldSample = allowSample(this);
-        return Promise.resolve(origConvertToBlob.call(this, blobOptions)).then((blob) => {
-          if (shouldSample) {
-            hashBlobAndPost("OFFSCREEN_CANVAS_CONVERT_TO_BLOB", blob); // never delays the page's promise
+      win.OffscreenCanvas.prototype.convertToBlob = {
+        convertToBlob(blobOptions) {
+          if (typeof win.OffscreenCanvas === "function" && !(this instanceof win.OffscreenCanvas)) {
+            return origConvertToBlob.apply(this, arguments);
           }
-          return blob;
-        });
-      };
+          const shouldSample = allowSample(this);
+          return Promise.resolve(origConvertToBlob.call(this, blobOptions)).then((blob) => {
+            if (shouldSample) {
+              hashBlobAndPost("OFFSCREEN_CANVAS_CONVERT_TO_BLOB", blob); // never delays the page's promise
+            }
+            return blob;
+          });
+        },
+      }.convertToBlob;
     }
 
     if (win.SourceBuffer && win.SourceBuffer.prototype && win.SourceBuffer.prototype.appendBuffer) {
       const origAppend = win.SourceBuffer.prototype.appendBuffer;
-      win.SourceBuffer.prototype.appendBuffer = function (source) {
-        try {
-          const byteLen = source ? source.byteLength || 0 : 0;
-          if (byteLen >= 65536 && allowSample(this)) {
-            const rawBuf = ArrayBuffer.isView(source)
-              ? source.buffer.slice(source.byteOffset, source.byteOffset + Math.min(byteLen, 65536))
-              : source.slice(0, Math.min(byteLen, 65536));
-            sha256Hex(rawBuf)
-              .then((hex) => postHashReceipt("MSE_SOURCEBUFFER_APPEND", hex, byteLen))
-              .catch(() => {});
+      win.SourceBuffer.prototype.appendBuffer = {
+        appendBuffer(source) {
+          if (typeof win.SourceBuffer === "function" && !(this instanceof win.SourceBuffer)) {
+            return origAppend.apply(this, arguments);
           }
-        } catch (_) {
-          // Non-blocking MSE provenance sampling
-        }
-        return origAppend.call(this, source);
-      };
+          try {
+            const byteLen = source ? source.byteLength || 0 : 0;
+            if (byteLen >= 65536 && allowSample(this)) {
+              const rawBuf = ArrayBuffer.isView(source)
+                ? source.buffer.slice(source.byteOffset, source.byteOffset + Math.min(byteLen, 65536))
+                : source.slice(0, Math.min(byteLen, 65536));
+              sha256Hex(rawBuf)
+                .then((hex) => postHashReceipt("MSE_SOURCEBUFFER_APPEND", hex, byteLen))
+                .catch(() => {});
+            }
+          } catch (_) {
+            // Non-blocking MSE provenance sampling
+          }
+          return origAppend.call(this, source);
+        },
+      }.appendBuffer;
     }
 
     return { allowSample, postHashReceipt };
