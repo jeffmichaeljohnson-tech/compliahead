@@ -58,7 +58,7 @@ def _extract_js_function(source: str, signature: str) -> str:
 
 def _run_node_json(script: str) -> dict:
     assert NODE_BIN is not None
-    proc = subprocess.run([NODE_BIN, "-e", script], capture_output=True, text=True, timeout=15, check=True)
+    proc = subprocess.run([NODE_BIN, "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=15, check=True)
     return json.loads(proc.stdout.strip())
 
 
@@ -273,7 +273,7 @@ class TestHumanQARemediations(unittest.TestCase):
     def test_studio_js_gate_preview_and_onboarding_baseline_sync(self) -> None:
         static = ROOT / "apps/command_center/static"
         for rel in ("app.js", "compliance_launch.js", "onboarding.js"):
-            chk = subprocess.run([NODE_BIN, "--check", str(static / rel)], capture_output=True, text=True, timeout=15)
+            chk = subprocess.run([NODE_BIN, "--check", str(static / rel)], capture_output=True, text=True, encoding="utf-8", timeout=15)
             self.assertEqual(chk.returncode, 0, f"{rel}: {chk.stderr}")
 
         app_js = (static / "app.js").read_text(encoding="utf-8")
