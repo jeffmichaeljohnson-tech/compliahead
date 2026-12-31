@@ -69,6 +69,15 @@ class DesktopCompatibility(unittest.TestCase):
             else:
                 self.assertNotIn("upload-artifact", body)
 
+    def test_ci_serializes_macos_jobs_without_dropping_matrix_entries(self):
+        text = (ROOT / ".github/workflows/compliahead-ci.yml").read_text(encoding="utf-8")
+        desktop = re.split(r"^  [\w-]+:", text.split("  desktop-compatibility:\n", 1)[1], flags=re.M)[0]
+        posix = re.split(r"^  [\w-]+:", text.split("  sovereign-posix-cleanroom-matrix:\n", 1)[1], flags=re.M)[0]
+        self.assertIn("os: [macos-latest, ubuntu-24.04, windows-latest]", desktop)
+        self.assertIn("os: [ubuntu-latest, macos-latest]", posix)
+        self.assertIn("needs: [desktop-compatibility]", posix)
+        self.assertIn("if: ${{ !cancelled() }}", posix)
+
     def test_windows_helper_pins_parents_and_checks_each_directory(self):
         source = (TAURI / "src/windows_workspace.rs").read_text(encoding="utf-8")
         helper = source.split('const WORKSPACE: &str = r#"', 1)[1].split('"#;', 1)[0]

@@ -55,6 +55,8 @@ jobs:
           python -I -B scripts/check_desktop_launch.py "${RUNNER_TEMP}/tauri_stage/compliahead_runtime"
 
   sovereign-posix-cleanroom-matrix:
+    needs: [desktop-compatibility]
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
