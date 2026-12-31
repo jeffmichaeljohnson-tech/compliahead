@@ -177,6 +177,24 @@ def _tool_result(payload: Any, *, is_error: bool) -> dict[str, Any]:
     return result
 
 
+_SCAN_CONTENT_ALLOWED_KEYS = frozenset({"content_text", "target_path", "tool_name"})
+
+
+def _validate_scan_content_args(raw_args: Any) -> tuple[dict[str, str] | None, str]:
+    """Fail closed when `compliahead_scan_content` receives invalid params (mirrors inputSchema)."""
+    if not isinstance(raw_args, dict):
+        return None, "Invalid params: arguments must be an object with required string field 'content_text'"
+    extra = sorted(k for k in raw_args if k not in _SCAN_CONTENT_ALLOWED_KEYS)
+    if extra:
+        return None, f"Invalid params: unexpected argument(s) {extra}"
+    if "content_text" not in raw_args or not isinstance(raw_args["content_text"], str):
+        return None, "Invalid params: required string field 'content_text' is missing or invalid"
+    for opt in ("target_path", "tool_name"):
+        if opt in raw_args and not isinstance(raw_args[opt], str):
+            return None, f"Invalid params: optional field '{opt}' must be a string"
+    return raw_args, ""
+
+
 def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict[str, Any] | None:
     """Pure function handling a single JSON-RPC 2.0 request (unit-testable in memory)."""
     if not isinstance(req, dict) or ("jsonrpc" in req and req.get("jsonrpc") != "2.0"):
@@ -219,15 +237,22 @@ def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict
 
             if t_name in ("compliahead_status", "nomos_status"):
                 alerts = ledger.verify_and_self_heal(auto_restore=bool(args.get("auto_restore", False)))
-                prof = gate.get_active_profile()
+                try:
+                    prof = gate.get_active_profile()
+                except (PermissionError, ValueError) as exc:
+                    alerts.append(f"CHARTER_VERIFICATION_FAILED:{exc}")
+                    prof = "shield"
                 payload = {"profile": prof, "conformity": CONFORMITY_BANNERS[prof], "alerts": alerts, "active_lease": ledger.get_active_lease_globs()}
             elif t_name in ("compliahead_scan_content", "nomos_scan_content"):
+                valid_args, param_err = _validate_scan_content_args(params.get("arguments"))
+                if valid_args is None:
+                    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": param_err}}
                 dec = gate.evaluate_context(
                     ScanContext(
                         action_type="MCP_CALL",
-                        tool_name=str(args.get("tool_name", "mcp_scan"))[:MAX_TOOL_LABEL_CHARS],
-                        target_path=str(args.get("target_path", "")),
-                        content_text=str(args.get("content_text", "")),
+                        tool_name=valid_args.get("tool_name", "mcp_scan")[:MAX_TOOL_LABEL_CHARS],
+                        target_path=valid_args.get("target_path", ""),
+                        content_text=valid_args["content_text"],
                     )
                 )
                 payload = {
@@ -238,7 +263,7 @@ def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict
                     "findings": [f.__dict__ for f in dec.findings],
                 }
                 from bootstrap.release_decision import screen_tool_command
-                payload = screen_tool_command(root, str(args.get("tool_name", "")), str(args.get("content_text", "")), payload)
+                payload = screen_tool_command(root, valid_args.get("tool_name", ""), valid_args["content_text"], payload)
             elif t_name in ("compliahead_export_evidence", "nomos_export_evidence"):
                 exporter = EvidenceExporter(root)
                 payload = normalize_assessment_metadata(exporter.export_artifact(str(args.get("format", "oscal"))))

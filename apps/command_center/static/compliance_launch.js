@@ -97,12 +97,13 @@
     resetCheck();
     const readout = $('#compliance-mode-readout');
     const spec = data.mode_spec || {};
-    if (readout) {
-      const row = $('#compliance-mode-options input[value="' + data.compliance_mode + '"]')?.closest('label');
-      const tier = row?.querySelector('.ca-tier')?.textContent;
-      const name = row?.querySelector('strong')?.textContent;
-      readout.textContent = tier && name ? tier + ' · ' + name : String(spec.short_label || data.compliance_mode);
-    }
+    const row = $('#compliance-mode-options input[value="' + data.compliance_mode + '"]')?.closest('label');
+    const tier = row?.querySelector('.ca-tier')?.textContent;
+    const name = row?.querySelector('strong')?.textContent;
+    const labelText = tier && name ? tier + ' · ' + name : String(spec.short_label || data.compliance_mode);
+    if (readout) readout.textContent = labelText;
+    const stepperBadge = $('#stepper-tier-badge');
+    if (stepperBadge) stepperBadge.textContent = labelText;
     const alertsBox = $('#compliance-live-alerts');
     if (alertsBox) {
       clearNode(alertsBox);

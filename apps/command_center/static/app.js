@@ -293,8 +293,13 @@
     if (!Array.isArray(reasons) || data.allowed !== (reasons.length === 0)) return;
     badge.className = data.allowed ? "badge badge-success" : "badge badge-warn";
     badge.textContent = data.allowed ? "Preview · command allowed by this gate" : "Preview · command held";
-    if (!data.allowed && Array.isArray(data.remediations)) {
-      setSafeText("gate-guidance", String(data.remediations[0] || "Review the project checks."));
+    if (!data.allowed) {
+      const cleanList = (arr) => Array.isArray(arr)
+        ? arr.map((item) => String(item || "").trim()).filter((msg, idx, list) => msg && list.indexOf(msg) === idx)
+        : [];
+      const remediations = cleanList(data.remediations);
+      const unique = remediations.length > 0 ? remediations : cleanList(reasons);
+      setSafeText("gate-guidance", unique.length > 0 ? unique.join(" · ") : "Review the project checks.");
     }
   }
 

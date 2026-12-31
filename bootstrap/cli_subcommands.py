@@ -248,7 +248,7 @@ def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -
         func=lambda a: importlib.import_module("bootstrap.publish_shims").cli_run_publish_shims(a.ps_args)
     )
 
-    s_gdpr = sub.add_parser("gdpr")
+    s_gdpr = sub.add_parser("gdpr", help="GDPR Art. 17 subject vault (store, decrypt, erase, status)")
     s_gdpr.add_argument("gdpr_args", nargs=argparse.REMAINDER)
     s_gdpr.set_defaults(
         func=lambda a: importlib.import_module("bootstrap.gdpr_subject_vault").cli_run_gdpr_vault(

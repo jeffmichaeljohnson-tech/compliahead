@@ -75,8 +75,12 @@ def cmd_status(args: argparse.Namespace) -> int:
         return 1
     ledger = _ledger(ws)
     gate = PolicyGate(ws, ledger)
-    prof = gate.get_active_profile()
     if args.seal:
+        try:
+            prof = gate.get_active_profile()
+        except (PermissionError, ValueError) as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 2
         diff_sha = hashlib.sha256(f"cli:status:seal|{args.seal}".encode("utf-8")).hexdigest()
         try:
             authorize_cli_governance_action(ledger, f"CLI status --seal ({args.seal})", diff_sha, "reseal-ledger", getattr(args, "ticket", ""))
@@ -88,9 +92,17 @@ def cmd_status(args: argparse.Namespace) -> int:
         return 0
     alerts = ledger.verify_and_self_heal(auto_restore=args.heal, fast_path=False)
     alerts += [a for a in check_authority_pin(ws, ledger.authority_pub) if a not in alerts]
+    try:
+        prof = gate.get_active_profile()
+    except (PermissionError, ValueError) as exc:
+        err_alert = f"CHARTER_VERIFICATION_FAILED:{exc}"
+        if err_alert not in alerts:
+            alerts.append(err_alert)
+        prof = "shield"
     anchor_info = json.loads(ledger.anchor_path.read_text(encoding="utf-8")) if ledger.anchor_path.exists() else {}
+    healed = bool(args.heal and not any(a.startswith("CHARTER_VERIFICATION_FAILED:") for a in alerts))
     out = {
-        "status": "CLEAN" if not alerts else ("HEALED" if args.heal else "DRIFT_DETECTED"),
+        "status": "CLEAN" if not alerts else ("HEALED" if healed else "DRIFT_DETECTED"),
         "profile": prof,
         "conformity": CONFORMITY_BANNERS[prof],
         "seq_no": anchor_info.get("seq_no"),
@@ -100,7 +112,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "alerts": alerts,
     }
     print(json.dumps(out, indent=2, sort_keys=True))
-    return 0 if (not alerts or args.heal) else 1
+    return 0 if (not alerts or healed) else 1
 
 
 def cmd_scan(args: argparse.Namespace) -> int:

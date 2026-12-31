@@ -790,6 +790,11 @@
       }
       if (savedOnly) return stData;
       syncTier(stData);
+      const initGovBtn = byId("btn-init-governance");
+      if (stData.covenant?.signed === true) {
+        if (initGovBtn) initGovBtn.disabled = true;
+        setText("init-gov-status", "Governance baseline already initialized (" + String(stData.covenant.verification_reason || "VERIFIED") + ").");
+      }
       window.CompliAheadOverview?.refresh();
       setText("project-name", stData.project_name || "Current project");
       if (!draftRestored) {
@@ -940,6 +945,12 @@
     return mode === "all_cores" ? "Parallel" : mode === "balanced" ? "Balanced" : "Unknown";
   }
 
+  function syncStepperTierBadge() {
+    const sel = byId("select-compliance-tier");
+    const opt = sel && sel.selectedOptions ? sel.selectedOptions[0] : null;
+    if (opt && opt.textContent) setText("stepper-tier-badge", opt.textContent.trim());
+  }
+
   function reflectOnboardingState() {
     const team = SCALE_LABELS[state.scale] || state.scale;
     const surface = SURFACE_LABELS[state.surface] || state.surface;
@@ -952,6 +963,7 @@
       " · Stage fixes: " + (state.auto_stage_fixes ? "Yes" : "No") + " · Beliefs: " + state.core_values_mode
     );
     if (!levelEdited) setSelectValue("select-compliance-tier", savedLevel || SCALE_TO_TIER[state.scale]);
+    syncStepperTierBadge();
     setSelectValue("select-publish-surface", SURFACE_TO_PUBLISH[state.surface]);
     setSelectValue("select-regional-pack", state.surface === "media_voice" ? "creator_c2pa_shield" : "general_software");
   }
@@ -1190,6 +1202,10 @@
           return false;
         }
         appliedSelections = JSON.stringify(buildInstallPayload());
+        const govStatus = byId("init-gov-status");
+        if (govStatus && govStatus.textContent === "A whole-project scan is required before signing.") {
+          govStatus.textContent = "";
+        }
         reflectOnboardingState();
         renderOrganizerPayload(out.data);
         if (openOrganizerAfter) {
@@ -1320,6 +1336,7 @@
           install_git_hooks: hooks
         });
         if (res.status === 200) {
+          initGovBtn.disabled = true;
           const hookStatus = res.data?.git_hooks_installed === true ? "Git hooks installed." : "Git hooks were not installed.";
           setText("init-gov-status", "Governance baseline initialized. " + hookStatus);
         } else {
@@ -1872,7 +1889,7 @@
     window.addEventListener?.("compliahead:compliance-mode-changed", () => {
       if (!scanning && !installPending) ensureCsrfAndStatus();
     });
-    byId("select-compliance-tier")?.addEventListener("change", () => { levelEdited = true; });
+    byId("select-compliance-tier")?.addEventListener("change", () => { levelEdited = true; syncStepperTierBadge(); });
     byId("onb-commercial-publishing")?.addEventListener("change", (e) => { state.commercial_publishing = Boolean(e.target.checked); scheduleDraftSave(); });
     if (typeof navigator !== "undefined" && navigator.platform && !/Mac/i.test(navigator.platform)) byId("link-macos-fda")?.classList.add("is-hidden");
     loadProjectDirChips();
