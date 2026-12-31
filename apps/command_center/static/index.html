@@ -492,9 +492,9 @@
                 <input id="init-gov-email" type="email" aria-label="Accountable human email" placeholder="you@example.com" autocomplete="off">
                 <label class="chk-label"><input type="checkbox" id="init-gov-hooks"> Install Git hooks for this repository</label>
                 <label>Type I ACCEPT to sign the 95/5 covenant <input id="init-gov-confirm" type="text" aria-describedby="init-gov-status" spellcheck="false" autocomplete="off"></label>
-                <button class="btn-secondary" id="btn-init-governance" type="button">Initialize Baseline</button>
+                <button class="btn-secondary" id="btn-init-governance" type="button" aria-describedby="init-gov-status">Initialize Baseline</button>
               </div>
-              <p id="init-gov-status" role="status"></p>
+              <p id="init-gov-status" role="status" tabindex="-1"></p>
             </div>
           </div>
         </div>
@@ -809,7 +809,7 @@
         <div class="card">
           <div class="card-title">
             <span>6-Phase Interactive Questionnaire Stepper</span>
-            <span class="badge badge-success" id="stepper-tier-badge">Tier: Enterprise</span>
+            <span class="badge badge-success" id="stepper-tier-badge">Tier 2 · Builder</span>
           </div>
           <div class="card-desc">Configure discovery scope, regulatory tracks, and publishing surfaces:</div>
           <div class="grid-2 mb-16">
@@ -917,7 +917,7 @@
               <button class="pill-btn cmd-tester-pill" type="button" data-cmd="gh release create v1.0.0">gh release create</button>
             </div>
             <div class="flex-row-gap8">
-              <input type="text" id="input-test-cmd" aria-label="CLI command to test" value="git push" placeholder="Enter CLI command">
+              <input type="text" id="input-test-cmd" aria-label="CLI command to test" aria-describedby="gate-decision-badge gate-guidance" value="git push" placeholder="Enter CLI command">
               <button class="btn-secondary mt-6" id="btn-run-gate-test" type="button">Evaluate Gate</button>
             </div>
             <div class="mt-12">

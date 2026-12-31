@@ -53,10 +53,14 @@ class DesktopCompatibility(unittest.TestCase):
             self.assertIs(windows["compliahead-os-popover"], True)
             self.assertIs(windows["compliahead-studio"], False)
 
+    @staticmethod
+    def _workflow_job(workflow: str, job: str) -> str:
+        text = (ROOT / f".github/workflows/compliahead-{workflow}.yml").read_text(encoding="utf-8")
+        return re.split(r"^  [\w-]+:", text.split(f"  {job}:\n", 1)[1], flags=re.M)[0]
+
     def test_both_matrices_require_locked_tests_and_launch_before_bundle(self):
         for workflow, job in (("ci", "desktop-compatibility"), ("release", "build-tauri-desktop-bundles")):
-            text = (ROOT / f".github/workflows/compliahead-{workflow}.yml").read_text(encoding="utf-8")
-            body = re.split(r"^  [\w-]+:", text.split(f"  {job}:\n", 1)[1], flags=re.M)[0]
+            body = self._workflow_job(workflow, job)
             self.assertIn("os: [macos-latest, ubuntu-24.04, windows-latest]", body)
             self.assertIn("persist-credentials: false", body)
             self.assertNotIn("continue-on-error", body)
@@ -70,13 +74,15 @@ class DesktopCompatibility(unittest.TestCase):
                 self.assertNotIn("upload-artifact", body)
 
     def test_ci_serializes_macos_jobs_without_dropping_matrix_entries(self):
-        text = (ROOT / ".github/workflows/compliahead-ci.yml").read_text(encoding="utf-8")
-        desktop = re.split(r"^  [\w-]+:", text.split("  desktop-compatibility:\n", 1)[1], flags=re.M)[0]
-        posix = re.split(r"^  [\w-]+:", text.split("  sovereign-posix-cleanroom-matrix:\n", 1)[1], flags=re.M)[0]
-        self.assertIn("os: [macos-latest, ubuntu-24.04, windows-latest]", desktop)
-        self.assertIn("os: [ubuntu-latest, macos-latest]", posix)
-        self.assertIn("needs: [desktop-compatibility]", posix)
-        self.assertIn("if: ${{ !cancelled() }}", posix)
+        desktop = self._workflow_job("ci", "desktop-compatibility")
+        posix = self._workflow_job("ci", "sovereign-posix-cleanroom-matrix")
+        posix_header = posix.split("\n    steps:\n", 1)[0]
+        self.assertRegex(desktop, r"(?m)^      matrix:\n        os: \[macos-latest, ubuntu-24\.04, windows-latest\]\s*$")
+        self.assertRegex(posix_header, r"(?m)^      matrix:\n        os: \[ubuntu-latest, macos-latest\]\s*$")
+        self.assertRegex(posix_header, r"(?m)^    needs:\s*(\[desktop-compatibility\]|desktop-compatibility)\s*$")
+        self.assertRegex(posix_header, r"(?m)^    if:\s*\$\{\{\s*!cancelled\(\)\s*\}\}\s*$")
+        self.assertIn("Free runner disk space above 25 GiB circuit breaker (Linux)", desktop)
+        self.assertLess(desktop.index("Free runner disk space"), desktop.index("Install Linux desktop dependencies"))
 
     def test_windows_helper_pins_parents_and_checks_each_directory(self):
         source = (TAURI / "src/windows_workspace.rs").read_text(encoding="utf-8")

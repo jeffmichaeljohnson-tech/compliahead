@@ -32,7 +32,9 @@ from engine import ScanContext, __version__  # noqa: E402
 from engine.exporters import EvidenceExporter  # noqa: E402
 from engine.integrity_ledger import PersistentWormLedgerFIM  # noqa: E402
 from engine.policy_gate import CONFORMITY_BANNERS, PolicyGate  # noqa: E402
-from platforms.agent_ecosystems.mcp_binder_io import normalize_assessment_metadata, unbootstrapped_status, verify_binder_request  # noqa: E402
+from platforms.agent_ecosystems.mcp_binder_io import (  # noqa: E402
+    normalize_assessment_metadata, resolve_active_profile_or_alert, unbootstrapped_status, validate_strict_args, verify_binder_request,
+)
 from platforms.agent_ecosystems.mcp_studio_assets import (  # noqa: E402
     BINDER_ZIP_INPUT_SCHEMA, EMPTY_INPUT_SCHEMA, brand_alignment_summary, readiness_summary,
 )
@@ -177,22 +179,23 @@ def _tool_result(payload: Any, *, is_error: bool) -> dict[str, Any]:
     return result
 
 
-_SCAN_CONTENT_ALLOWED_KEYS = frozenset({"content_text", "target_path", "tool_name"})
-
-
-def _validate_scan_content_args(raw_args: Any) -> tuple[dict[str, str] | None, str]:
-    """Fail closed when `compliahead_scan_content` receives invalid params (mirrors inputSchema)."""
-    if not isinstance(raw_args, dict):
-        return None, "Invalid params: arguments must be an object with required string field 'content_text'"
-    extra = sorted(k for k in raw_args if k not in _SCAN_CONTENT_ALLOWED_KEYS)
-    if extra:
-        return None, f"Invalid params: unexpected argument(s) {extra}"
-    if "content_text" not in raw_args or not isinstance(raw_args["content_text"], str):
-        return None, "Invalid params: required string field 'content_text' is missing or invalid"
-    for opt in ("target_path", "tool_name"):
-        if opt in raw_args and not isinstance(raw_args[opt], str):
-            return None, f"Invalid params: optional field '{opt}' must be a string"
-    return raw_args, ""
+_EMPTY_TYPES: dict[str, type] = {}
+_TOOL_ARG_SPECS: dict[str, dict[str, Any]] = {
+    "compliahead_status": {"types": {"auto_restore": bool}},
+    "compliahead_scan_content": {
+        "required": frozenset({"content_text"}),
+        "types": {"content_text": str, "target_path": str, "tool_name": str},
+        "max_lengths": {"tool_name": MAX_TOOL_LABEL_CHARS},
+    },
+    "compliahead_export_evidence": {"types": {"format": str}},
+    "compliahead_list_pending_tickets": {"types": _EMPTY_TYPES},
+    "compliahead_spool_stepup": {"types": {"action_summary": str, "diff_sha256": str, "diff_hash": str, "semantic_target": str}},
+    "compliahead_autopilot_binder": {"types": {"refresh": bool, "apply_fixes": bool, "verify_only": bool}},
+    "compliahead_verify_binder": {"allow_extra": True},
+    "compliahead_brand_sync_check": {"types": _EMPTY_TYPES},
+    "compliahead_readiness_status": {"types": _EMPTY_TYPES},
+}
+_TOOL_ALIASES: dict[str, str] = {f"nomos_{k.removeprefix('compliahead_')}": k for k in _TOOL_ARG_SPECS}
 
 
 def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict[str, Any] | None:
@@ -218,73 +221,57 @@ def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict
         elif method == "tools/list":
             result = {"tools": MCP_TOOLS_SPEC}
         elif method == "tools/call":
+            if not isinstance(params.get("name"), str):
+                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params: tool name must be a string"}}
             try:
-                t_name = _check_tool_name_homoglyph(str(params.get("name", "")))
+                t_name = _check_tool_name_homoglyph(params["name"])
             except PermissionError as exc:
                 return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(exc)}}
-            args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+            canon = _TOOL_ALIASES.get(t_name, t_name)
+            spec = _TOOL_ARG_SPECS.get(canon)
+            if spec is None:
+                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": f"Unknown MCP tool: {t_name}"}}
+            args, param_err = validate_strict_args(params, **spec)
+            if args is None:
+                return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": param_err}}
             if t_name in READ_ONLY_TOOLS:
                 payload = _run_read_only_tool(t_name, args, root)
                 refused = t_name == "compliahead_verify_binder" and payload.get("ok") is False  # a refused binder request is a tool error
                 return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result(payload, is_error=refused)}
-            if t_name in ("compliahead_list_pending_tickets", "nomos_list_pending_tickets") and not os.path.lexists(Path(os.path.realpath(root)) / ".nomos42_data"):
-                # No data directory means an empty spool; listing it must not create one.
+            if canon == "compliahead_list_pending_tickets" and not os.path.lexists(Path(os.path.realpath(root)) / ".nomos42_data"):
                 return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result({"pending_tickets": []}, is_error=False)}
-            if t_name in ("compliahead_status", "nomos_status") and (bare := unbootstrapped_status(root)) is not None:
+            if canon == "compliahead_status" and (bare := unbootstrapped_status(root)) is not None:
                 return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result(bare, is_error=False)}  # no charter: report, never build a ledger
             ledger = PersistentWormLedgerFIM(root)
             gate = PolicyGate(root, ledger)
-
-            if t_name in ("compliahead_status", "nomos_status"):
-                alerts = ledger.verify_and_self_heal(auto_restore=bool(args.get("auto_restore", False)))
-                try:
-                    prof = gate.get_active_profile()
-                except (PermissionError, ValueError) as exc:
-                    alerts.append(f"CHARTER_VERIFICATION_FAILED:{exc}")
-                    prof = "shield"
+            if canon == "compliahead_status":
+                alerts = ledger.verify_and_self_heal(auto_restore=args.get("auto_restore", False))
+                prof = resolve_active_profile_or_alert(gate, alerts)
                 payload = {"profile": prof, "conformity": CONFORMITY_BANNERS[prof], "alerts": alerts, "active_lease": ledger.get_active_lease_globs()}
-            elif t_name in ("compliahead_scan_content", "nomos_scan_content"):
-                valid_args, param_err = _validate_scan_content_args(params.get("arguments"))
-                if valid_args is None:
-                    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": param_err}}
-                dec = gate.evaluate_context(
-                    ScanContext(
-                        action_type="MCP_CALL",
-                        tool_name=valid_args.get("tool_name", "mcp_scan")[:MAX_TOOL_LABEL_CHARS],
-                        target_path=valid_args.get("target_path", ""),
-                        content_text=valid_args["content_text"],
-                    )
-                )
-                payload = {
-                    "allowed": dec.allowed,
-                    "requires_stepup": dec.requires_stepup,
-                    "profile": dec.profile,
-                    "conformity": dec.conformity_banner,
-                    "findings": [f.__dict__ for f in dec.findings],
-                }
+            elif canon == "compliahead_scan_content":
+                tool_label = args.get("tool_name", "mcp_scan")
+                dec = gate.evaluate_context(ScanContext(action_type="MCP_CALL", tool_name=tool_label, target_path=args.get("target_path", ""), content_text=args["content_text"], governance_profile="" if os.path.lexists(gate.charter_path) else "shield"))
+                payload = {"allowed": dec.allowed, "requires_stepup": dec.requires_stepup, "profile": dec.profile, "conformity": dec.conformity_banner, "findings": [f.__dict__ for f in dec.findings]}
                 from bootstrap.release_decision import screen_tool_command
-                payload = screen_tool_command(root, valid_args.get("tool_name", ""), valid_args["content_text"], payload)
-            elif t_name in ("compliahead_export_evidence", "nomos_export_evidence"):
+                payload = screen_tool_command(root, args.get("tool_name", ""), args["content_text"], payload)
+            elif canon == "compliahead_export_evidence":
                 exporter = EvidenceExporter(root)
-                payload = normalize_assessment_metadata(exporter.export_artifact(str(args.get("format", "oscal"))))
-            elif t_name in ("compliahead_list_pending_tickets", "nomos_list_pending_tickets"):
+                payload = normalize_assessment_metadata(exporter.export_artifact(args.get("format", "oscal")))
+            elif canon == "compliahead_list_pending_tickets":
                 payload = {"pending_tickets": ledger.list_pending_tickets()}
-            elif t_name in ("compliahead_spool_stepup", "nomos_spool_stepup"):
-                summary = str(args.get("action_summary", "Consequential MCP action"))[:256]
-                target = str(args.get("semantic_target", "consequential-action"))[:128]
-                diff_sha = str(args.get("diff_sha256", "")).strip() or hashlib.sha256(f"{summary}|{target}".encode("utf-8")).hexdigest()
-                tkt_id = ledger.spool_stepup_ticket(summary, diff_sha, target)
-                payload = {"status": "SPOOLED", "ticket_id": tkt_id, "semantic_target": target}
-            elif t_name in ("compliahead_autopilot_binder", "nomos_autopilot_binder"):
+            elif canon == "compliahead_spool_stepup":
+                summary = args.get("action_summary", "Consequential MCP action")[:256]
+                target = args.get("semantic_target", "consequential-action")[:128]
+                diff_sha = (args.get("diff_sha256") or args.get("diff_hash") or "").strip() or hashlib.sha256(f"{summary}|{target}".encode("utf-8")).hexdigest()
+                payload = {"status": "SPOOLED", "ticket_id": ledger.spool_stepup_ticket(summary, diff_sha, target), "semantic_target": target}
+            elif canon == "compliahead_autopilot_binder":
                 org = AutopilotOrganizer.from_saved_state(root)
-                if bool(args.get("apply_fixes", False)):
+                if args.get("apply_fixes", False):
                     payload = org.apply_staged_autofixes()
-                elif bool(args.get("refresh", False)):
+                elif args.get("refresh", False):
                     payload = org.build_full_audit_binder()
                 else:
                     payload = org.get_cached_or_build_summary()
-            else:
-                raise ValueError(f"Unknown MCP tool: {t_name}")
 
             result = _tool_result(payload, is_error=False)
         elif method == "ping":

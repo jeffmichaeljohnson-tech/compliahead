@@ -35,6 +35,23 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Free runner disk space above 25 GiB circuit breaker (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          for dir in /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache/CodeQL; do
+            if [ -d "${dir}" ]; then
+              sudo find "${dir}" -mindepth 1 -delete || true
+            fi
+          done
+          if command -v docker >/dev/null 2>&1; then
+            sudo docker system prune -af --volumes || true
+          fi
+          avail_kb="$(df -Pk / | awk 'NR==2 {print $4}')"
+          echo "FREE_KB=${avail_kb}"
+          df -h /
+          [ "${avail_kb}" -ge 26214400 ]
+
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: |

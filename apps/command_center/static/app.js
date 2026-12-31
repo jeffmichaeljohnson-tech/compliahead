@@ -224,20 +224,20 @@
     };
   }
 
+  async function postStudioJson(url, payload, token = csrfToken) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CompliAhead-CSRF": token, "X-Nomos-CSRF": token },
+      body: JSON.stringify(payload)
+    });
+    return { res, data: await res.json() };
+  }
+
   async function evaluateQuestionnaire(signCovenant) {
     setSafeText("questionnaire-status-msg", signCovenant ? "Signing HMAC 95/5 Covenant..." : "Evaluating project scope & covenant...");
     const reqPayload = collectQuestionnairePayload(signCovenant);
     try {
-      const res = await fetch("/api/questionnaire-evaluate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CompliAhead-CSRF": csrfToken,
-          "X-Nomos-CSRF": csrfToken
-        },
-        body: JSON.stringify(reqPayload)
-      });
-      const data = await res.json();
+      const { res, data } = await postStudioJson("/api/questionnaire-evaluate", reqPayload);
       if (res.status !== 200) {
         setSafeText("covenant-preview-block", JSON.stringify(data, null, 2));
         setSafeText("questionnaire-status-msg", "Validation error (" + res.status + ")");
@@ -281,11 +281,23 @@
     if (tableBody) clearElement(tableBody);
   }
 
+  function uniqueNonEmptyStrings(arr) {
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set();
+    for (const item of arr) {
+      const msg = String(item || "").trim();
+      if (msg) seen.add(msg);
+    }
+    return Array.from(seen);
+  }
+
   function showGatePreview(data) {
     const badge = document.getElementById("gate-decision-badge");
     if (!badge || !data || typeof data.allowed !== "boolean") return;
     if (data.is_publishing_command === false && data.allowed) {
+      badge.className = "badge badge-warn";
       badge.textContent = "No publication detected";
+      setSafeText("gate-guidance", "");
       return;
     }
     if (data.is_publishing_command !== true && data.allowed) return;
@@ -293,14 +305,13 @@
     if (!Array.isArray(reasons) || data.allowed !== (reasons.length === 0)) return;
     badge.className = data.allowed ? "badge badge-success" : "badge badge-warn";
     badge.textContent = data.allowed ? "Preview · command allowed by this gate" : "Preview · command held";
-    if (!data.allowed) {
-      const cleanList = (arr) => Array.isArray(arr)
-        ? arr.map((item) => String(item || "").trim()).filter((msg, idx, list) => msg && list.indexOf(msg) === idx)
-        : [];
-      const remediations = cleanList(data.remediations);
-      const unique = remediations.length > 0 ? remediations : cleanList(reasons);
-      setSafeText("gate-guidance", unique.length > 0 ? unique.join(" · ") : "Review the project checks.");
+    if (data.allowed) {
+      setSafeText("gate-guidance", "");
+      return;
     }
+    const remediations = uniqueNonEmptyStrings(data.remediations);
+    const unique = remediations.length > 0 ? remediations : uniqueNonEmptyStrings(reasons);
+    setSafeText("gate-guidance", unique.length > 0 ? unique.join(" · ") : "Review the project checks.");
   }
 
   async function testPublication() {
@@ -308,12 +319,7 @@
     const command = document.getElementById("input-test-cmd").value;
     clearReadiness("Static checks not requested");
     try {
-      const res = await fetch("/api/compliance-gate/evaluate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CompliAhead-CSRF": csrfToken },
-        body: JSON.stringify({ command_line: command, log_worm: false })
-      });
-      const data = await res.json();
+      const { res, data } = await postStudioJson("/api/compliance-gate/evaluate", { command_line: command, log_worm: false });
       if (request !== readinessRequest) return;
       if (res.ok && data && data.ok === true) showGatePreview(data);
       else setSafeText("gate-guidance", data && data.error === "NO_FOLDERS"
@@ -417,16 +423,7 @@
     }
 
     try {
-      const res = await fetch("/api/shield-studio", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CompliAhead-CSRF": csrfToken,
-          "X-Nomos-CSRF": csrfToken
-        },
-        body: JSON.stringify({ candidate_brand: brand, html_snippet: htmlSnippet })
-      });
-      const data = await res.json();
+      const { res, data } = await postStudioJson("/api/shield-studio", { candidate_brand: brand, html_snippet: htmlSnippet });
       if (req !== brandRequest) return;
       if (!res.ok || !data || !data.phonetics) {
         throw new Error((data && data.error) || ("HTTP " + res.status));
@@ -542,12 +539,7 @@
     status.textContent = "Screening pasted docket offline (zero network)...";
     out.appendChild(status);
     try {
-      const res = await fetch("/api/trademark-docket/screen-offline", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CompliAhead-CSRF": csrfToken, "X-Nomos-CSRF": csrfToken },
-        body: JSON.stringify({ registry, candidate, source_url: sourceUrl, docket_payload: docketPayload })
-      });
-      const data = await res.json();
+      const { res, data } = await postStudioJson("/api/trademark-docket/screen-offline", { registry, candidate, source_url: sourceUrl, docket_payload: docketPayload });
       clearElement(out);
       const summary = document.createElement("div");
       summary.className = res.ok ? "ipa-meta-text" : "text-danger";
@@ -586,16 +578,7 @@
   async function runWcagAutoFix() {
     const inputHtml = document.getElementById("wcag-html-input").value;
     try {
-      const res = await fetch("/api/shield-studio", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CompliAhead-CSRF": csrfToken,
-          "X-Nomos-CSRF": csrfToken
-        },
-        body: JSON.stringify({ candidate_brand: "CompliAhead", html_snippet: inputHtml })
-      });
-      const data = await res.json();
+      const { data } = await postStudioJson("/api/shield-studio", { candidate_brand: "CompliAhead", html_snippet: inputHtml });
       if (data.wcag_diff) {
         setSafeText(
           "wcag-diff-output",
@@ -726,12 +709,7 @@
           authenticator_data_b64url: res.authenticator_data_b64url,
           signature_b64url: res.signature_b64url
         };
-        const vRes = await fetch("/api/verify-passkey", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Nomos-CSRF": token, "X-CompliAhead-CSRF": token },
-          body: JSON.stringify({ challenge_b64url: chB64, webauthn_assertion: assertion })
-        });
-        const vData = await vRes.json();
+        const { res: vRes, data: vData } = await postStudioJson("/api/verify-passkey", { challenge_b64url: chB64, webauthn_assertion: assertion }, token);
         serverVerdict = { status: vRes.status, verified: Boolean(vData && vData.verified), reason: (vData && vData.reason) || "", credential_id: (vData && vData.credential_id) || "", sign_count: vData ? vData.sign_count : null };
       }
       setSafeText("quorum-verdict-log", "Standalone Passkey Verdict (active quorum state untouched):\n" + JSON.stringify({ ...res, server_passkey_verdict: serverVerdict }, null, 2));
@@ -800,16 +778,7 @@
       : "";
 
     try {
-      const res = await fetch("/api/quorum-verify", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Nomos-CSRF": csrfToken,
-          "X-CompliAhead-CSRF": csrfToken
-        },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
+      const { data } = await postStudioJson("/api/quorum-verify", payload);
       activeChallenge = null;
       challengeMintedAt = 0;
       lastWebAuthnAssertion = null;
@@ -826,19 +795,10 @@
   async function issueComplianceWalletPass() {
     const outEl = document.getElementById("wallet-pass-output");
     try {
-      const res = await fetch("/api/wallet-pass", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Nomos-CSRF": csrfToken,
-          "X-CompliAhead-CSRF": csrfToken
-        },
-        body: JSON.stringify({
-          project_name: "CompliAhead Sovereign Workspace",
-          compliance_tier: document.getElementById("select-compliance-tier").value || "enterprise"
-        })
+      const { data } = await postStudioJson("/api/wallet-pass", {
+        project_name: "CompliAhead Sovereign Workspace",
+        compliance_tier: document.getElementById("select-compliance-tier").value || "enterprise"
       });
-      const data = await res.json();
       if (outEl) {
         outEl.classList.remove("is-hidden");
         outEl.textContent = "Minted 3-Mode Compliance Wallet Pass:\n" + JSON.stringify(data, null, 2);
@@ -888,16 +848,7 @@
     container.scrollTop = container.scrollHeight;
 
     try {
-      const res = await fetch("/api/inchat-simulate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CompliAhead-CSRF": csrfToken,
-          "X-Nomos-CSRF": csrfToken
-        },
-        body: JSON.stringify({ chat_prompt: text })
-      });
-      const data = await res.json();
+      const { res, data } = await postStudioJson("/api/inchat-simulate", { chat_prompt: text });
       if (!res.ok || !data || !data.openai_apps_sdk) {
         throw new Error((data && data.error) || ("HTTP " + res.status));
       }

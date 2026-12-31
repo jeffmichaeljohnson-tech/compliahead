@@ -46,7 +46,15 @@ def resolve_cli_workspace_root() -> Path:
     """Resolve target workspace root across `COMPLIAHEAD_ROOT`, repo checkout, or PEP 427 wheel installs."""
     env_root = os.environ.get("COMPLIAHEAD_ROOT", "").strip()
     if env_root:
-        return Path(env_root).resolve()
+        if "\x00" in env_root:
+            raise ValueError("COMPLIAHEAD_ROOT_INVALID")
+        cand = Path(env_root)
+        if cand.is_symlink():
+            raise ValueError("COMPLIAHEAD_ROOT_SYMLINK_FORBIDDEN")
+        resolved = cand.resolve()
+        if resolved.exists() and not resolved.is_dir():
+            raise ValueError("COMPLIAHEAD_ROOT_NOT_A_DIRECTORY")
+        return resolved
     if (PACKAGE_ROOT / "governance" / "CORE-VALUES-MASTER.md").is_file():
         return PACKAGE_ROOT
     return Path.cwd().resolve()

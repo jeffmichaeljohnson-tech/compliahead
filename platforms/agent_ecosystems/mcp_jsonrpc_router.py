@@ -28,6 +28,7 @@ from bootstrap.questionnaire_wizard import ACCEPTED_CONFIRMATION_TOKENS, QUESTIO
 from engine import ScanContext
 from engine.exporters import EvidenceExporter
 from engine.policy_gate import CONFORMITY_BANNERS
+from platforms.agent_ecosystems.mcp_binder_io import resolve_active_profile_or_alert, validate_strict_args
 from platforms.agent_ecosystems.mcp_studio_assets import (
     STUDIO_HTML, STUDIO_URL, brand_alignment_summary, get_mcp_apps_tools_spec, readiness_summary, verify_binder_payload,
 )
@@ -38,6 +39,27 @@ inferred_anger_or_yelling: bool = False
 MCP_PROTOCOL_VERSION: str = "2025-03-26"
 WRITE_SCOPE: str = "mcp:write"
 BINDER_TOOL_NAMES: frozenset[str] = frozenset({"verify_compliance_binder", "compliahead_verify_binder"})
+_EMPTY_TYPES: dict[str, type] = {}
+_SCAN_SPEC: dict[str, Any] = {"required": frozenset({"content_text"}), "types": {"content_text": str, "target_path": str, "tool_name": str}, "max_lengths": {"tool_name": 128}}
+_STATUS_SPEC: dict[str, Any] = {"types": {"auto_restore": bool}}
+_AUTOPILOT_SPEC: dict[str, Any] = {"types": {"refresh": bool, "apply_fixes": bool, "verify_only": bool}}
+_EXPORT_SPEC: dict[str, Any] = {"types": {"format": str}}
+_STEPUP_SPEC: dict[str, Any] = {"types": {"action_summary": str, "diff_sha256": str, "diff_hash": str, "semantic_target": str}}
+_REMOTE_TOOL_SPECS: dict[str, dict[str, Any]] = {
+    "verify_compliance_binder": {"allow_extra": True}, "compliahead_verify_binder": {"allow_extra": True},
+    "check_brand_alignment": {"types": _EMPTY_TYPES}, "compliahead_brand_sync_check": {"types": _EMPTY_TYPES},
+    "get_readiness_summary": {"types": _EMPTY_TYPES}, "compliahead_readiness_status": {"types": _EMPTY_TYPES},
+    "check_compliance_gaps": {"types": {"target_path": str}},
+    "run_compliance_check": _SCAN_SPEC, "compliahead_scan_content": _SCAN_SPEC, "nomos_scan_content": _SCAN_SPEC,
+    "start_compliance_questionnaire": {"types": _EMPTY_TYPES},
+    "vet_brand_trademark_ipa": {"required": frozenset({"candidate_name"}), "types": {"candidate_name": str}},
+    "verify_publish_readiness": {"types": {"target_command": str}},
+    "compliahead_autopilot_binder": _AUTOPILOT_SPEC, "nomos_autopilot_binder": _AUTOPILOT_SPEC,
+    "compliahead_status": _STATUS_SPEC, "nomos_status": _STATUS_SPEC,
+    "compliahead_list_pending_tickets": {"types": _EMPTY_TYPES}, "nomos_list_pending_tickets": {"types": _EMPTY_TYPES},
+    "compliahead_export_evidence": _EXPORT_SPEC, "nomos_export_evidence": _EXPORT_SPEC,
+    "compliahead_spool_stepup": _STEPUP_SPEC, "nomos_spool_stepup": _STEPUP_SPEC,
+}
 
 
 class UnknownMcpToolError(Exception):
@@ -160,7 +182,7 @@ def _run_tool(gw: _GatewayLike, name: str, args: dict[str, Any], ui_uri: str, sc
         }
     if name in ("run_compliance_check", "compliahead_scan_content", "nomos_scan_content"):
         tool_label = str(args.get("tool_name") or name)[:128]  # schema maxLength; the stdio server truncates the same way
-        ctx = ScanContext(action_type="MCP_REMOTE_SCAN", tool_name=tool_label, target_path=str(args.get("target_path", "")), content_text=str(args.get("content_text", "")))
+        ctx = ScanContext(action_type="MCP_REMOTE_SCAN", tool_name=tool_label, target_path=str(args.get("target_path", "")), content_text=str(args.get("content_text", "")), governance_profile="" if gw.gate.charter_path.exists() or gw.gate.charter_path.is_symlink() else "shield")
         dec = gw.gate.evaluate_context(ctx)
         outcome = {"allowed": dec.allowed, "requires_stepup": dec.requires_stepup, "profile": dec.profile,
                    "conformity": dec.conformity_banner, "findings": [f.__dict__ for f in dec.findings]}
@@ -189,16 +211,16 @@ def _run_tool(gw: _GatewayLike, name: str, args: dict[str, Any], ui_uri: str, sc
                 "blocking_reasons": readiness["blocking_reasons"], "remediations": readiness.get("remediations", [])}
     if name in ("compliahead_autopilot_binder", "nomos_autopilot_binder"):
         org = AutopilotOrganizer.from_saved_state(gw.workspace_root)
-        if bool(args.get("apply_fixes", False)):
+        if args.get("apply_fixes", False):
             _require_write_scope(scopes, "apply_fixes=true")
             return org.apply_staged_autofixes()
-        return org.build_full_audit_binder() if bool(args.get("refresh", False)) else org.get_cached_or_build_summary()
+        return org.build_full_audit_binder() if args.get("refresh", False) else org.get_cached_or_build_summary()
     if name in ("compliahead_status", "nomos_status"):
-        auto_restore = bool(args.get("auto_restore", False))
+        auto_restore = args.get("auto_restore", False)
         if auto_restore:
             _require_write_scope(scopes, "auto_restore=true")
         alerts = gw.ledger.verify_and_self_heal(auto_restore=auto_restore)
-        prof = gw.gate.get_active_profile()
+        prof = resolve_active_profile_or_alert(gw.gate, alerts)
         return {"profile": prof, "conformity": CONFORMITY_BANNERS[prof], "alerts": alerts, "active_lease": gw.ledger.get_active_lease_globs()}
     if name in ("compliahead_list_pending_tickets", "nomos_list_pending_tickets"):
         return {"pending_tickets": gw.ledger.list_pending_tickets()}
@@ -210,7 +232,7 @@ def _run_tool(gw: _GatewayLike, name: str, args: dict[str, Any], ui_uri: str, sc
         _require_write_scope(scopes, "compliahead_spool_stepup")
         summary = str(args.get("action_summary", "Consequential MCP action"))[:256]
         target = str(args.get("semantic_target", "consequential-action"))[:128]
-        diff_sha = str(args.get("diff_sha256", "")).strip() or hashlib.sha256(f"{summary}|{target}".encode("utf-8")).hexdigest()
+        diff_sha = str(args.get("diff_sha256") or args.get("diff_hash") or "").strip() or hashlib.sha256(f"{summary}|{target}".encode("utf-8")).hexdigest()
         tkt_id = gw.ledger.spool_stepup_ticket(summary, diff_sha, target)
         return {"status": "SPOOLED", "ticket_id": tkt_id, "semantic_target": target}
     raise UnknownMcpToolError(name)
@@ -242,15 +264,27 @@ def dispatch_mcp_jsonrpc(gw: _GatewayLike, req: Any, *, granted_scopes: frozense
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": get_mcp_apps_tools_spec(ui_uri)}}
     if method == "tools/call":
-        raw_tname = str(params.get("name", ""))
+        if not isinstance(params.get("name"), str):
+            return _rpc_error(req_id, -32602, "Invalid params: tool name must be a string")
+        raw_tname = params["name"]
         if raw_tname and _is_spoofed_tool_name(raw_tname):
             return _rpc_error(req_id, -32602, f"MCP_HOMOGLYPH_TOOL_SPOOF_BLOCKED: Non-ASCII homoglyph tool name rejected ({raw_tname!r})")
-        args = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        spec = _REMOTE_TOOL_SPECS.get(raw_tname)
+        if spec is None:
+            return _rpc_error(req_id, -32601, f"Unknown tool: {raw_tname}")
+        args, param_err = validate_strict_args(params, **spec)
+        if args is None:
+            return _rpc_error(req_id, -32602, param_err)
         try:
             payload = _run_tool(gw, raw_tname, args, ui_uri, granted_scopes)
         except UnknownMcpToolError:
             return _rpc_error(req_id, -32601, f"Unknown tool: {raw_tname}")
-        except (OSError, ValueError, TypeError, RecursionError) as exc:
+        except PermissionError as exc:
+            msg = f"WORKSPACE_IO_ERROR: {type(exc).__name__}" if exc.filename is not None else str(exc)
+            return _tool_result(req_id, {"error": type(exc).__name__, "message": msg}, is_error=True)
+        except OSError as exc:
+            return _tool_result(req_id, {"error": type(exc).__name__, "message": f"WORKSPACE_IO_ERROR: {type(exc).__name__}"}, is_error=True)
+        except (ValueError, TypeError, RecursionError) as exc:
             return _tool_result(req_id, {"error": type(exc).__name__, "message": str(exc)}, is_error=True)
         if not isinstance(payload, dict):
             payload = {"result": payload}

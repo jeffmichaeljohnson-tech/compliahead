@@ -198,14 +198,17 @@ def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -
         )
     )
 
+    def _cmd_brand_sync(a: argparse.Namespace) -> int:
+        if a.check and a.dry_run is not None:
+            sys.stderr.write("Cannot combine --check and --dry-run in one command.\n")
+            return 2
+        flags = ["--dry-run", a.dry_run] if a.dry_run is not None else ["--check"]
+        return importlib.import_module("bootstrap.brand_sync").cli_run_brand_sync(["--workspace", str(resolve_ws_fn()), *flags])
+
     s_bs = sub.add_parser("brand-sync")
     s_bs.add_argument("--check", action="store_true")
     s_bs.add_argument("--dry-run", default=None)
-    s_bs.set_defaults(
-        func=lambda a: importlib.import_module("bootstrap.brand_sync").cli_run_brand_sync(
-            ["--workspace", str(resolve_ws_fn()), *(["--dry-run", a.dry_run] if a.dry_run is not None else ["--check"])]
-        )
-    )
+    s_bs.set_defaults(func=_cmd_brand_sync)
 
     s_mac = sub.add_parser("macos-app")
     s_mac.add_argument("--manifest-only", action="store_true")

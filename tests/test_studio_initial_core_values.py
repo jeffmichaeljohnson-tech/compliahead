@@ -21,35 +21,56 @@ from bootstrap.covenant_core_values import render_project_core_values
 from tests.test_windows_workspace import adapt
 
 
-class TestStudioInitialCoreValues(unittest.TestCase):
+def _profile_payload(mode: str, text: str = "", disabled: list[str] | None = None) -> tuple[str, str, dict[str, str]]:
+    preview = render_project_core_values(mode, text, disabled)
+    digest = hashlib.sha256(preview.encode("utf-8")).hexdigest()
+    return preview, digest, {"core_values_mode": mode, "core_values_sha256": digest}
+
+
+def _make_studio_workspace(case: unittest.TestCase, *, init_metadata: bool = True) -> tuple[Path, mock.Mock]:
+    temp = tempfile.TemporaryDirectory()
+    case.addCleanup(temp.cleanup)
+    ws = Path(temp.name).resolve()
+    (ws / "governance").mkdir()
+    data = ws / ".nomos42_data"
+    if init_metadata:
+        windows_storage.initialize_metadata(ws)
+    anchors = data / "anchors"
+    anchors.mkdir(parents=True, exist_ok=True)
+    (anchors / "fim_session.key").write_bytes(bytes(64))
+    studio = mock.Mock(workspace_root=ws)
+    studio._safe_json.side_effect = lambda body, code=200: (code, body)
+    return ws, studio
+
+
+def _initialize_studio(studio: mock.Mock, **choices):
+    return bridge.initialize_governance_baseline(studio, {
+        "compliance_tier": "builder", "covenant_confirmation": "I ACCEPT",
+        "accountable_human_name": "Sample", "accountable_human_email": "sample@example.test", **choices,
+    })
+
+
+class _StudioCoreValuesBase(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name).resolve()
-        self.studio = mock.Mock(workspace_root=self.root)
-        self.studio._safe_json.side_effect = lambda body, code=200: (code, body)
-        self.file = self.root / "governance" / "CORE_VALUES.md"
-        self.file.parent.mkdir()
-        data = self.root / ".nomos42_data"
-        windows_storage.initialize_metadata(self.root)
-        (data / "anchors").mkdir(parents=True, exist_ok=True)
-        (data / "anchors" / "fim_session.key").write_bytes(bytes(64))
         self.ledger = self.enterContext(mock.patch.object(bridge, "PersistentWormLedgerFIM"))
         self.sign = self.enterContext(mock.patch.object(
             bridge, "sign_human_ai_covenant", return_value={"covenant_payload_sha256": "preview"},
         ))
 
+
+class TestStudioInitialCoreValues(_StudioCoreValuesBase):
+    def setUp(self):
+        super().setUp()
+        self.root, self.studio = _make_studio_workspace(self)
+        self.file = self.root / "governance" / "CORE_VALUES.md"
+
     def select(self, mode, text="", disabled=None):
-        preview = render_project_core_values(mode, text, disabled)
-        profile = {"core_values_mode": mode, "core_values_sha256": hashlib.sha256(preview.encode()).hexdigest()}
+        preview, _, profile = _profile_payload(mode, text, disabled)
         persist_autopilot_state(self.root, {"watch_scope": "all_files", "onboarding_profile": profile})
         return preview
 
     def initialize(self, **choices):
-        return bridge.initialize_governance_baseline(self.studio, {
-            "compliance_tier": "builder", "covenant_confirmation": "I ACCEPT",
-            "accountable_human_name": "Sample", "accountable_human_email": "sample@example.test", **choices,
-        })
+        return _initialize_studio(self.studio, **choices)
 
     def test_custom_text_and_digest(self):
         preview = self.select("bring_your_own", "Preserve user choices.")
@@ -68,7 +89,7 @@ class TestStudioInitialCoreValues(unittest.TestCase):
 
     def test_matching_project_file_is_preserved(self):
         preview = self.select("customize_sections", disabled=["zero_remarks"])
-        self.file.write_bytes(preview.encode())
+        self.file.write_bytes(preview.encode("utf-8"))
         before = self.file.stat()
         self.assertEqual(self.initialize(disabled_core_values_sections=["zero_remarks"])[0], 200)
         self.assertEqual(before.st_ino, self.file.stat().st_ino)
@@ -120,55 +141,27 @@ class TestStudioInitialCoreValues(unittest.TestCase):
         self.assertEqual(identity.read_bytes(), b"prior identity")
         self.ledger.assert_not_called()
 
-    def _new_studio_workspace(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        ws = Path(temp.name).resolve()
-        (ws / "governance").mkdir()
-        studio = mock.Mock(workspace_root=ws)
-        studio._safe_json.side_effect = lambda body, code=200: (code, body)
-        return ws, studio
 
-    def _initialize_studio(self, studio, **choices):
-        return bridge.initialize_governance_baseline(studio, {
-            "compliance_tier": "builder", "covenant_confirmation": "I ACCEPT",
-            "accountable_human_name": "Sample", "accountable_human_email": "sample@example.test", **choices,
-        })
-
+class TestStudioCoreValuesWindowsStorage(_StudioCoreValuesBase):
     def test_windows_storage_contract_allows_persisted_selection(self):
-        ws, studio = self._new_studio_workspace()
         adapt(self)
-        windows_storage.initialize_metadata(ws)
-        anchors = ws / ".nomos42_data" / "anchors"
-        anchors.mkdir(parents=True, exist_ok=True)
-        (anchors / "fim_session.key").write_bytes(bytes(64))
-        preview = render_project_core_values("founder_default", "", None)
-        digest = hashlib.sha256(preview.encode()).hexdigest()
-        persist_autopilot_state(ws, {
-            "watch_scope": "all_files",
-            "onboarding_profile": {"core_values_mode": "founder_default", "core_values_sha256": digest},
-        })
-        code, body = self._initialize_studio(studio)
+        ws, studio = _make_studio_workspace(self, init_metadata=True)
+        preview, digest, profile = _profile_payload("founder_default")
+        persist_autopilot_state(ws, {"watch_scope": "all_files", "onboarding_profile": profile})
+        code, body = _initialize_studio(studio)
         self.assertEqual(code, 200, body)
-        cv_file = ws / "governance" / "CORE_VALUES.md"
-        self.assertEqual(cv_file.read_text(encoding="utf-8"), preview)
+        self.assertEqual((ws / "governance" / "CORE_VALUES.md").read_text(encoding="utf-8"), preview)
         self.assertEqual(self.sign.call_args.args[0]["core_values_sha256"], digest)
 
     def test_windows_storage_contract_refuses_broad_autopilot_dir_before_writing(self):
-        ws, studio = self._new_studio_workspace()
         adapt(self)
-        data = ws / ".nomos42_data"
-        folder = data / "autopilot"
+        ws, studio = _make_studio_workspace(self, init_metadata=False)
+        folder = ws / ".nomos42_data" / "autopilot"
         folder.mkdir(parents=True)
-        anchors = data / "anchors"
-        anchors.mkdir(parents=True, exist_ok=True)
-        (anchors / "fim_session.key").write_bytes(bytes(64))
-        preview = render_project_core_values("founder_default", "", None)
-        digest = hashlib.sha256(preview.encode()).hexdigest()
-        (folder / "autopilot_state.json").write_text(json.dumps({
-            "watch_scope": "all_files",
-            "onboarding_profile": {"core_values_mode": "founder_default", "core_values_sha256": digest},
-        }), encoding="utf-8")
+        _, _, profile = _profile_payload("founder_default")
+        (folder / "autopilot_state.json").write_text(
+            json.dumps({"watch_scope": "all_files", "onboarding_profile": profile}), encoding="utf-8"
+        )
         if os.name == "posix":
             os.chmod(folder, 0o777)
             pin_patch = contextmanager(lambda: (yield))()
@@ -184,12 +177,10 @@ class TestStudioInitialCoreValues(unittest.TestCase):
 
             pin_patch = mock.patch.object(windows_storage.native, "pin", reject_broad)
         with pin_patch, self.assertRaises(PermissionError):
-            self._initialize_studio(studio)
+            _initialize_studio(studio)
         for name in (
-            "CORE_VALUES.md",
-            "AIMS_AND_GDPR_CHARTER.json",
-            "HUMAN_AI_COMPLIANCE_COVENANT.json",
-            "COVENANT_ACCOUNTABLE_HUMAN.json",
+            "CORE_VALUES.md", "AIMS_AND_GDPR_CHARTER.json",
+            "HUMAN_AI_COMPLIANCE_COVENANT.json", "COVENANT_ACCOUNTABLE_HUMAN.json",
         ):
             self.assertFalse((ws / "governance" / name).exists(), name)
         self.sign.assert_not_called()

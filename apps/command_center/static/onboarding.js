@@ -745,6 +745,49 @@
     }
   }
 
+  const STALE_GOV_ERRORS = new Set([
+    "A whole-project scan is required before signing.",
+    "The saved level changed. Reload setup before signing.",
+    "Your beliefs differ from the preview. Run setup again before signing.",
+    "Enter your beliefs or choose a different option.",
+    "Choose an enforced level before signing.",
+    "Governance initialization failed."
+  ]);
+
+  function setGovInputsDisabled(disabled) {
+    for (const id of ["btn-init-governance", "init-gov-name", "init-gov-email", "init-gov-hooks", "init-gov-confirm"]) {
+      const el = byId(id);
+      if (el) el.disabled = Boolean(disabled);
+    }
+  }
+
+  function syncGovernanceBaselineUi(covenant, organizer) {
+    const cov = covenant || {};
+    const statusEl = byId("init-gov-status");
+    const verified = cov.signed === true && cov.status === "VERIFIED";
+    if (verified) {
+      setGovInputsDisabled(true);
+      setText("init-gov-status", "Governance baseline already initialized (VERIFIED).");
+      return;
+    }
+    setGovInputsDisabled(false);
+    if (cov.status && cov.status !== "UNSIGNED") {
+      setText("init-gov-status", "Covenant verification failed (" + String(cov.status) + "). Resolve drift before initializing.");
+      return;
+    }
+    const current = statusEl ? statusEl.textContent : "";
+    if (current.startsWith("Governance baseline") || current.startsWith("Covenant verification failed")) {
+      setText("init-gov-status", "");
+    } else if (STALE_GOV_ERRORS.has(current) && organizer?.status === "SCAN_COMPLETE") {
+      const needsAllFiles = current === "A whole-project scan is required before signing.";
+      if (!needsAllFiles || organizer?.scan_scope?.mode === "all_files") setText("init-gov-status", "");
+    }
+  }
+
+  function activeComplianceTier() {
+    return (tierExplicitlyChosen ? state.compliance_tier : savedLevel) || SCALE_TO_TIER[state.scale] || "shield";
+  }
+
   function refreshSavedScan() {
     if (loadingStatus || scanning || installPending) return;
     return ensureCsrfAndStatus(draftRestored);
@@ -788,13 +831,9 @@
         const evBox = byId("scan-evidence");
         if (evBox) renderScanEvidence("scan-evidence", orgNow);
       }
+      syncGovernanceBaselineUi(stData.covenant, orgNow);
       if (savedOnly) return stData;
       syncTier(stData);
-      const initGovBtn = byId("btn-init-governance");
-      if (stData.covenant?.signed === true) {
-        if (initGovBtn) initGovBtn.disabled = true;
-        setText("init-gov-status", "Governance baseline already initialized (" + String(stData.covenant.verification_reason || "VERIFIED") + ").");
-      }
       window.CompliAheadOverview?.refresh();
       setText("project-name", stData.project_name || "Current project");
       if (!draftRestored) {
@@ -1202,10 +1241,7 @@
           return false;
         }
         appliedSelections = JSON.stringify(buildInstallPayload());
-        const govStatus = byId("init-gov-status");
-        if (govStatus && govStatus.textContent === "A whole-project scan is required before signing.") {
-          govStatus.textContent = "";
-        }
+        syncGovernanceBaselineUi(out.data?.covenant, out.data?.organizer);
         reflectOnboardingState();
         renderOrganizerPayload(out.data);
         if (openOrganizerAfter) {
@@ -1311,6 +1347,7 @@
     const initGovBtn = closestFromEvent(ev, "#btn-init-governance");
     if (initGovBtn) {
       ev.preventDefault();
+      if (initGovBtn.disabled) return;
       const name = byId("init-gov-name")?.value.trim() || "";
       const email = byId("init-gov-email")?.value.trim() || "";
       const hooks = Boolean(byId("init-gov-hooks")?.checked);
@@ -1321,11 +1358,17 @@
         consent?.focus();
         return;
       }
-      consent.value = "";
+      if (!name || !email || !email.includes("@")) {
+        setText("init-gov-status", "Enter your name and a valid email address before signing.");
+        (name ? byId("init-gov-email") : byId("init-gov-name"))?.focus();
+        return;
+      }
+      initGovBtn.disabled = true;
       setText("init-gov-status", "Initializing baseline…");
+      let initialized = false;
       try {
         const res = await postAutopilot("/api/autopilot/initialize-governance", {
-          compliance_tier: (tierExplicitlyChosen ? state.compliance_tier : savedLevel) || SCALE_TO_TIER[state.scale] || "shield",
+          compliance_tier: activeComplianceTier(),
           commercial_publishing: Boolean(state.commercial_publishing),
           surface: state.surface,
           ...beliefsPayload(),
@@ -1336,11 +1379,15 @@
           install_git_hooks: hooks
         });
         if (res.status === 200) {
-          initGovBtn.disabled = true;
+          initialized = true;
+          if (consent) consent.value = "";
+          setGovInputsDisabled(true);
           const hookStatus = res.data?.git_hooks_installed === true ? "Git hooks installed." : "Git hooks were not installed.";
           setText("init-gov-status", "Governance baseline initialized. " + hookStatus);
+          byId("init-gov-status")?.focus();
         } else {
           const reasons = {
+            EXPLICIT_COVENANT_CONFIRMATION_AND_IDENTITY_REQUIRED: "Enter your name, email and I ACCEPT to sign the covenant.",
             LEVEL_CHANGED: "The saved level changed. Reload setup before signing.",
             CORE_VALUES_FILE_CONFLICT: "The existing beliefs file differs. Review the file before initializing.",
             CORE_VALUES_SELECTION_CHANGED: "Your beliefs differ from the preview. Run setup again before signing.",
@@ -1353,6 +1400,8 @@
         }
       } catch (_) {
         setText("init-gov-status", "Governance initialization failed.");
+      } finally {
+        if (!initialized) initGovBtn.disabled = false;
       }
       return;
     }
@@ -1910,6 +1959,7 @@
     syncScopeUi();
     syncAlwaysOnDom();
     syncCpuButtonsDom();
+    syncStepperTierBadge();
     ensureCsrfAndStatus();
     if (!livePollTimer && typeof setInterval === "function") {
       livePollTimer = setInterval(function () {

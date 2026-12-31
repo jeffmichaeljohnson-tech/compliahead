@@ -5,28 +5,16 @@ Extracted from `bootstrap/cli_main.py` so both modules maintain generous LOC hea
 
 from __future__ import annotations
 
-import argparse
-import hashlib
-import importlib
-import json
-import sys
-import time
+import argparse, hashlib, importlib, json, sys, time  # noqa: E401
 from pathlib import Path
 
 from bootstrap.authority_signer import check_authority_pin, lazy_cli_signer
-from engine import (
-    ScanContext,
-    scan_external_agent_handoff_json,
-    verify_bidirectional_cross_vendor_impartiality,
-)
+from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
+from engine import ScanContext, scan_external_agent_handoff_json, verify_bidirectional_cross_vendor_impartiality
 from engine.exporters import EvidenceExporter
 from engine.integrity_ledger import PersistentWormLedgerFIM
 from engine.policy_gate import CONFORMITY_BANNERS, PolicyGate, run_cli_profile_transition
-from engine.stepup_review import (
-    authorize_cli_governance_action,
-    has_existing_checkpoint_seal,
-    tty_visible_text,
-)
+from engine.stepup_review import authorize_cli_governance_action, has_existing_checkpoint_seal, tty_visible_text
 
 inferred_anger_or_yelling: bool = False
 
@@ -44,19 +32,42 @@ def _ledger(ws: Path) -> PersistentWormLedgerFIM:
     return ledger
 
 
+def _authorize_or_err(ledger: PersistentWormLedgerFIM, summary: str, diff_sha: str, target: str, args: argparse.Namespace) -> bool:
+    """Authorize a consequential CLI governance action, printing any refusal to stderr."""
+    try:
+        authorize_cli_governance_action(ledger, summary, diff_sha, target, getattr(args, "ticket", ""))
+        return True
+    except PermissionError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return False
+
+
+def _dump(payload: object) -> None:
+    print(json.dumps(payload, indent=2, sort_keys=True))
+
+
+def _load_anchor_info(anchor_path: Path, alerts: list[str]) -> dict[str, object]:
+    if not anchor_path.exists():
+        return {}
+    try:
+        if isinstance(loaded := json.loads(anchor_path.read_text(encoding="utf-8")), dict):
+            return loaded
+    except (OSError, ValueError):
+        pass
+    if "RED_FLAG_ANCHOR_TAMPERED" not in alerts:
+        alerts.append("RED_FLAG_ANCHOR_TAMPERED")
+    return {}
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     ws = _ws()
     ledger = _ledger(ws)
     PolicyGate(ws, ledger).load_and_verify_charter()
-    if has_existing_checkpoint_seal(ledger):
-        diff_sha = hashlib.sha256(f"cli:init|{args.event}".encode("utf-8")).hexdigest()
-        try:
-            authorize_cli_governance_action(ledger, f"CLI init reseal ({args.event})", diff_sha, "reseal-ledger", getattr(args, "ticket", ""))
-        except PermissionError as exc:
-            sys.stderr.write(f"{exc}\n")
-            return 2
-    anchor = ledger.create_checkpoint(event_type=args.event)
-    print(json.dumps({"status": "SEALED", "anchor": anchor}, indent=2, sort_keys=True))
+    if has_existing_checkpoint_seal(ledger) and not _authorize_or_err(
+        ledger, f"CLI init reseal ({args.event})", hashlib.sha256(f"cli:init|{args.event}".encode()).hexdigest(), "reseal-ledger", args
+    ):
+        return 2
+    _dump({"status": "SEALED", "anchor": ledger.create_checkpoint(event_type=args.event)})
     return 0
 
 
@@ -70,8 +81,11 @@ def uninitialized_status(ws: Path) -> dict[str, object] | None:
 
 def cmd_status(args: argparse.Namespace) -> int:
     ws = _ws()
+    if args.seal and args.heal:
+        sys.stderr.write("Cannot combine --seal and --heal in one command.\n")
+        return 2
     if not args.seal and (fresh := uninitialized_status(ws)) is not None:  # no ledger is opened, so no `.nomos42_data` appears
-        print(json.dumps(fresh, indent=2, sort_keys=True))
+        _dump(fresh)
         return 1
     ledger = _ledger(ws)
     gate = PolicyGate(ws, ledger)
@@ -81,52 +95,53 @@ def cmd_status(args: argparse.Namespace) -> int:
         except (PermissionError, ValueError) as exc:
             sys.stderr.write(f"{exc}\n")
             return 2
-        diff_sha = hashlib.sha256(f"cli:status:seal|{args.seal}".encode("utf-8")).hexdigest()
-        try:
-            authorize_cli_governance_action(ledger, f"CLI status --seal ({args.seal})", diff_sha, "reseal-ledger", getattr(args, "ticket", ""))
-        except PermissionError as exc:
-            sys.stderr.write(f"{exc}\n")
+        if pin_alerts := check_authority_pin(ws, ledger.authority_pub):
+            sys.stderr.write(f"Refusing to seal with authority-pin alerts: {pin_alerts}\n")
             return 2
-        anchor = ledger.create_checkpoint(event_type=args.seal)
-        print(json.dumps({"status": "CHECKPOINT_SEALED", "profile": prof, "conformity": CONFORMITY_BANNERS[prof], "anchor": anchor}, indent=2, sort_keys=True))
+        diff_sha = hashlib.sha256(f"cli:status:seal|{args.seal}".encode("utf-8")).hexdigest()
+        if not _authorize_or_err(ledger, f"CLI status --seal ({args.seal})", diff_sha, "reseal-ledger", args):
+            return 2
+        _dump({"status": "CHECKPOINT_SEALED", "profile": prof, "conformity": CONFORMITY_BANNERS[prof], "anchor": ledger.create_checkpoint(event_type=args.seal)})
         return 0
     alerts = ledger.verify_and_self_heal(auto_restore=args.heal, fast_path=False)
+    remaining = ledger.verify_and_self_heal(auto_restore=False, fast_path=False) if (args.heal and alerts) else alerts
     alerts += [a for a in check_authority_pin(ws, ledger.authority_pub) if a not in alerts]
     try:
         prof = gate.get_active_profile()
     except (PermissionError, ValueError) as exc:
         err_alert = f"CHARTER_VERIFICATION_FAILED:{exc}"
-        if err_alert not in alerts:
-            alerts.append(err_alert)
-        prof = "shield"
-    anchor_info = json.loads(ledger.anchor_path.read_text(encoding="utf-8")) if ledger.anchor_path.exists() else {}
-    healed = bool(args.heal and not any(a.startswith("CHARTER_VERIFICATION_FAILED:") for a in alerts))
-    out = {
-        "status": "CLEAN" if not alerts else ("HEALED" if healed else "DRIFT_DETECTED"),
-        "profile": prof,
-        "conformity": CONFORMITY_BANNERS[prof],
-        "seq_no": anchor_info.get("seq_no"),
-        "merkle_root": anchor_info.get("merkle_root"),
-        "active_write_lease": ledger.get_active_lease_globs(),
-        "pending_stepup_tickets": len(ledger.list_pending_tickets()),
-        "alerts": alerts,
-    }
-    print(json.dumps(out, indent=2, sort_keys=True))
+        alerts.append(err_alert) if err_alert not in alerts else None
+        remaining, prof = list(alerts), "shield"
+    anchor_info = _load_anchor_info(ledger.anchor_path, alerts)
+    healed = bool(args.heal and alerts and not remaining and not check_authority_pin(ws, ledger.authority_pub) and "RED_FLAG_ANCHOR_TAMPERED" not in alerts)
+    _dump({
+        "status": "CLEAN" if not alerts else ("HEALED" if healed else "DRIFT_DETECTED"), "profile": prof,
+        "conformity": CONFORMITY_BANNERS[prof], "seq_no": anchor_info.get("seq_no"), "merkle_root": anchor_info.get("merkle_root"),
+        "active_write_lease": ledger.get_active_lease_globs(), "pending_stepup_tickets": len(ledger.list_pending_tickets()), "alerts": alerts,
+    })
     return 0 if (not alerts or healed) else 1
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
-    ws = _ws()
-    gate = PolicyGate(ws, _ledger(ws))
-    target, text = args.path or "", args.text or ""
-    if target and not text:
+    ws, target, text = _ws(), args.path or "", args.text or ""
+    if target:
         tp = Path(target)
-        if tp.is_symlink() or not tp.is_file():
-            print(json.dumps({"allowed": False, "error": f"SCAN_TARGET_INVALID_OR_MISSING:{target}", "findings": []}, indent=2, sort_keys=True))
+        try:
+            verify_no_symlink_ancestors(tp)
+        except PermissionError:
+            _dump({"allowed": False, "error": f"SCAN_TARGET_SYMLINK_FORBIDDEN:{target}", "findings": []})
             return 2
-        text = tp.read_text(encoding="utf-8", errors="replace")
-    dec = gate.evaluate_context(ScanContext(action_type="CLI_AUDIT", tool_name="compliahead_scan", target_path=target, content_text=text))
-    print(json.dumps({"allowed": dec.allowed, "requires_stepup": dec.requires_stepup, "profile": dec.profile, "conformity": dec.conformity_banner, "findings": [f.__dict__ for f in dec.findings]}, indent=2, sort_keys=True))
+        if not text:
+            if not tp.is_file():
+                _dump({"allowed": False, "error": f"SCAN_TARGET_INVALID_OR_MISSING:{target}", "findings": []})
+                return 2
+            text = tp.read_text(encoding="utf-8", errors="replace")
+    try:
+        dec = PolicyGate(ws, _ledger(ws)).evaluate_context(ScanContext(action_type="CLI_AUDIT", tool_name="compliahead_scan", target_path=target, content_text=text, governance_profile="" if (ws / "governance" / "AIMS_AND_GDPR_CHARTER.json").exists() or (ws / "governance" / "AIMS_AND_GDPR_CHARTER.json").is_symlink() else "shield"))
+    except (PermissionError, ValueError) as exc:
+        _dump({"allowed": False, "error": f"CHARTER_VERIFICATION_FAILED:{exc}", "findings": []})
+        return 2
+    _dump({"allowed": dec.allowed, "requires_stepup": dec.requires_stepup, "profile": dec.profile, "conformity": dec.conformity_banner, "findings": [f.__dict__ for f in dec.findings]})
     return 0 if dec.allowed else 2
 
 
@@ -196,18 +211,11 @@ def cmd_lease(args: argparse.Namespace) -> int:
     if args.action == "grant":
         norm_globs = sorted(set(args.globs))
         diff_sha = hashlib.sha256(f"cli:lease:grant|{args.label}|{','.join(norm_globs)}|{args.ttl}".encode("utf-8")).hexdigest()
-        try:
-            authorize_cli_governance_action(ledger, f"CLI lease grant ({args.label}: {norm_globs})", diff_sha, "grant-write-lease", getattr(args, "ticket", ""))
-        except PermissionError as exc:
-            sys.stderr.write(f"{exc}\n")
+        if not _authorize_or_err(ledger, f"CLI lease grant ({args.label}: {norm_globs})", diff_sha, "grant-write-lease", args):
             return 2
         print(json.dumps(ledger.set_scoped_write_lease(args.globs, label=args.label, ttl_seconds=args.ttl), indent=2, sort_keys=True))
     elif args.action == "clear":
-        diff_sha = hashlib.sha256(b"cli:lease:clear").hexdigest()
-        try:
-            authorize_cli_governance_action(ledger, "CLI lease clear", diff_sha, "clear-write-lease", getattr(args, "ticket", ""))
-        except PermissionError as exc:
-            sys.stderr.write(f"{exc}\n")
+        if not _authorize_or_err(ledger, "CLI lease clear", hashlib.sha256(b"cli:lease:clear").hexdigest(), "clear-write-lease", args):
             return 2
         ledger.clear_scoped_write_lease()
         print(json.dumps({"status": "LEASE_CLEARED"}, indent=2))

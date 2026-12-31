@@ -90,20 +90,24 @@
     if (label) label.textContent = activeState ? 'Action not checked' : 'Project settings unavailable';
   }
 
+  function findModeInput(mode) {
+    return $$('#compliance-mode-options [data-compliance-mode]').find((el) => el.value === mode) || null;
+  }
+
+  function formatModeLabel(mode, spec) {
+    const row = findModeInput(mode)?.closest('label');
+    const tier = row?.querySelector('.ca-tier')?.textContent;
+    const name = row?.querySelector('strong')?.textContent;
+    return tier && name ? tier + ' · ' + name : String((spec && spec.short_label) || mode);
+  }
+
   function renderState(data) {
     if (!data || data.ok !== true || !modes.has(data.compliance_mode) ||
         data.evaluation !== 'NOT_EVALUATED') throw new Error('Invalid settings response');
     activeState = data;
     resetCheck();
     const readout = $('#compliance-mode-readout');
-    const spec = data.mode_spec || {};
-    const row = $('#compliance-mode-options input[value="' + data.compliance_mode + '"]')?.closest('label');
-    const tier = row?.querySelector('.ca-tier')?.textContent;
-    const name = row?.querySelector('strong')?.textContent;
-    const labelText = tier && name ? tier + ' · ' + name : String(spec.short_label || data.compliance_mode);
-    if (readout) readout.textContent = labelText;
-    const stepperBadge = $('#stepper-tier-badge');
-    if (stepperBadge) stepperBadge.textContent = labelText;
+    if (readout) readout.textContent = formatModeLabel(data.compliance_mode, data.mode_spec);
     const alertsBox = $('#compliance-live-alerts');
     if (alertsBox) {
       clearNode(alertsBox);
@@ -247,7 +251,7 @@
     const blockCount = (data.blocking_reasons || []).length;
     appendAlertCard(
       box,
-      verdict + ' · ' + $('#compliance-mode-readout').textContent,
+      verdict + ' · ' + ($('#compliance-mode-readout')?.textContent || ''),
       'Blocking findings: ' + blockCount + ' · Notify-only alerts: ' + noteCount + ' · WORM seq: ' + (data.worm_seq_no || 0),
       data.conformity_note || 'Conformity: NOT CLAIMED'
     );

@@ -15,7 +15,7 @@ Routing: `mcp_jsonrpc_router.py`; OAuth helpers: `mcp_oauth_http.py`. Public dis
 
 from __future__ import annotations
 
-import http.server, os, secrets, sys, urllib.parse
+import argparse, http.server, os, secrets, sys, urllib.parse
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -58,7 +58,7 @@ MIN_ENV_BEARER_TOKEN_CHARS = 32  # env-sourced owner tokens only; an explicit co
 
 def _all_ascii(*values: object) -> bool:
     """OAuth parameters and redirect URIs are ASCII; `hmac.compare_digest` raises `TypeError` on non-ASCII `str` input."""
-    return all(v.isascii() for v in values if isinstance(v, str))
+    return all(v is None or (isinstance(v, str) and v.isascii()) for v in values)
 
 
 def _resolve_env_bearer_token() -> str:
@@ -134,7 +134,7 @@ class RemoteMcpAppsGateway:
         return self.oauth.exchange_token(code, code_verifier, client_id=client_id, redirect_uri=redirect_uri, require_client_binding=require_client_binding, client_secret=client_secret, require_client_auth=require_client_auth, grant_type=grant_type, now=now)
 
     def verify_auth_header(self, auth_header: str, *, now: float | None = None) -> bool:
-        return auth_header.isascii() and self.oauth.verify_bearer_header(auth_header, now=now)
+        return isinstance(auth_header, str) and auth_header.isascii() and self.oauth.verify_bearer_header(auth_header, now=now)
 
     def verify_owner_header(self, auth_header: str) -> bool:
         return isinstance(auth_header, str) and auth_header.isascii() and self.oauth.verify_owner_header(auth_header)
@@ -166,19 +166,19 @@ def create_remote_mcp_http_server(
 def cli_launch_remote_mcp_server(argv: list[str] | None = None) -> int:
     """Launch CompliAhead remote streamable-HTTP MCP server."""
     os.umask(0o077)
-    args = argv if argv is not None else sys.argv[1:]
-    opts: dict[str, str] = {"--host": "127.0.0.1", "--port": "8431", "--workspace": "", "--public-base-url": ""}
-    allowed_hosts: list[str] = []
-    for idx, arg in enumerate(args[:-1]):
-        if arg in opts:
-            opts[arg] = args[idx + 1]
-        elif arg == "--allowed-host":
-            allowed_hosts.append(args[idx + 1])
-    allow_remote = "--allow-remote" in args
-    ws_root = Path(opts["--workspace"]).resolve() if opts["--workspace"] else resolve_cli_workspace_root()
-    gw = RemoteMcpAppsGateway(workspace_root=ws_root, allow_remote_hosts=allow_remote, require_auth="--require-auth" in args or allow_remote,
-                              public_base_url=opts["--public-base-url"] or None, allowed_hosts=allowed_hosts)
-    server = create_remote_mcp_http_server(host=opts["--host"], port=int(opts["--port"]), gateway=gw)
+    p = argparse.ArgumentParser(prog="compliahead-mcp-http")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8431)
+    p.add_argument("--workspace", default="")
+    p.add_argument("--public-base-url", default="")
+    p.add_argument("--allowed-host", dest="allowed_hosts", action="append", default=[])
+    p.add_argument("--allow-remote", action="store_true")
+    p.add_argument("--require-auth", action="store_true")
+    parsed = p.parse_args(argv if argv is not None else sys.argv[1:])
+    ws_root = Path(parsed.workspace).resolve() if parsed.workspace else resolve_cli_workspace_root()
+    gw = RemoteMcpAppsGateway(workspace_root=ws_root, allow_remote_hosts=parsed.allow_remote, require_auth=parsed.require_auth or parsed.allow_remote,
+                              public_base_url=parsed.public_base_url or None, allowed_hosts=parsed.allowed_hosts)
+    server = create_remote_mcp_http_server(host=parsed.host, port=parsed.port, gateway=gw)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

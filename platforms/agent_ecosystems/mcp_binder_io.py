@@ -108,6 +108,38 @@ def refuse_repinning(root: Path, pub: dict[str, Any] | None, kid: str | None = N
         raise ValueError("AUTHORITY_PUB_CONFLICTS_WITH_ENROLLED_KEY" if pub is not None else "EXPECTED_KEY_ID_CONFLICTS_WITH_ENROLLED_KEY")
 
 
+def validate_strict_args(
+    params: dict[str, Any], *, required: frozenset[str] = frozenset(), types: dict[str, type] | None = None,
+    max_lengths: dict[str, int] | None = None, allow_extra: bool = False,
+) -> tuple[dict[str, Any] | None, str]:
+    """Validate MCP `tools/call` arguments strictly against JSON-Schema types (never coercing strings to bool)."""
+    if (raw_args := params.get("arguments", {}) if "arguments" in params else {}) is None or not isinstance(raw_args, dict):
+        return None, "Invalid params: arguments must be a JSON object"
+    allowed = types or {}
+    if not allow_extra and (extra := sorted(k for k in raw_args if k not in allowed)):
+        return None, f"Invalid params: unexpected argument(s) {extra}"
+    if missing := sorted(k for k in required if k not in raw_args):
+        return None, f"Invalid params: missing required argument(s) {missing}"
+    for key, expected in allowed.items():
+        if key in raw_args:
+            val = raw_args[key]
+            if (expected is int and isinstance(val, bool)) or not isinstance(val, expected):
+                return None, f"Invalid params: field '{key}' must be {expected.__name__}"
+            if max_lengths and key in max_lengths and isinstance(val, str) and len(val) > max_lengths[key]:
+                return None, f"Invalid params: field '{key}' exceeds maxLength {max_lengths[key]}"
+    return raw_args, ""
+
+
+def resolve_active_profile_or_alert(gate: Any, alerts: list[str]) -> str:
+    """Return active profile, recording charter tamper alerts while letting FileNotFoundError propagate."""
+    try:
+        return gate.get_active_profile()
+    except (PermissionError, ValueError) as exc:
+        if (err_alert := f"CHARTER_VERIFICATION_FAILED:{exc}") not in alerts:
+            alerts.append(err_alert)
+        return "shield"
+
+
 def verify_binder_request(workspace_root: Path, args: dict[str, Any], *, zip_inputs: bool = True) -> dict[str, Any]:
     """Read-only binder verification; `ok` = request accepted and checked.
 
@@ -196,11 +228,9 @@ def brand_alignment_report(repo_root: Path) -> dict[str, Any]:
 def unbootstrapped_status(workspace_root: Path) -> dict[str, Any] | None:
     """`compliahead_status` for a workspace without the governance charter: a report, no ledger, nothing written. None otherwise."""
     root = Path(os.path.realpath(workspace_root))
-    if os.path.lexists(root / CHARTER_REL):
-        return None
-    return {"profile": None, "bootstrapped": False, "conformity": "Conformity: NOT CLAIMED", "alerts": ["WORKSPACE_NOT_BOOTSTRAPPED"],
-            "active_lease": [], "missing_files": [CHARTER_REL], "workspace": str(root), "data_dir_created": False}
-
+    return None if os.path.lexists(root / CHARTER_REL) else {
+        "profile": None, "bootstrapped": False, "conformity": "Conformity: NOT CLAIMED", "alerts": ["WORKSPACE_NOT_BOOTSTRAPPED"],
+        "active_lease": [], "missing_files": [CHARTER_REL], "workspace": str(root), "data_dir_created": False}
 
 __all__ = [
     "BINDER_PATH_SUFFIXES", "BINDER_REQUEST_FIELDS", "LEGACY_BINDER_FIELDS", "OSCAL_METADATA_TITLE", "OSCAL_METADATA_VERSION", "brand_alignment_report",
