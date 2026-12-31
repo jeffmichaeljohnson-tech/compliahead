@@ -55,7 +55,7 @@ class TestStudioInitialCoreValues(unittest.TestCase):
         preview = self.select("bring_your_own", "Preserve user choices.")
         code, body = self.initialize(core_values_mode="bring_your_own", custom_core_values_text="Preserve user choices.")
         self.assertEqual(code, 200, body)
-        self.assertEqual(self.file.read_text(), preview)
+        self.assertEqual(self.file.read_text(encoding="utf-8"), preview)
         signed = self.sign.call_args.args[0]
         self.assertEqual(signed["core_values_mode"], "bring_your_own")
         self.assertEqual(signed["core_values_sha256"], hashlib.sha256(self.file.read_bytes()).hexdigest())
@@ -63,7 +63,7 @@ class TestStudioInitialCoreValues(unittest.TestCase):
     def test_saved_floor_mode_survives_restart(self):
         preview = self.select("statutory_floor_only")
         self.assertEqual(self.initialize()[0], 200)
-        self.assertEqual(self.file.read_text(), preview)
+        self.assertEqual(self.file.read_text(encoding="utf-8"), preview)
         self.assertEqual(self.sign.call_args.args[0]["core_values_mode"], "statutory_floor_only")
 
     def test_matching_project_file_is_preserved(self):
@@ -72,7 +72,7 @@ class TestStudioInitialCoreValues(unittest.TestCase):
         before = self.file.stat()
         self.assertEqual(self.initialize(disabled_core_values_sections=["zero_remarks"])[0], 200)
         self.assertEqual(before.st_ino, self.file.stat().st_ino)
-        self.assertNotIn("### 2.5", self.file.read_text())
+        self.assertNotIn("### 2.5", self.file.read_text(encoding="utf-8"))
 
     def test_unreviewed_or_incomplete_custom_input(self):
         self.select("bring_your_own", "Reviewed text")
@@ -151,7 +151,7 @@ class TestStudioInitialCoreValues(unittest.TestCase):
         code, body = self._initialize_studio(studio)
         self.assertEqual(code, 200, body)
         cv_file = ws / "governance" / "CORE_VALUES.md"
-        self.assertEqual(cv_file.read_text(), preview)
+        self.assertEqual(cv_file.read_text(encoding="utf-8"), preview)
         self.assertEqual(self.sign.call_args.args[0]["core_values_sha256"], digest)
 
     def test_windows_storage_contract_refuses_broad_autopilot_dir_before_writing(self):
