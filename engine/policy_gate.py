@@ -329,13 +329,8 @@ class PolicyGate:
         stepup_reason = high_findings[0].message if requires_stepup else ""
         sem_target = norm_ctx.target_path or norm_ctx.tool_name or "consequential-action"
         return GateDecision(
-            allowed=allowed,
-            requires_stepup=requires_stepup,
-            profile=profile,
-            conformity_banner=CONFORMITY_BANNERS[profile],
-            findings=tuple(all_findings),
-            stepup_reason=stepup_reason,
-            semantic_target=sem_target,
+            allowed=allowed, requires_stepup=requires_stepup, profile=profile, conformity_banner=CONFORMITY_BANNERS[profile],
+            findings=tuple(all_findings), stepup_reason=stepup_reason, semantic_target=sem_target,
         )
 
 
