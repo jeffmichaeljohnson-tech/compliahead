@@ -265,6 +265,11 @@ def run_daemon(ws, raw_ws, args):
                     return 1
                 publish(background_worker_status(ws))
                 time.sleep(2.0)
+    except PermissionError as exc:
+        if getattr(exc, "errno", None) in (1, 13):  # errno.EPERM / errno.EACCES (macOS TCC)
+            sys.stdout.write(json.dumps({"ok": False, "status": "TCC_ACCESS_DENIED"}) + "\n")
+            return 0
+        raise
     except (KeyboardInterrupt, FileLockTimeout):
         return 0
     finally:

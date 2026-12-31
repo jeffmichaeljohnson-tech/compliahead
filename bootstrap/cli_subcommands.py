@@ -259,4 +259,8 @@ def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -
         )
     )
 
+    s_nt = sub.add_parser("notices", help="OSS license notices (status, preview, apply)")
+    s_nt.add_argument("nt_args", nargs=argparse.REMAINDER)
+    s_nt.set_defaults(func=lambda a: importlib.import_module("apps.autopilot.oss_notice_applier").cli_run_notices(a.nt_args, workspace_root=resolve_ws_fn()))
+
     register_v1_subcommands(sub, resolve_ws_fn)

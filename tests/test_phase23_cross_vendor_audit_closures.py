@@ -36,7 +36,7 @@ PYTHON = sys.executable
 
 def _copy_isolated_runtime(dst: Path) -> None:
     """Copy minimal runnable governance/CLI/hook tree from ROOT into `dst` (regular files only)."""
-    rel_dirs = ("governance", "standards", "engine", "bootstrap", "scripts/hooks")
+    rel_dirs = ("governance", "standards", "engine", "bootstrap", "shields", "scripts/hooks")
     for rd in rel_dirs:
         src_d = ROOT / rd
         for dp, dns, fns in os.walk(src_d, topdown=True, followlinks=False):

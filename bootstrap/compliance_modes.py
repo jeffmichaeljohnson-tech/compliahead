@@ -46,7 +46,11 @@ def get_mode_spec(mode: str) -> dict[str, Any]:
 def is_shield_floor_reason(reason: str) -> bool:
     """Return True if a gate reason belongs to the non-skippable Shield security/FIM/secrets floor."""
     rule_id = str(reason or "").split(":", 1)[0].strip().upper()
-    if rule_id.startswith(("SCAN_", "CHECK_", "LIMITED_SCOPE", "NO_FOLDERS", "GATE_1_", "GATE_2_", "GATE_3_", "SECRET_", "FIM_", "DYNAMIC_CODE_", "RESTRICTED_LICENSE", "PII_", "UNREDACTED_PII", "WEB3_WALLET")):
+    if rule_id.startswith((
+        "SCAN_", "CHECK_", "LIMITED_SCOPE", "NO_FOLDERS", "GATE_1_", "GATE_2_", "GATE_3_",
+        "GATE_5_UNLICENSED_", "GATE_5_LICENSE_CONFLICT_", "GATE_5_MISSING_OSS_", "GATE_5_OSS_", "GATE_5_UNREADABLE_",
+        "SECRET_", "FIM_", "DYNAMIC_CODE_", "RESTRICTED_LICENSE", "PII_", "UNREDACTED_PII", "WEB3_WALLET",
+    )):
         return True
     return rule_id.startswith("GATE_7_")
 

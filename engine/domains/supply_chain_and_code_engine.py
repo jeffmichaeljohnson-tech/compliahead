@@ -66,7 +66,7 @@ def check_spdx_license(
     cfg = (rules or {}).get("supply_chain_and_code", {})
     restricted_list = cfg.get("restricted_licenses", DEFAULT_RESTRICTED_LICENSES)
     def _spdx_family(val: str) -> str:
-        return re.sub(r"-(?:only|or-later)$", "", val.strip().casefold())
+        return re.sub(r"(?:-(?:only|or-later)|\+)$", "", val.strip().casefold())
 
     restricted_set = {_spdx_family(str(item)) for item in restricted_list}
     clean_id = spdx_id.strip()
@@ -318,16 +318,27 @@ def evaluate(ctx: ScanContext, rules: dict[str, Any]) -> list[SurfaceFinding]:
                 seen_licenses.add(dep_info.strip())
 
     if content:
+        from shields.spdx_expression_ast import RESTRICTED_BLOCKED, evaluate_spdx_expression
+        def _record_ast_expr(expr_raw: str) -> None:
+            ev = evaluate_spdx_expression(expr_raw, commercial=True)
+            if ev["state"] == RESTRICTED_BLOCKED:
+                findings.append(SurfaceFinding(
+                    surface_id="S2", severity="HIGH", code="RESTRICTED_COPYLEFT_LICENSE",
+                    message=f"Restricted copyleft/non-permissive license detected: {expr_raw}",
+                    remediation="Obtain commercial license or migrate to a permissive license (e.g. Apache-2.0 or MIT).",
+                    standards_refs=("ISO-42001-A.6.2.3", "SPDX-3.0.1"),
+                ))
+            elif ev["state"] == "AMBIGUOUS_NEEDS_COUNSEL" and ev["reason"] == "UNVERIFIED_LICENSE_HOMOGLYPH":
+                findings.append(SurfaceFinding(
+                    surface_id="S2", severity="HIGH", code="UNVERIFIED_LICENSE_HOMOGLYPH",
+                    message="Non-ASCII or homoglyph character detected in license identifier.",
+                    remediation="Replace with canonical ASCII SPDX license identifier and verify upstream LICENSE text.",
+                    standards_refs=("ISO-42001-A.6.2.3", "SPDX-3.0.1"),
+                ))
         for m in re.finditer(r"SPDX-License-Identifier:\s*([^\r\n#*/;]+)", content, re.IGNORECASE):
-            for tok in re.split(r"[\s()]+", m.group(1)):
-                clean_tok = tok.strip().rstrip(".,;")
-                if clean_tok and clean_tok.upper() not in ("OR", "AND", "WITH"):
-                    seen_licenses.add(clean_tok)
+            _record_ast_expr(m.group(1).strip().rstrip(".,;"))
         for m in re.finditer(r'"license"\s*:\s*"([^"\r\n]+)"', content, re.IGNORECASE):
-            for tok in re.split(r"[\s()]+", m.group(1)):
-                clean_tok = tok.strip().rstrip(".,;")
-                if clean_tok and clean_tok.upper() not in ("OR", "AND", "WITH"):
-                    seen_licenses.add(clean_tok)
+            _record_ast_expr(m.group(1).strip().rstrip(".,;"))
         for m in re.finditer(r"\blicensed\s+under\s+(?:the\s+)?([A-Za-z0-9\.\-]+)", content, re.IGNORECASE):
             seen_licenses.add(m.group(1).strip().rstrip("."))
         target_name = Path(ctx.target_path).name.casefold() if ctx.target_path else ""

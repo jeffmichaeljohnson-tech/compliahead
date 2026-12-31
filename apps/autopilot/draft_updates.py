@@ -142,6 +142,8 @@ def _autofix_items(
         "filename": "WCAG_ACCESSIBILITY_AUTOFIX.html", "standard": "WCAG 2.2 AA & EAA",
         "content": str(wcag_res.get("fixed_html", "")) + "\n",
     })
+    from apps.autopilot.oss_notice_synthesizer import append_oss_notice_autofix
+    append_oss_notice_autofix(workspace_root, items)
     return items
 
 

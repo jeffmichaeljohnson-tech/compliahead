@@ -126,10 +126,26 @@ def _find_fix(organizer: AutopilotOrganizer, fix_id: str) -> dict[str, Any] | No
     return next((f for f in fixes if isinstance(f, dict) and f.get("fix_id") == fix_id), None)
 
 
-def _read_regular(path: Any) -> bytes | None:
-    if path.is_symlink() or not path.is_file():
+_SAFE_FIX_FILENAME_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,120}\Z")
+
+
+def _safe_fix_filename(raw: Any) -> str | None:
+    name = str(raw or "")
+    if not _SAFE_FIX_FILENAME_RE.fullmatch(name) or ".." in name:
         return None
-    return path.read_bytes()
+    return name
+
+
+def _read_regular(path: Any, boundary: Any = None) -> bytes | None:
+    from bootstrap.fs_atomic_writer import read_regular_file_bytes
+    try:
+        if boundary is not None:
+            return read_regular_file_bytes(path, boundary=boundary, single_link=True, max_bytes=2 * 1024 * 1024)
+        if path.is_symlink() or not path.is_file():
+            return None
+        return path.read_bytes()
+    except (OSError, PermissionError, ValueError):
+        return None
 
 
 def build_fix_preview(organizer: AutopilotOrganizer, fix_id: str) -> tuple[int, dict[str, Any]]:
@@ -138,14 +154,16 @@ def build_fix_preview(organizer: AutopilotOrganizer, fix_id: str) -> tuple[int, 
         fix = _find_fix(organizer, fix_id)
         if fix is None:
             return 404, {"error": "UNKNOWN_FIX_ID"}
-        filename = str(fix["filename"])
-        staged = _read_regular(organizer.fixes_dir / filename)
+        filename = _safe_fix_filename(fix.get("filename"))
+        if filename is None:
+            return 400, {"error": "INVALID_FIX_FILENAME"}
+        staged = _read_regular(organizer.fixes_dir / filename, boundary=organizer.fixes_dir)
         if staged is None:
             return 409, {"error": "STAGED_FIX_FILE_MISSING", "filename": filename}
         actual = hashlib.sha256(staged).hexdigest()
         if actual[:16] != fix.get("sha256"):
             return 409, {"error": "STAGED_FIX_CHANGED_SINCE_SCAN"}
-        applied = _read_regular(organizer.applied_dir / filename)
+        applied = _read_regular(organizer.applied_dir / filename, boundary=organizer.applied_dir)
     staged_txt = staged.decode("utf-8", errors="replace")
     applied_txt = "" if applied is None else applied.decode("utf-8", errors="replace")
     diff = list(
@@ -181,8 +199,10 @@ def apply_single_fix(organizer: AutopilotOrganizer, fix_id: str, expected_sha256
         fix = _find_fix(organizer, fix_id)
         if fix is None:
             return 404, {"error": "UNKNOWN_FIX_ID"}
-        filename = str(fix["filename"])
-        staged = _read_regular(organizer.fixes_dir / filename)
+        filename = _safe_fix_filename(fix.get("filename"))
+        if filename is None:
+            return 400, {"error": "INVALID_FIX_FILENAME"}
+        staged = _read_regular(organizer.fixes_dir / filename, boundary=organizer.fixes_dir)
         if staged is None:
             return 409, {"error": "STAGED_FIX_FILE_MISSING", "filename": filename}
         actual = hashlib.sha256(staged).hexdigest()
@@ -190,7 +210,7 @@ def apply_single_fix(organizer: AutopilotOrganizer, fix_id: str, expected_sha256
             return 409, {"error": "STAGED_FIX_CHANGED_SINCE_PREVIEW", "staged_sha256": actual}
         if actual[:16] != fix.get("sha256"):
             return 409, {"error": "STAGED_FIX_CHANGED_SINCE_SCAN"}
-        write_regular_file_atomic(organizer.applied_dir / filename, staged, root_boundary=organizer.workspace_root)
+        write_regular_file_atomic(organizer.applied_dir / filename, staged, root_boundary=organizer.applied_dir)
         summary = organizer.build_full_audit_binder()
     return 200, {
         "ok": True,

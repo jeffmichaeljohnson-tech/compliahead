@@ -358,7 +358,6 @@ class TestClaudeAud24ProfileTransitionReseal(unittest.TestCase):
         self.assertEqual(fim.verify_and_self_heal(auto_restore=True, fast_path=False), [])
         self.assertEqual(PolicyGate(self.ws, fim).get_active_profile(), "shield")
         self.assertEqual(self._cli("profile", "nonsense").returncode, 2)
-        shutil.copytree(ROOT / "shields", self.ws / "shields", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
         PersistentWormLedgerFIM(self.ws).create_checkpoint("WITH_SHIELDS")
         c_denied = self._cli("profile", "enterprise", cli="compliahead")
         self.assertEqual(c_denied.returncode, 2, c_denied.stdout + c_denied.stderr)
@@ -368,7 +367,6 @@ class TestClaudeAud24ProfileTransitionReseal(unittest.TestCase):
         self.assertEqual(self._profile(), "enterprise")
 
     def test_03_enrolled_p256_authority_signs_reseal_and_fails_closed_without_key(self) -> None:
-        shutil.copytree(ROOT / "shields", self.ws / "shields", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
         self.fim.create_checkpoint("WITH_SHIELDS")
         asg = __import__("importlib").import_module("bootstrap.authority_signer")
         pv = __import__("importlib").import_module("engine.p256_verify")
@@ -463,7 +461,6 @@ class TestClaudeAud24ProfileTransitionReseal(unittest.TestCase):
         self.assertEqual(gate.get_active_profile(), "builder")
 
     def test_07_same_profile_is_a_no_op_and_charter_keeps_its_trailing_newline(self) -> None:
-        shutil.copytree(ROOT / "shields", self.ws / "shields", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
         self.fim.create_checkpoint("WITH_SHIELDS")
         gate = PolicyGate(self.ws, self.fim)
         raw0, seq0 = gate.charter_path.read_bytes(), self._seq()

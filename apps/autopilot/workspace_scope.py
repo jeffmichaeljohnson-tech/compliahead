@@ -373,7 +373,7 @@ def read_matching_summary(root: Path, summary_path: Path, cache_key: str) -> dic
 
 __all__ = [
     "check_grant", "read_matching_summary", "scan_limited_scope", "scan_evidence", "project_checks_match", "scope_details", "worker_settings",
-    "ALLOWED_REGIONS", "EXCLUDED_WATCH_DIRS", "FolderScopeError", "apply_folder_scope",
+    "ALLOWED_REGIONS", "FolderScopeError", "apply_folder_scope",
     "compute_scope_mtime_digest", "load_saved_autopilot_settings", "normalize_regions",
     "normalize_selected_folders", "validate_regions",
     "first_scan_settings",

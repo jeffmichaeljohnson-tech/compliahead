@@ -55,6 +55,12 @@ def export_oscal_1_1_2(workspace_root: Path) -> dict[str, Any]:
     secret_hits = list(scan.get("secret_exposures") or [])
     unsigned_media = list(scan.get("unsigned_synthetic_media") or [])
     ai_sdks = sorted({str(x) for x in (scan.get("detected_ai_sdks") or []) if str(x).strip()})
+    from shields.oss_license_inventory import scan_oss_license_inventory
+    oss_inv = scan_oss_license_inventory(ws)
+    oss_pkgs = oss_inv.get("packages") or []
+    oss_restricted = [p for p in oss_pkgs if p.get("state") == "RESTRICTED_BLOCKED"]
+    oss_conflicts = [p for p in oss_pkgs if p.get("conflicts") or p.get("state") == "AMBIGUOUS_NEEDS_COUNSEL"]
+    oss_unlicensed = [p for p in oss_pkgs if p.get("ecosystem") == "vendored" and p.get("state") == "UNLICENSED_OR_CUSTOM_HOLD"]
 
     controls = ["iso42001-a.6", "eu-ai-act-art11", "gdpr-art30", "nist-ai-rmf-map-1.1", "c2pa-2.1-provenance"]
     observations: list[dict[str, Any]] = [
@@ -64,6 +70,7 @@ def export_oscal_1_1_2(workspace_root: Path) -> dict[str, Any]:
             "description": (
                 f"files_seen={int(scan.get('files_seen', 0))}, "
                 f"ai_sdks={','.join(ai_sdks) or 'none'}, "
+                f"oss_packages={len(oss_pkgs)}, "
                 f"requirements_count={int(readiness.get('requirements_count', 0))}, "
                 f"authority_key_enrolled={bool(readiness.get('authority_key_enrolled', False))}"
             ),
@@ -76,6 +83,9 @@ def export_oscal_1_1_2(workspace_root: Path) -> dict[str, Any]:
         ("missing-legal-policy", missing_policies, "gdpr-art30", "Legal policy document absent from workspace."),
         ("secret-pattern-hit", secret_hits, "iso42001-a.6", "Potential secret pattern detected; external access unknown."),
         ("unsigned-synthetic-media", unsigned_media, "c2pa-2.1-provenance", "Media file lacks verified C2PA provenance signature."),
+        ("restricted-copyleft-or-nc-license", oss_restricted, "iso42001-a.6", "Restricted copyleft/NC dependency observed."),
+        ("license-conflict", oss_conflicts, "iso42001-a.6", "Manifest vs license text conflict or ambiguous license; NEEDS_HUMAN_OR_COUNSEL_REVIEW."),
+        ("unlicensed-or-unknown-dependency", oss_unlicensed, "iso42001-a.6", "Vendored dependency lacks license evidence; NEEDS_HUMAN_OR_COUNSEL_REVIEW."),
     ):
         if items:
             findings.append({
@@ -154,6 +164,36 @@ def export_spdx_3_0_1(workspace_root: Path) -> dict[str, Any]:
         graph.append({"type": "ai_AIPackage", "spdxId": sdk_id, "creationInfo": ci_id, "name": sdk, "software_packageVersion": "observed-unpinned"})
         graph.append({"type": "Relationship", "spdxId": f"{ns}/relationship/depends-on-{safe_sdk}", "creationInfo": ci_id,
                       "relationshipType": "dependsOn", "from": root_pkg_id, "to": [sdk_id]})
+
+    from shields.oss_license_inventory import scan_oss_license_inventory
+    seen_pkg_ids: set[str] = set()
+    for pkg in scan_oss_license_inventory(ws).get("packages") or []:
+        p_raw = str(pkg.get("name") or "pkg")
+        p_ver = str(pkg.get("version") or "unpinned")
+        p_slug = re.sub(r"[^A-Za-z0-9._-]+", "-", p_raw).strip("-") or "pkg"
+        h_src = f"{pkg.get('ecosystem', '')}|{p_raw}|{p_ver}|{pkg.get('path', '')}"
+        p_key = f"{p_slug}-{hashlib.sha256(h_src.encode('utf-8')).hexdigest()[:8]}"
+        if p_key in seen_pkg_ids:
+            p_key = f"{p_key}-{len(seen_pkg_ids)}"
+        seen_pkg_ids.add(p_key)
+        pkg_id = f"{ns}/software-package/{p_key}"
+        raw_decl = str(pkg.get("declared_license") or pkg.get("detected_license") or "").strip()
+        declared = raw_decl if (raw_decl and raw_decl.isascii() and "all rights reserved" not in raw_decl.lower() and not raw_decl.lower().startswith("see license in ")) else "NOASSERTION"
+        concluded = str(pkg.get("elected_license") or "NOASSERTION") if (not pkg.get("conflicts") and pkg.get("state") in ("PERMISSIVE_ATTRIBUTION", "WEAK_COPYLEFT_REVIEW")) else "NOASSERTION"
+        holders = pkg.get("copyright_holders") or []
+        copyright_txt = "; ".join(str(h) for h in holders) if holders else "NOASSERTION"
+        node: dict[str, Any] = {
+            "type": "software_Package", "spdxId": pkg_id, "creationInfo": ci_id,
+            "name": p_raw, "software_packageVersion": p_ver,
+            "software_copyrightText": copyright_txt,
+            "simplelicensing_licenseExpression": declared,
+            "hasDeclaredLicense": declared, "hasConcludedLicense": concluded,
+        }
+        if pkg.get("review_required") or pkg.get("conflicts"):
+            node["comment"] = "NEEDS_HUMAN_OR_COUNSEL_REVIEW. Conformity: NOT CLAIMED."
+        graph.append(node)
+        graph.append({"type": "Relationship", "spdxId": f"{ns}/relationship/oss-{p_key}", "creationInfo": ci_id,
+                      "relationshipType": "dependsOn", "from": root_pkg_id, "to": [pkg_id]})
 
     return {"@context": SPDX_CONTEXT_URL, "@graph": graph}
 

@@ -59,22 +59,45 @@ def _verify_charter_structure(charter_path: Path) -> tuple[bool, dict[str, Any],
     return True, charter, "OK"
 
 
+def _token_matches_license(text: str, needle: str) -> bool:
+    """Boundary-aware license match so 'gpl-3.0' never matches 'lgpl-3.0'."""
+    pat = r"(?<![A-Za-z0-9])" + re.escape(needle) + r"(?![A-Za-z0-9])"
+    return bool(re.search(pat, text, re.IGNORECASE))
+
+
 def _scan_forbidden_licenses(root: Path, recon: dict[str, Any]) -> list[str]:
+    from bootstrap.fs_atomic_writer import read_regular_file_bytes
     hits: set[str] = set()
     for lic in recon.get("detected_licenses", []):
         low = str(lic).lower()
         for bad in FORBIDDEN_COMMERCIAL_LICENSES:
-            if bad in low:
-                hits.add(lic)
+            if _token_matches_license(low, bad):
+                hits.add(str(lic))
     candidates = list(recon.get("license_files", [])) + list(recon.get("detected_manifests", []))
     for rel in candidates:
         fp = root / rel
         if _is_regular_non_symlink(fp):
-            txt = fp.read_text(encoding="utf-8", errors="ignore").lower()
+            try:
+                raw = read_regular_file_bytes(fp, boundary=root, single_link=True, max_bytes=524288)
+            except (OSError, PermissionError, ValueError):
+                continue
+            txt = raw.decode("utf-8", errors="ignore")
             for bad in FORBIDDEN_COMMERCIAL_LICENSES:
-                if bad in txt:
+                if _token_matches_license(txt, bad):
                     hits.add(bad.upper())
     return sorted(hits)
+
+
+def _check_oss_gate(root: Path, commercial: bool, blocking_reasons: list[str], remediations: list[str]) -> bool:
+    """Append OSS attribution/conflict/coverage blockers without mutating workspace files."""
+    from apps.autopilot.oss_notice_synthesizer import evaluate_oss_attribution_blocker
+    oss = evaluate_oss_attribution_blocker(root, commercial=commercial)
+    if not oss["reasons"]:
+        return True
+    for reason in oss["reasons"]:
+        blocking_reasons.append(reason)
+        remediations.append("Run `compliahead notices preview`, review copyrights/conflicts, and apply with explicit step-up approval.")
+    return False
 
 
 def _check_policy_disclosures(root: Path, rel_paths: list[str], require_ai: bool, require_privacy: bool) -> bool:

@@ -300,6 +300,23 @@ def dispatch_autopilot_detail_post(
         except ScanUnavailable as error:
             return studio._safe_json({"error": str(error)}, 409)
         return studio._safe_json(body, code)
+    if route == "/api/autopilot/oss-notices/preview":
+        from apps.autopilot.oss_notice_applier import preview_oss_notices
+        code, body = preview_oss_notices(ws)
+        return studio._safe_json(body, code)
+    if route == "/api/autopilot/oss-notices/apply":
+        ticket_id = str(payload.get("ticket_id", "")).strip()
+        if not ticket_id:
+            return studio._safe_json({"error": "STEPUP_TICKET_REQUIRED"}, 403)
+        from apps.autopilot.oss_notice_applier import apply_oss_notices
+        code, body = apply_oss_notices(
+            ws,
+            expected_staged_bundle_sha256=str(payload.get("expected_staged_bundle_sha256", "")),
+            expected_source_inputs_sha256=str(payload.get("expected_source_inputs_sha256", "")),
+            expected_bases=payload.get("expected_bases") if isinstance(payload.get("expected_bases"), dict) else {},
+            ticket_id=ticket_id,
+        )
+        return studio._safe_json(body, code)
     if route == "/api/autopilot/cpu-mode":
         cpu_mode = str(payload.get("cpu_mode", ""))
         if cpu_mode not in ALLOWED_CPU_MODES:

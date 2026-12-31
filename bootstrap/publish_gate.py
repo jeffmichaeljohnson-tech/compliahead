@@ -42,9 +42,7 @@ from bootstrap.publish_command_detector import (  # noqa: E402
     detect_publishing_command,
 )
 from bootstrap.publish_gate_evidence import (  # noqa: E402
-    _is_regular_non_symlink,
-    _scan_forbidden_licenses,
-    _verify_charter_structure,
+    _check_oss_gate, _is_regular_non_symlink, _scan_forbidden_licenses, _verify_charter_structure,
 )
 from bootstrap.gate2_fim_scope import evaluate_gate2_fim  # noqa: E402
 from bootstrap.questionnaire_wizard import verify_human_ai_covenant  # noqa: E402
@@ -189,12 +187,11 @@ def evaluate_project_publish_readiness_typed(
     else:
         gates_passed += 1
 
-    # Gate 5: Legal-policy sync check (PRIVACY.md & TERMS.md)
+    # Gate 5: Legal-policy sync check (PRIVACY.md & TERMS.md) + OSS attribution/notice check
     ai_or_data = bool(recon["detected_ai_sdks"] or recon["personal_data_handlers"] or recon["detected_vector_dbs"])
     enforce_legal = eval_tier in ("builder", "enterprise", "emergency") and ai_or_data
-    if not enforce_legal:
-        gates_passed += 1
-    else:
+    legal_ok = True
+    if enforce_legal:
         need_ai = bool(recon["detected_ai_sdks"])
         # Use only the scanned project bytes. Platform copies and script text
         # cannot supply evidence for a project's published notices.
@@ -202,12 +199,14 @@ def evaluate_project_publish_readiness_typed(
                       if not doc["provider"] and doc["has_text"] and (not need_ai or doc["ai_mentioned"])]
         priv_ok = any(doc["kind"] == "privacy" and doc["data_mentioned"] for doc in candidates)
         terms_ok = any(doc["kind"] == "terms" for doc in candidates)
-        if priv_ok and terms_ok:
-            gates_passed += 1
-        else:
+        legal_ok = priv_ok and terms_ok
+        if not legal_ok:
             missing_docs = [name for name, ok in (("PRIVACY.md", priv_ok), ("TERMS.md", terms_ok)) if not ok]
             blocking_reasons.append(f"GATE_5_LEGAL_POLICY_DESYNC: Missing or incomplete AI/data disclosures in {', '.join(missing_docs)}.")
             remediations.append("Add PRIVACY.md and TERMS.md (or /privacy and /terms routes) disclosing AI SDK & data usage.")
+    oss_ok = _check_oss_gate(root, commercial, blocking_reasons, remediations)
+    if legal_ok and oss_ok:
+        gates_passed += 1
 
     # Gate 6: Brand/trademark clearance receipt check (enterprise/emergency)
     if eval_tier not in ("enterprise", "emergency"):

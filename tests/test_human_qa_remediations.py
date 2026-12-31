@@ -432,12 +432,14 @@ class TestHumanQARemediations(unittest.TestCase):
 
     def test_compound_spdx_json_license_third_party_recon_and_injection(self) -> None:
         from bootstrap.repo_recon import scan_target_project
-        for expr in ("SPDX-License-Identifier: MIT OR GPL-3.0-only", "SPDX-License-Identifier: Apache-2.0 AND CC-BY-NC-4.0"):
+        for expr in ("SPDX-License-Identifier: MIT AND GPL-3.0-only", "SPDX-License-Identifier: Apache-2.0 AND CC-BY-NC-4.0"):
             rc, out, _ = _run_cli(self.ws, ["scan", "--text", expr])
             self.assertEqual(rc, 2, out)
             self.assertTrue(any(f["code"] == "RESTRICTED_COPYLEFT_LICENSE" for f in json.loads(out)["findings"]), out)
-        rc_perm, out_perm, _ = _run_cli(self.ws, ["scan", "--text", "SPDX-License-Identifier: MIT OR Apache-2.0"])
-        self.assertEqual(rc_perm, 0, out_perm)
+        # Dual-licensed OR expression elects permissive MIT (boolean SPDX AST).
+        for expr in ("SPDX-License-Identifier: MIT OR GPL-3.0-only", "SPDX-License-Identifier: MIT OR Apache-2.0"):
+            rc_perm, out_perm, _ = _run_cli(self.ws, ["scan", "--text", expr])
+            self.assertEqual(rc_perm, 0, out_perm)
 
         rc_json, out_json, _ = _run_cli(self.ws, ["scan", "--text", '{"name": "clean-pkg", "license": "AGPL-3.0"}'])
         self.assertEqual(rc_json, 2, out_json)

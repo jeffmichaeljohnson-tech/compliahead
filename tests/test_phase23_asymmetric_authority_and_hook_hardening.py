@@ -201,7 +201,6 @@ class TestPhase23AsymmetricAuthorityAndHookHardening(unittest.TestCase):
 
     def test_06_cli_enroll_authority_requires_stepup_and_migrates_with_external_key(self) -> None:
         _copy_isolated_runtime(self.ws)
-        shutil.copytree(ROOT / "shields", self.ws / "shields", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
         fim = PersistentWormLedgerFIM(self.ws)
         fim.create_checkpoint("INIT")
         key_path = Path(self._tmp.name) / "keys" / "authority.pem"
