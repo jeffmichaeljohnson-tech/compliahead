@@ -153,6 +153,22 @@ def bootstrap_project(
     charter_path = root / "governance" / "AIMS_AND_GDPR_CHARTER.json"
     _write_regular_file(charter_path, json.dumps(charter, indent=2, sort_keys=True) + "\n", root_boundary=root)
 
+    git_hooks_dir = root / ".git" / "hooks"
+    verify_no_symlink_ancestors(git_hooks_dir, boundary=root)
+    git_hooks_dir.mkdir(parents=True, exist_ok=True)
+    pre_commit_path = git_hooks_dir / "pre-commit"
+    pre_push_path = git_hooks_dir / "pre-push"
+    backup_existing_git_hook(pre_commit_path, root_boundary=root)
+    backup_existing_git_hook(pre_push_path, root_boundary=root)
+    pre_commit_src = _render_git_hook("pre-commit", root)
+    pre_push_src = _render_git_hook("pre-push", root)
+    _write_regular_file(pre_commit_path, pre_commit_src, executable=True, root_boundary=root)
+    _write_regular_file(pre_push_path, pre_push_src, executable=True, root_boundary=root)
+    q_res["git_hook_digests"] = {
+        "pre-commit": hashlib.sha256(pre_commit_src.encode("utf-8")).hexdigest(),
+        "pre-push": hashlib.sha256(pre_push_src.encode("utf-8")).hexdigest(),
+    }
+
     covenant = sign_human_ai_covenant(q_res, hmac_key=hmac_key, workspace_root=root)
     covenant_path = root / "governance" / "HUMAN_AI_COMPLIANCE_COVENANT.json"
     _write_regular_file(covenant_path, json.dumps(covenant, indent=2, sort_keys=True) + "\n", root_boundary=root)
@@ -191,16 +207,6 @@ def bootstrap_project(
         json.dumps(claude_settings, indent=2, sort_keys=True) + "\n",
         root_boundary=root,
     )
-
-    git_hooks_dir = root / ".git" / "hooks"
-    verify_no_symlink_ancestors(git_hooks_dir, boundary=root)
-    git_hooks_dir.mkdir(parents=True, exist_ok=True)
-    pre_commit_path = git_hooks_dir / "pre-commit"
-    pre_push_path = git_hooks_dir / "pre-push"
-    backup_existing_git_hook(pre_commit_path, root_boundary=root)
-    backup_existing_git_hook(pre_push_path, root_boundary=root)
-    _write_regular_file(pre_commit_path, _render_git_hook("pre-commit", root), executable=True, root_boundary=root)
-    _write_regular_file(pre_push_path, _render_git_hook("pre-push", root), executable=True, root_boundary=root)
 
     ci_path = root / ".github" / "workflows" / "nomos42-publish-gate.yml"
     _write_regular_file(ci_path, _render_ci_workflow(), root_boundary=root)

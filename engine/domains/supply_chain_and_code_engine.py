@@ -318,8 +318,16 @@ def evaluate(ctx: ScanContext, rules: dict[str, Any]) -> list[SurfaceFinding]:
                 seen_licenses.add(dep_info.strip())
 
     if content:
-        for m in re.finditer(r"SPDX-License-Identifier:\s*([A-Za-z0-9\.\-]+)", content, re.IGNORECASE):
-            seen_licenses.add(m.group(1).strip().rstrip("."))
+        for m in re.finditer(r"SPDX-License-Identifier:\s*([^\r\n#*/;]+)", content, re.IGNORECASE):
+            for tok in re.split(r"[\s()]+", m.group(1)):
+                clean_tok = tok.strip().rstrip(".,;")
+                if clean_tok and clean_tok.upper() not in ("OR", "AND", "WITH"):
+                    seen_licenses.add(clean_tok)
+        for m in re.finditer(r'"license"\s*:\s*"([^"\r\n]+)"', content, re.IGNORECASE):
+            for tok in re.split(r"[\s()]+", m.group(1)):
+                clean_tok = tok.strip().rstrip(".,;")
+                if clean_tok and clean_tok.upper() not in ("OR", "AND", "WITH"):
+                    seen_licenses.add(clean_tok)
         for m in re.finditer(r"\blicensed\s+under\s+(?:the\s+)?([A-Za-z0-9\.\-]+)", content, re.IGNORECASE):
             seen_licenses.add(m.group(1).strip().rstrip("."))
         target_name = Path(ctx.target_path).name.casefold() if ctx.target_path else ""

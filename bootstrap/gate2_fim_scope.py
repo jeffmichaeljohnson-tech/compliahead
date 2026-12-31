@@ -150,7 +150,7 @@ def evaluate_gate2_fim(root: Path, ledger: Any, covenant_data: dict[str, Any], t
     except PermissionError as exc:
         return [f"FIM_PERMISSION_ERROR:{type(exc).__name__}"]
     if fim_scope == "whole_tree":
-        return fim_alerts
+        return fim_alerts + verify_git_hooks_and_config(root, covenant_data)
     kept: list[str] = []
     for alert in fim_alerts:
         rel = _extract_alert_relpath(alert)

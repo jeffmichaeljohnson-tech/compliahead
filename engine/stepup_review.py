@@ -150,10 +150,40 @@ def _is_console_tty() -> bool:
         return False
 
 
+def _assert_ticket_not_consumed(ledger: Any, ticket_id: str) -> None:
+    """Reject already-consumed step-up tickets without burning valid tickets on failed attempts."""
+    with ledger._locked_db() as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS stepup_ticket_consumptions ("
+            "ticket_id TEXT PRIMARY KEY, consumed_ns INTEGER NOT NULL, diff_sha256 TEXT NOT NULL, semantic_target TEXT NOT NULL);"
+        )
+        if conn.execute("SELECT 1 FROM stepup_ticket_consumptions WHERE ticket_id = ?;", (ticket_id,)).fetchone() is not None:
+            raise PermissionError(f"NOMOS_STEPUP_TICKET_REPLAY_BLOCKED [{tty_visible_text(ticket_id)}]: Ticket already consumed")
+
+
+def consume_stepup_ticket(ledger: Any, ticket_id: str, diff_sha256: str, semantic_target: str) -> None:
+    """Atomically record single-use consumption of an approved step-up ticket after the protected action succeeds."""
+    with ledger._locked_db() as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS stepup_ticket_consumptions ("
+            "ticket_id TEXT PRIMARY KEY, consumed_ns INTEGER NOT NULL, diff_sha256 TEXT NOT NULL, semantic_target TEXT NOT NULL);"
+        )
+        conn.execute("BEGIN IMMEDIATE;")
+        if conn.execute("SELECT 1 FROM stepup_ticket_consumptions WHERE ticket_id = ?;", (ticket_id,)).fetchone() is not None:
+            conn.execute("ROLLBACK;")
+            raise PermissionError(f"NOMOS_STEPUP_TICKET_REPLAY_BLOCKED [{tty_visible_text(ticket_id)}]: Ticket already consumed")
+        conn.execute(
+            "INSERT INTO stepup_ticket_consumptions (ticket_id, consumed_ns, diff_sha256, semantic_target) VALUES (?, ?, ?, ?);",
+            (ticket_id, _now_ns(), diff_sha256, semantic_target),
+        )
+        conn.execute("COMMIT;")
+
+
 def authorize_cli_governance_action(ledger: Any, action_summary: str, diff_sha256: str, semantic_target: str, ticket_id: str = "") -> str:
     clean_tkt = ticket_id.strip()
     if clean_tkt:
         if _is_ticket_approved_for_target(ledger, clean_tkt, diff_sha256, semantic_target):
+            _assert_ticket_not_consumed(ledger, clean_tkt)
             return clean_tkt
         raise PermissionError(f"NOMOS_STEPUP_TICKET_INVALID [{tty_visible_text(clean_tkt)}]: Ticket not approved for this CLI action")
     tkt_id = ledger.spool_stepup_ticket(action_summary, diff_sha256, semantic_target)

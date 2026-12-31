@@ -84,6 +84,8 @@ def validate_extension_receipt_bundle(payload: dict[str, Any]) -> tuple[list[dic
             return [], "RECEIPT_ITEM_MUST_BE_OBJECT"
         if any(str(k).strip().lower() in _FORBIDDEN_PIXEL_KEYS for k in item):
             return [], "RAW_PIXEL_PAYLOAD_REJECTED"
+        if any(isinstance(v, str) and "data:image/" in v.lower() for v in item.values()):
+            return [], "RAW_PIXEL_PAYLOAD_REJECTED"
         event_type = str(item.get("event_type", "")).strip()
         studio_domain = str(item.get("studio_domain", "")).strip().lower()
         sha_hex = str(item.get("sha256_hex", "") or "").strip().lower()

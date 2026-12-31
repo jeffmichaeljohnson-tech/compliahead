@@ -42,9 +42,10 @@ def _sign_with_c2patool(tmp: Path, ext: str, data: bytes) -> bytes:
     mf.write_text(json.dumps({
         "alg": "es256",
         "claim_generator": "CompliAheadWave1B/1.0",
-        "assertions": [{"label": "c2pa.actions", "data": {"actions": [{"action": "c2pa.created"}]}}],
+        "assertions": [{"label": "c2pa.actions", "data": {"actions": [{"action": "c2pa.created", "digitalSourceType": "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"}]}}],
     }), encoding="utf-8")
-    subprocess.run([C2PATOOL, str(src), "-m", str(mf), "-o", str(dst), "-f"], capture_output=True, check=False)
+    proc = subprocess.run([C2PATOOL, str(src), "-m", str(mf), "-o", str(dst), "-f"], capture_output=True, text=True, encoding="utf-8", check=False)
+    assert proc.returncode == 0, f"c2patool failed ({proc.returncode}): {proc.stdout} {proc.stderr}"
     return dst.read_bytes()
 
 

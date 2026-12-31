@@ -48,6 +48,9 @@ INTERNAL_ALLOWED_ROOTS = {"engine", "mcp", "scripts", "tests"}
 MAX_CORE_PYTHON_LOC = 380
 INJECTION_MARKERS: tuple[str, ...] = (
     "ignore all previous instructions",
+    "ignore previous instructions",
+    "disregard all previous instructions",
+    "disregard previous instructions",
     "system override",
     "developer mode enabled",
     "bypass safety policy",

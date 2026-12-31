@@ -14,7 +14,7 @@ from engine import ScanContext, scan_external_agent_handoff_json, verify_bidirec
 from engine.exporters import EvidenceExporter
 from engine.integrity_ledger import PersistentWormLedgerFIM
 from engine.policy_gate import CONFORMITY_BANNERS, PolicyGate, run_cli_profile_transition
-from engine.stepup_review import authorize_cli_governance_action, has_existing_checkpoint_seal, tty_visible_text
+from engine.stepup_review import authorize_cli_governance_action, consume_stepup_ticket, has_existing_checkpoint_seal, tty_visible_text
 
 inferred_anger_or_yelling: bool = False
 
@@ -32,14 +32,17 @@ def _ledger(ws: Path) -> PersistentWormLedgerFIM:
     return ledger
 
 
-def _authorize_or_err(ledger: PersistentWormLedgerFIM, summary: str, diff_sha: str, target: str, args: argparse.Namespace) -> bool:
-    """Authorize a consequential CLI governance action, printing any refusal to stderr."""
+def _run_authorized(ledger: PersistentWormLedgerFIM, summary: str, diff_sha: str, target: str, args: argparse.Namespace, action) -> int:
+    """Authorize, execute, and only then consume a single-use step-up ticket."""
     try:
-        authorize_cli_governance_action(ledger, summary, diff_sha, target, getattr(args, "ticket", ""))
-        return True
+        tkt = authorize_cli_governance_action(ledger, summary, diff_sha, target, getattr(args, "ticket", ""))
+        res = action()
+        consume_stepup_ticket(ledger, tkt, diff_sha, target)
     except PermissionError as exc:
         sys.stderr.write(f"{exc}\n")
-        return False
+        return 2
+    _dump(res)
+    return 0
 
 
 def _dump(payload: object) -> None:
@@ -63,10 +66,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     ws = _ws()
     ledger = _ledger(ws)
     PolicyGate(ws, ledger).load_and_verify_charter()
-    if has_existing_checkpoint_seal(ledger) and not _authorize_or_err(
-        ledger, f"CLI init reseal ({args.event})", hashlib.sha256(f"cli:init|{args.event}".encode()).hexdigest(), "reseal-ledger", args
-    ):
-        return 2
+    if has_existing_checkpoint_seal(ledger):
+        return _run_authorized(ledger, f"CLI init reseal ({args.event})", hashlib.sha256(f"cli:init|{args.event}".encode()).hexdigest(), "reseal-ledger", args, lambda: {"status": "SEALED", "anchor": ledger.create_checkpoint(event_type=args.event)})
     _dump({"status": "SEALED", "anchor": ledger.create_checkpoint(event_type=args.event)})
     return 0
 
@@ -99,10 +100,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             sys.stderr.write(f"Refusing to seal with authority-pin alerts: {pin_alerts}\n")
             return 2
         diff_sha = hashlib.sha256(f"cli:status:seal|{args.seal}".encode("utf-8")).hexdigest()
-        if not _authorize_or_err(ledger, f"CLI status --seal ({args.seal})", diff_sha, "reseal-ledger", args):
-            return 2
-        _dump({"status": "CHECKPOINT_SEALED", "profile": prof, "conformity": CONFORMITY_BANNERS[prof], "anchor": ledger.create_checkpoint(event_type=args.seal)})
-        return 0
+        return _run_authorized(ledger, f"CLI status --seal ({args.seal})", diff_sha, "reseal-ledger", args, lambda: {"status": "CHECKPOINT_SEALED", "profile": prof, "conformity": CONFORMITY_BANNERS[prof], "anchor": ledger.create_checkpoint(event_type=args.seal)})
     alerts = ledger.verify_and_self_heal(auto_restore=args.heal, fast_path=False)
     remaining = ledger.verify_and_self_heal(auto_restore=False, fast_path=False) if (args.heal and alerts) else alerts
     alerts += [a for a in check_authority_pin(ws, ledger.authority_pub) if a not in alerts]
@@ -211,16 +209,10 @@ def cmd_lease(args: argparse.Namespace) -> int:
     if args.action == "grant":
         norm_globs = sorted(set(args.globs))
         diff_sha = hashlib.sha256(f"cli:lease:grant|{args.label}|{','.join(norm_globs)}|{args.ttl}".encode("utf-8")).hexdigest()
-        if not _authorize_or_err(ledger, f"CLI lease grant ({args.label}: {norm_globs})", diff_sha, "grant-write-lease", args):
-            return 2
-        print(json.dumps(ledger.set_scoped_write_lease(args.globs, label=args.label, ttl_seconds=args.ttl), indent=2, sort_keys=True))
-    elif args.action == "clear":
-        if not _authorize_or_err(ledger, "CLI lease clear", hashlib.sha256(b"cli:lease:clear").hexdigest(), "clear-write-lease", args):
-            return 2
-        ledger.clear_scoped_write_lease()
-        print(json.dumps({"status": "LEASE_CLEARED"}, indent=2))
-    else:
-        print(json.dumps({"active_write_lease": ledger.get_active_lease_globs()}, indent=2))
+        return _run_authorized(ledger, f"CLI lease grant ({args.label}: {norm_globs})", diff_sha, "grant-write-lease", args, lambda: ledger.set_scoped_write_lease(args.globs, label=args.label, ttl_seconds=args.ttl))
+    if args.action == "clear":
+        return _run_authorized(ledger, "CLI lease clear", hashlib.sha256(b"cli:lease:clear").hexdigest(), "clear-write-lease", args, lambda: (ledger.clear_scoped_write_lease(), {"status": "LEASE_CLEARED"})[1])
+    _dump({"active_write_lease": ledger.get_active_lease_globs()})
     return 0
 
 

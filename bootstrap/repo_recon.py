@@ -233,7 +233,7 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
         if rel_posix.startswith(".github/workflows/") and ext in (".yml", ".yaml"):
             ci_workflows.append(rel_posix)
 
-        if upper_name in ("LICENSE", "LICENSE.MD", "LICENSE.TXT", "COPYING"):
+        if upper_name in ("LICENSE", "LICENSE.MD", "LICENSE.TXT", "COPYING") or "THIRD_PARTY_LICENSE" in upper_name:
             license_files.append(rel_posix)
 
         location = policy_location(rel_posix)
@@ -290,7 +290,7 @@ def scan_target_project(target_dir: Path, *, selected_folders: list[str] | None 
         for lic in _extract_manifest_licenses(rel_posix, text):
             detected_licenses.add(lic)
 
-        if upper_name.startswith("LICENSE"):
+        if upper_name.startswith("LICENSE") or "THIRD_PARTY_LICENSE" in upper_name:
             for token in ("MIT", "Apache-2.0", "GPL-3.0", "AGPL-3.0", "BSD-3-Clause", "CC-BY-NC"):
                 if token.lower() in text.lower():
                     detected_licenses.add(token)

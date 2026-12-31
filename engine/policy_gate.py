@@ -353,16 +353,20 @@ def run_cli_profile_transition(gate: PolicyGate, raw_target: str, ticket: str = 
         if target not in PROFILE_RANKS:
             raise ValueError(f"Unknown governance profile: {raw_target}")
         current, sealed = gate.get_active_profile(), sr.has_existing_checkpoint_seal(gate.ledger)
-        tkt = ticket or ""
+        tkt, consumed = ticket or "", None
         if target == current:
             return 0, json.dumps({"profile": target, "conformity": CONFORMITY_BANNERS[target], "resealed": False}, indent=2)
         if PROFILE_RANKS[target] < PROFILE_RANKS[current]:
             diff_sha = hashlib.sha256(f"DOWNGRADE:{current}->{target}".encode("utf-8")).hexdigest()
             tkt = sr.authorize_cli_governance_action(gate.ledger, f"CLI profile downgrade ({current} -> {target})", diff_sha, "downgrade-profile", tkt)
+            consumed = (tkt, diff_sha, "downgrade-profile")
         elif sealed:
             diff_sha = hashlib.sha256(f"cli:profile|{current}->{target}".encode("utf-8")).hexdigest()
             tkt = sr.authorize_cli_governance_action(gate.ledger, f"CLI profile transition ({current} -> {target})", diff_sha, "transition-profile", tkt)
+            consumed = (tkt, diff_sha, "transition-profile")
         banner = gate.transition_profile(target, actor_id="CLI_OWNER", stepup_ticket_id=tkt, reseal_checkpoint=sealed, cli_authorized=True)
+        if consumed:
+            sr.consume_stepup_ticket(gate.ledger, *consumed)
     except (OSError, ValueError) as exc:  # PermissionError is an OSError
         return 2, str(exc)
     return 0, json.dumps({"profile": target, "conformity": banner, "resealed": sealed}, indent=2)
