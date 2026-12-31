@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
 from bootstrap.brand_loader import load_brand_tokens  # noqa: E402
 from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors  # noqa: E402
 from engine import clean_subproc_env  # noqa: E402
-from scripts.build_companion_store_assets import _write_regular_file as _write_regular_asset, render_rgba_icon_png  # noqa: E402
+from scripts.build_companion_store_assets import PNG_MAGIC, _write_regular_file as _write_regular_asset, render_rgba_icon_png  # noqa: E402,F401
 inferred_anger_or_yelling: bool = False
 MACHO_MAGICS: frozenset[bytes] = frozenset({b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe"})
 _CODENAME_RE: re.Pattern[str] = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,39}$")

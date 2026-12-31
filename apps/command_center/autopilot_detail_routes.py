@@ -303,36 +303,9 @@ def dispatch_autopilot_detail_post(
         except ScanUnavailable as error:
             return studio._safe_json({"error": str(error)}, 409)
         return studio._safe_json(body, code)
-    if route == "/api/autopilot/oss-notices/preview":
-        from apps.autopilot.oss_notice_applier import preview_oss_notices
-        try:
-            code, body = preview_oss_notices(ws)
-        except PermissionError as exc:
-            return studio._safe_json({"error": f"OSS_NOTICES_FORBIDDEN:{type(exc).__name__}"}, 403)
-        except (OSError, ValueError) as exc:
-            return studio._safe_json({"error": f"OSS_NOTICES_UNAVAILABLE:{type(exc).__name__}"}, 400)
-        return studio._safe_json(body, code)
-    if route == "/api/autopilot/oss-notices/apply":
-        raw_tid = payload.get("ticket_id", "")
-        if not isinstance(raw_tid, str) or not raw_tid.strip():
-            return studio._safe_json({"error": "STEPUP_TICKET_REQUIRED"}, 403)
-        raw_bases = payload.get("expected_bases", {})
-        if not isinstance(raw_bases, dict):
-            return studio._safe_json({"error": "INVALID_EXPECTED_BASES"}, 400)
-        from apps.autopilot.oss_notice_applier import apply_oss_notices
-        try:
-            code, body = apply_oss_notices(
-                ws,
-                expected_staged_bundle_sha256=str(payload.get("expected_staged_bundle_sha256", "")),
-                expected_source_inputs_sha256=str(payload.get("expected_source_inputs_sha256", "")),
-                expected_bases=raw_bases,
-                ticket_id=raw_tid.strip(),
-            )
-        except PermissionError as exc:
-            return studio._safe_json({"error": f"OSS_NOTICES_FORBIDDEN:{type(exc).__name__}"}, 403)
-        except (OSError, ValueError) as exc:
-            return studio._safe_json({"error": f"OSS_NOTICES_UNAVAILABLE:{type(exc).__name__}"}, 400)
-        return studio._safe_json(body, code)
+    if route in ("/api/autopilot/oss-notices/preview", "/api/autopilot/oss-notices/apply"):
+        from apps.autopilot.oss_notice_applier import dispatch_oss_notices_post
+        return dispatch_oss_notices_post(studio, ws, route, payload)
     if route == "/api/autopilot/cpu-mode":
         cpu_mode = str(payload.get("cpu_mode", ""))
         if cpu_mode not in ALLOWED_CPU_MODES:

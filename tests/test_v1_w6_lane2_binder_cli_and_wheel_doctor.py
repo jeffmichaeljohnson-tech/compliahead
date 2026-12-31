@@ -233,20 +233,22 @@ class TestUninitializedStatus(unittest.TestCase):
             self.assertEqual((rc, res, raw), (1, UNINITIALIZED, json.dumps(UNINITIALIZED, indent=2, sort_keys=True) + "\n"))
             self.assertEqual(sorted(os.listdir(ws)), ["README.md"])  # zero `.nomos42_data`
             PersistentWormLedgerFIM(ws).create_checkpoint()  # falsification: once a ledger exists the existing charter path runs again
-            with mock.patch.dict(os.environ, {"COMPLIAHEAD_ROOT": str(ws)}), contextlib.redirect_stdout(io.StringIO()) as buf:
-                with self.assertRaisesRegex(FileNotFoundError, "Missing Charter"):
-                    cli_main.main(["status"])
-            self.assertNotIn("UNINITIALIZED", buf.getvalue())
+            rc2, res2, raw2 = _cli(ws, "status")
+            self.assertEqual(rc2, 1)
+            self.assertEqual(res2["status"], "DRIFT_DETECTED")
+            self.assertTrue(any(a.startswith("CHARTER_VERIFICATION_FAILED:Missing Charter") for a in res2["alerts"]), res2["alerts"])
+            self.assertNotIn("UNINITIALIZED", raw2)
 
     def test_charter_without_pinned_core_values_still_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(os.path.realpath(tmp))
             (ws / "governance").mkdir()
             shutil.copyfile(ROOT / "governance" / "AIMS_AND_GDPR_CHARTER.json", ws / "governance" / "AIMS_AND_GDPR_CHARTER.json")
-            with mock.patch.dict(os.environ, {"COMPLIAHEAD_ROOT": str(ws)}), contextlib.redirect_stdout(io.StringIO()) as buf:
-                with self.assertRaisesRegex(FileNotFoundError, "Missing pinned CORE-VALUES-MASTER.md"):
-                    cli_main.main(["status"])
-            self.assertNotIn("UNINITIALIZED", buf.getvalue())
+            rc2, res2, raw2 = _cli(ws, "status")
+            self.assertEqual(rc2, 1)
+            self.assertEqual(res2["status"], "DRIFT_DETECTED")
+            self.assertTrue(any(a.startswith("CHARTER_VERIFICATION_FAILED:Missing pinned CORE-VALUES-MASTER.md") for a in res2["alerts"]), res2["alerts"])
+            self.assertNotIn("UNINITIALIZED", raw2)
 
 
 class TestReleaseOutputDirWheelModesAndCleanRoomDoctor(unittest.TestCase):

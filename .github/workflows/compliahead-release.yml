@@ -270,7 +270,7 @@ jobs:
           test -s "../dmg/CompliAhead_${VERSION}_universal.dmg"
           tar -czf "${app}.tar.gz" "$app"
 
-      # `macos-app` writes .nomos42_data/dist/CompliAheadVerifier.app; it has no output-directory flag.
+      # `macos-app` writes .nomos42_data/dist/CompliAheadVerifier.app by default (supports --output-dir).
       - name: Build and archive the macOS offline verifier app
         if: runner.os == 'macOS'
         shell: bash

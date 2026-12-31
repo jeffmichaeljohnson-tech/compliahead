@@ -134,6 +134,8 @@ class TestWave8SecurityCiAndHygiene(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             ws = Path(td).resolve()
             shutil.copytree(ROOT / "engine", ws / "engine", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "shields", ws / "shields", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "bootstrap", ws / "bootstrap", ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copytree(ROOT / "scripts/hooks", ws / "scripts/hooks", ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copytree(ROOT / "governance", ws / "governance", ignore=lambda d, f: ["CORE-VALUES-MASTER.md", "audit_logs", "CONTINUOUS_IMPROVEMENT_RED_FLAGS_LOG.md"])
             shutil.copytree(ROOT / "standards", ws / "standards", ignore=shutil.ignore_patterns("__pycache__"))
