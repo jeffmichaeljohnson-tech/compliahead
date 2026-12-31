@@ -189,7 +189,7 @@ CURSOR_DEEPLINK_PREFIX = "cursor://anysphere.cursor-deeplink/mcp/install"
 RAYCAST_ENTRY_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 RAYCAST_DEFAULT_EXPORT_RE = re.compile(r"module\.exports\s*=\s*\{[^}]*\bdefault\s*:", re.DOTALL)
 RAYCAST_STORE_STATIC_RELS: tuple[str, ...] = (
-    "package.json", "tsconfig.json", "raycast-env.d.ts", "README.md", "CHANGELOG.md", "icon.png", "assets/icon.png", "assets/command-icon.png",
+    "package.json", "tsconfig.json", "raycast-env.d.ts", "README.md", "CHANGELOG.md", "LICENSE", "icon.png", "assets/icon.png", "assets/command-icon.png",
 )
 
 
@@ -265,7 +265,7 @@ def build_raycast_store_submission_bundle(workspace_root: Path, dist_dir: Path) 
             tsx_rel = rel[: -len(".js")] + ".tsx"
             write_repro_zip_entry(zf, tsx_rel, _raycast_tsx_shim(rel))
             tsx_entries.append(tsx_rel)
-        _write_root_legal_notices(zf, workspace_root)
+        _write_root_legal_notices(zf, workspace_root, skip=set(RAYCAST_STORE_STATIC_RELS) & set(by_rel))
     return {"raycast_store_zip_path": str(zip_path), "raycast_store_zip_sha256": hashlib.sha256(zip_path.read_bytes()).hexdigest(), "tsx_entry_points": tsx_entries}
 
 

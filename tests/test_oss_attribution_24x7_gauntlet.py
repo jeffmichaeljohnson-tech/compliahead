@@ -419,6 +419,46 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
         self.assertIn("license-conflict", joined)
         self.assertIn("unlicensed-or-unknown-dependency", joined)
 
+    def test_11_raycast_mit_bundle_macos_cli_and_mcpb_tools_parity(self) -> None:
+        import zipfile
+        from mcp.nomos_mcp_server import MCP_TOOLS_SPEC
+        from scripts.build_extension_archives import build_ide_and_raycast_archives, build_raycast_store_submission_bundle
+        from scripts.build_macos_app_bundle import cli_build_macos_app
+        from scripts.category_b_domain_and_store_preflight import _check_raycast
+
+        dist = self.ws / "dist"
+        dist.mkdir()
+        rc_std = build_ide_and_raycast_archives(REPO_ROOT, dist)
+        rc_store = build_raycast_store_submission_bundle(REPO_ROOT, dist)
+        for zpath, is_store in ((Path(rc_std["raycast_zip_path"]), False), (Path(rc_store["raycast_store_zip_path"]), True)):
+            with zipfile.ZipFile(zpath) as zf:
+                lic_txt = zf.read("LICENSE").decode("utf-8")
+                self.assertIn("MIT License", lic_txt)
+                self.assertNotIn("Apache License", lic_txt)
+                self.assertEqual(_check_raycast(zf, is_store), [], zpath.name)
+
+        bad_zip = self.ws / "bad_raycast.zip"
+        with zipfile.ZipFile(bad_zip, "w") as zf:
+            zf.writestr("package.json", json.dumps({"license": "MIT"}))
+            zf.writestr("LICENSE", APACHE_TEXT)
+        with zipfile.ZipFile(bad_zip) as zf:
+            self.assertIn("RAYCAST_LICENSE_FILE_CONFLICT", _check_raycast(zf, False))
+
+        help_buf = io.StringIO()
+        with redirect_stdout(help_buf):
+            self.assertEqual(cli_build_macos_app(["--help"]), 0)
+        self.assertIn("--output-dir", help_buf.getvalue())
+
+        out_dir = self.ws / "mac_out"
+        build_buf = io.StringIO()
+        with redirect_stdout(build_buf):
+            self.assertEqual(cli_build_macos_app(["--manifest-only", "--output-dir", str(out_dir), "--workspace", str(REPO_ROOT)]), 0)
+        self.assertTrue((out_dir / "CompliAheadVerifier.app" / "Contents" / "Info.plist").is_file())
+
+        man = json.loads((REPO_ROOT / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual([t["name"] for t in man["tools"]], [t["name"] for t in MCP_TOOLS_SPEC])
+        self.assertEqual(len(man["tools"]), 9)
+
 
 if __name__ == "__main__":
     unittest.main()

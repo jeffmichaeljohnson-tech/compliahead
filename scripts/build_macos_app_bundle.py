@@ -290,20 +290,28 @@ def cli_build_macos_app(argv: list[str] | None = None) -> int:
     os.umask(0o077)
     args = list(sys.argv[1:] if argv is None else argv)
     ws = ROOT
+    out_dir: Path | None = None
     compile_bin = True
     i = 0
     while i < len(args):
-        if args[i] == "--manifest-only":
+        if args[i] in ("-h", "--help"):
+            sys.stdout.write(
+                "usage: build_macos_app_bundle.py [--manifest-only] [--tauri-icons] [--workspace DIR] [--output-dir DIR]\n"
+            )
+            return 0
+        elif args[i] == "--manifest-only":
             compile_bin, i = False, i + 1
         elif args[i] == "--tauri-icons":
             sys.stdout.write(json.dumps({"tauri_icons_sha256": build_tauri_icon_set()}, indent=2, sort_keys=True) + "\n")
             return 0
         elif args[i] == "--workspace" and i + 1 < len(args):
             ws, i = Path(args[i + 1]).resolve(), i + 2
+        elif args[i] == "--output-dir" and i + 1 < len(args):
+            out_dir, i = Path(args[i + 1]).resolve(), i + 2
         else:
             sys.stderr.write(json.dumps({"error": "UNKNOWN_MACOS_APP_ARG", "arg": args[i]}) + "\n")
             return 2
-    res = build_macos_verifier_app_bundle(compile_binary=compile_bin, workspace_root=ws)
+    res = build_macos_verifier_app_bundle(output_dir=out_dir, compile_binary=compile_bin, workspace_root=ws)
     sys.stdout.write(json.dumps(res, indent=2, sort_keys=True) + "\n")
     return 0
 

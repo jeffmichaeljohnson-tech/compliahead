@@ -17,5 +17,43 @@
         "${__dirname}/mcp/compliahead_mcp_server.py"
       ]
     }
-  }
+  },
+  "tools": [
+    {
+      "name": "compliahead_status",
+      "description": "CompliAhead: Verify compliance gaps, WORM SQLite ledger, RFC 6962 Merkle root, active profile, and scoped write lease."
+    },
+    {
+      "name": "compliahead_scan_content",
+      "description": "CompliAhead: Run compliance check across code/prompts for 20 surfaces (S1..S20) and CORE-VALUES v2.0 invariants."
+    },
+    {
+      "name": "compliahead_export_evidence",
+      "description": "CompliAhead: Export anchor-bound compliance check artifacts (oscal, spdx, eu-annex4, eu-art73, gdpr-ropa, gdpr-art33)."
+    },
+    {
+      "name": "compliahead_list_pending_tickets",
+      "description": "CompliAhead: Check compliance gaps and list pending consequential step-up approval tickets in stepup_approval_spool."
+    },
+    {
+      "name": "compliahead_spool_stepup",
+      "description": "CompliAhead: Spool a consequential step-up approval ticket in the WORM ledger."
+    },
+    {
+      "name": "compliahead_autopilot_binder",
+      "description": "CompliAhead: Inspect or synthesize the 24/7 Audit Binder (GDPR RoPA, SPDX 3.0.1 AI-SBOM, ISO 42001 SoA, EU AI Act Annex IV, NIST OSCAL) and staged auto-fixes."
+    },
+    {
+      "name": "compliahead_verify_binder",
+      "description": "CompliAhead: Verify an audit binder .zip pack or JSON (per-file SHA-256, WORM chain binding, clause sections, pinned ES256 signature). Read-only; Conformity: NOT CLAIMED."
+    },
+    {
+      "name": "compliahead_brand_sync_check",
+      "description": "CompliAhead: Check that every distribution and discovery manifest matches governance/brand_tokens.json. Read-only."
+    },
+    {
+      "name": "compliahead_readiness_status",
+      "description": "Read cached review counts, monitoring status and next steps alongside the requirements lock, enrolled ES256 authority key and MCP registry name. Read-only. Check the intended release separately."
+    }
+  ]
 }
