@@ -28,7 +28,7 @@ from bootstrap.questionnaire_wizard import ACCEPTED_CONFIRMATION_TOKENS, QUESTIO
 from engine import ScanContext
 from engine.exporters import EvidenceExporter
 from engine.policy_gate import CONFORMITY_BANNERS
-from platforms.agent_ecosystems.mcp_binder_io import resolve_active_profile_or_alert, validate_strict_args
+from platforms.agent_ecosystems.mcp_binder_io import normalize_assessment_metadata, resolve_active_profile_or_alert, validate_strict_args
 from platforms.agent_ecosystems.mcp_studio_assets import (
     STUDIO_HTML, STUDIO_URL, brand_alignment_summary, get_mcp_apps_tools_spec, readiness_summary, verify_binder_payload,
 )
@@ -226,7 +226,6 @@ def _run_tool(gw: _GatewayLike, name: str, args: dict[str, Any], ui_uri: str, sc
         return {"pending_tickets": gw.ledger.list_pending_tickets()}
     if name in ("compliahead_export_evidence", "nomos_export_evidence"):
         _require_write_scope(scopes, "compliahead_export_evidence")
-        from mcp.nomos_mcp_server import normalize_assessment_metadata
         return normalize_assessment_metadata(EvidenceExporter(gw.workspace_root).export_artifact(str(args.get("format", "oscal"))))
     if name in ("compliahead_spool_stepup", "nomos_spool_stepup"):
         _require_write_scope(scopes, "compliahead_spool_stepup")

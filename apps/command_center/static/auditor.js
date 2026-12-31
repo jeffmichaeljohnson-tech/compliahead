@@ -171,6 +171,8 @@
     const statusBadge = byId("auditor-integrity");
     if (!confirmBox || !confirmBox.checked) {
       setBadge(statusBadge, false, "Check path & WORM disclosure confirmation first.", "mt-12");
+      confirmBox?.focus();
+      statusBadge?.scrollIntoView?.({ block: "nearest" });
       return;
     }
     try {

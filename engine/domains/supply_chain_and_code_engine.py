@@ -12,6 +12,7 @@ Treats ALL CAPS strictly neutrally (inferred_anger_or_yelling = False).
 from __future__ import annotations
 
 import ast
+from pathlib import Path
 import re
 from typing import Any
 
@@ -27,6 +28,18 @@ DEFAULT_RESTRICTED_LICENSES: tuple[str, ...] = (
     "AGPL-3.0-only",
     "AGPL-3.0-or-later",
     "SSPL-1.0",
+    "CC-BY-NC-4.0",
+    "CC-BY-NC-3.0",
+    "CC-BY-NC-SA-4.0",
+    "CC-BY-NC",
+)
+
+_LICENSE_MANIFEST_NAMES: tuple[str, ...] = (
+    "license", "copying", "notice", "third_party", "package.json", "pyproject.toml", "cargo.toml",
+)
+_EXPLICIT_RESTRICTED_TOKEN_RE = re.compile(
+    r"\b(?:AGPL-3\.0(?:-only|-or-later)?|GPL-3\.0(?:-only|-or-later)?|SSPL-1\.0|CC-BY-NC(?:-SA)?(?:-[34]\.0)?)\b",
+    re.IGNORECASE,
 )
 
 DEFAULT_SECRET_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -306,7 +319,13 @@ def evaluate(ctx: ScanContext, rules: dict[str, Any]) -> list[SurfaceFinding]:
 
     if content:
         for m in re.finditer(r"SPDX-License-Identifier:\s*([A-Za-z0-9\.\-]+)", content, re.IGNORECASE):
-            seen_licenses.add(m.group(1).strip())
+            seen_licenses.add(m.group(1).strip().rstrip("."))
+        for m in re.finditer(r"\blicensed\s+under\s+(?:the\s+)?([A-Za-z0-9\.\-]+)", content, re.IGNORECASE):
+            seen_licenses.add(m.group(1).strip().rstrip("."))
+        target_name = Path(ctx.target_path).name.casefold() if ctx.target_path else ""
+        if target_name and any(tok in target_name for tok in _LICENSE_MANIFEST_NAMES):
+            for m in _EXPLICIT_RESTRICTED_TOKEN_RE.finditer(content):
+                seen_licenses.add(m.group(0).strip())
 
     for lic_id in sorted(seen_licenses):
         findings.extend(check_spdx_license(lic_id, rules))

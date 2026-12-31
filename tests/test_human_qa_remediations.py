@@ -272,7 +272,7 @@ class TestHumanQARemediations(unittest.TestCase):
     @unittest.skipUnless(NODE_BIN is not None, "node is not installed")
     def test_studio_js_gate_preview_and_onboarding_baseline_sync(self) -> None:
         static = ROOT / "apps/command_center/static"
-        for rel in ("app.js", "compliance_launch.js", "onboarding.js"):
+        for rel in ("app.js", "auditor.js", "compliance_launch.js", "onboarding.js"):
             chk = subprocess.run([NODE_BIN, "--check", str(static / rel)], capture_output=True, text=True, encoding="utf-8", timeout=15)
             self.assertEqual(chk.returncode, 0, f"{rel}: {chk.stderr}")
 
@@ -358,9 +358,52 @@ class TestHumanQARemediations(unittest.TestCase):
 
         self.assertIn("function findModeInput(", cl_js)
         self.assertNotIn("$('#stepper-tier-badge')", cl_js)
+        self.assertIn("resp.status === 403", cl_js)
+        self.assertIn("step-up authorization", cl_js)
+        self.assertIn("confirmBox?.focus()", (static / "auditor.js").read_text(encoding="utf-8"))
         self.assertIn('aria-describedby="init-gov-status"', index_html)
         self.assertIn('tabindex="-1"', index_html)
         self.assertIn("Tier 2 · Builder", index_html)
+
+    def test_bootstrap_no_circular_import_with_media_assets(self) -> None:
+        (self.ws / "assets").mkdir(exist_ok=True)
+        (self.ws / "assets" / "sample.png").write_bytes(
+            bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc000000301010018dd8db00000000049454e44ae426082")
+        )
+        code = (
+            "import sys; sys.path.insert(0, " + repr(str(ROOT)) + "); "
+            "from pathlib import Path; from bootstrap.repo_recon import scan_target_project; "
+            "res = scan_target_project(Path(" + repr(str(self.ws)) + ")); "
+            "assert isinstance(res, dict), type(res); print('OK')"
+        )
+        proc = subprocess.run([sys.executable, "-I", "-B", "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "OK")
+
+    def test_remote_mcp_export_evidence_works_without_mcp_package(self) -> None:
+        gw = RemoteMcpAppsGateway(workspace_root=self.ws)
+        with patch.dict(sys.modules, {"mcp": None, "mcp.nomos_mcp_server": None}):
+            resp = gw.dispatch_mcp_jsonrpc(
+                {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "compliahead_export_evidence", "arguments": {"format": "oscal"}}}
+            )
+        self.assertIsNotNone(resp)
+        self.assertFalse(resp["result"]["isError"], resp)
+        exported = json.loads(resp["result"]["content"][0]["text"])
+        self.assertIn("assessment-results", exported)
+
+    def test_scan_flags_restricted_license_files_and_declarations(self) -> None:
+        lic_file = self.ws / "THIRD_PARTY_LICENSE.txt"
+        lic_file.write_text("This third-party asset is licensed under CC-BY-NC-4.0 (Non-Commercial).\n", encoding="utf-8")
+        rc_file, out_file, _ = _run_cli(self.ws, ["scan", str(lic_file)])
+        self.assertEqual(rc_file, 2)
+        self.assertTrue(any(f["code"] == "RESTRICTED_COPYLEFT_LICENSE" for f in json.loads(out_file)["findings"]), out_file)
+
+        rc_txt, out_txt, _ = _run_cli(self.ws, ["scan", "--text", "This package is licensed under GPL-3.0."])
+        self.assertEqual(rc_txt, 2)
+        self.assertTrue(any(f["code"] == "RESTRICTED_COPYLEFT_LICENSE" for f in json.loads(out_txt)["findings"]), out_txt)
+
+        rc_ok, out_ok, _ = _run_cli(self.ws, ["scan", "--text", "Clean engineering notes referencing GPL-3.0 in discussion."])
+        self.assertEqual(rc_ok, 0, out_ok)
 
 
 if __name__ == "__main__":

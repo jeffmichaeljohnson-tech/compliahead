@@ -189,6 +189,14 @@
       });
       const data = await resp.json();
       if (request !== modeRequest) return;
+      if (resp.status === 403) {
+        if (errEl) {
+          errEl.textContent = 'Lowering the compliance level requires step-up authorization (run compliahead profile ' + mode + ' at a local terminal).';
+          setHidden(errEl, false);
+        }
+        await loadComplianceMode();
+        return false;
+      }
       if (!resp.ok || data?.selected !== true || data.first_launch_required !== false ||
           data.compliance_mode !== mode) throw new Error('Level not confirmed');
       renderState(data);

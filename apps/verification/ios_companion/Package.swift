@@ -13,7 +13,7 @@ let package = Package(
         .target(
             name: "CompliAheadMobile",
             path: ".",
-            exclude: ["Info.plist", "CompliAheadMobile.entitlements", "project.yml"],
+            exclude: ["Info.plist", "CompliAheadMobile.entitlements", "PrivacyInfo.xcprivacy", "project.yml"],
             sources: ["NomosMobileApp.swift"]
         ),
     ]

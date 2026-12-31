@@ -6,7 +6,6 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from apps.autopilot.media_discovery import read_asset
 from bootstrap.creator_connections import ROUTES
 from bootstrap.media_credits import prepare_credits
 from bootstrap.permission_reuse import effective_index
@@ -22,6 +21,7 @@ class MediaRef:
     digest: str
 
     def read(self, root):
+        from apps.autopilot.media_discovery import read_asset
         return Asset(Path(self.path).name, read_asset(root, self.path, self.digest))
 
 

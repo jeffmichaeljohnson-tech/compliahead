@@ -76,7 +76,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
   max-height: 12rem;
-  overflow-y: auto;
+  min-height: 0;
+  overflow: auto;
+  contain: paint;
   padding: 6px;
   gap: 2px 8px;
   border-block: 1px solid var(--border);

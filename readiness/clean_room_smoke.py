@@ -13,10 +13,7 @@ Wave-6 probes (`readiness/clean_room_v1_probes.py`) add `0o755` bridge modes, `e
 
 from __future__ import annotations
 
-import base64
-import configparser
-import csv
-import hashlib
+import base64, configparser, csv, hashlib  # noqa: E401
 import importlib.util
 import io
 import json
@@ -286,10 +283,11 @@ def run_clean_room_smoke_test(workspace_root: Path | None = None) -> dict[str, A
 
 def cli_run_clean_room_smoke() -> int:
     os.umask(0o077)
+    if not (ROOT / "pyproject.toml").is_file():
+        return print(json.dumps({"clean_room_verified": False, "error": "SOURCE_CHECKOUT_REQUIRED_FOR_CLEAN_ROOM_VERIFY"}, indent=2, sort_keys=True)) or 2
     rep = run_clean_room_smoke_test(ROOT)
     sys.stdout.write(json.dumps(rep, indent=2, sort_keys=True) + "\n")
     return 0 if rep.get("clean_room_verified") else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(cli_run_clean_room_smoke())
