@@ -25,6 +25,13 @@ const EXT_MODE_LABELS = Object.freeze({
   emergency: "EMERGENCY (TIER 4)",
 });
 const MAX_RENDERED_RECEIPTS = 25;
+const EVENT_LABELS = new Map([
+  ["CANVAS_TO_BLOB", "Canvas"],
+  ["CANVAS_TO_DATA_URL", "Canvas export"],
+  ["OFFSCREEN_CANVAS_CONVERT_TO_BLOB", "Offscreen canvas"],
+  ["MSE_SOURCEBUFFER_APPEND", "Media buffer"],
+  ["AI_STUDIO_DOWNLOAD_INTERCEPTED", "Download"],
+]);
 
 function getExtApi() {
   if (typeof browser !== "undefined" && browser.storage) {
@@ -75,13 +82,7 @@ function formatReceiptSummary(rec) {
   const dom = String(r.studio_domain || "local").slice(0, 48);
   const sha = String(r.sha256_hex || "").slice(0, 64);
   const shortSha = sha.length >= 12 ? sha.slice(0, 12) + "..." : "metadata-only";
-  const labels = new Map([
-    ["CANVAS_TO_BLOB", "Canvas"],
-    ["OFFSCREEN_CANVAS_CONVERT_TO_BLOB", "Offscreen canvas"],
-    ["MSE_SOURCEBUFFER_APPEND", "Media buffer"],
-    ["AI_STUDIO_DOWNLOAD_INTERCEPTED", "Download"],
-  ]);
-  return `${labels.get(evt) || evt} · ${dom} · ${shortSha}`;
+  return `${EVENT_LABELS.get(evt) || evt} · ${dom} · ${shortSha}`;
 }
 
 function normalizeReceipts(raw) {
@@ -152,6 +153,106 @@ function announceStatus(statusEl, message) {
   }
 }
 
+function parseValidStudioPort(raw) {
+  const rawStr = String(raw ?? "").trim();
+  if (!/^\d{4,5}$/.test(rawStr)) return null;
+  const num = Number.parseInt(rawStr, 10);
+  return Number.isInteger(num) && num >= 1024 && num <= 65535 ? num : null;
+}
+
+function setStudioLinks(doc, validPort) {
+  const origin = `http://localhost:${validPort}`;
+  for (const [id, href] of [
+    ["openStagedFixes", `${origin}/?view=organizer`],
+    ["openC2paSandbox", `${origin}/sandbox/c2pa-media`],
+    ["openOsLayerGuardian", `${origin}/os-layer`],
+  ]) {
+    const el = doc.getElementById(id);
+    if (el) el.setAttribute("href", href);
+  }
+}
+
+async function setupStudioPortControls(doc, portInput, storage, statusEl) {
+  const applyStudioPort = (raw) => {
+    const validPort = parseValidStudioPort(raw) ?? DEFAULT_STUDIO_PORT;
+    if (portInput) portInput.value = String(validPort);
+    setStudioLinks(doc, validPort);
+    return validPort;
+  };
+  if (portInput) {
+    portInput.addEventListener("input", () => {
+      const validPort = parseValidStudioPort(portInput.value);
+      if (validPort === null) return;
+      setStudioLinks(doc, validPort);
+      if (storage && typeof storage.set === "function") {
+        storage.set({ [STUDIO_PORT_STORAGE_KEY]: validPort }).catch(() => {});
+      }
+    });
+    portInput.addEventListener("change", async () => {
+      const validPort = applyStudioPort(portInput.value);
+      if (storage && typeof storage.set === "function") {
+        try {
+          await storage.set({ [STUDIO_PORT_STORAGE_KEY]: validPort });
+        } catch {
+          announceStatus(statusEl, "Could not save Studio port preference.");
+          return;
+        }
+      }
+      announceStatus(statusEl, `Studio links updated to localhost:${validPort}.`);
+    });
+  }
+  if (storage && typeof storage.get === "function") {
+    try {
+      const pRes = await storage.get({ [STUDIO_PORT_STORAGE_KEY]: DEFAULT_STUDIO_PORT });
+      applyStudioPort(pRes && pRes[STUDIO_PORT_STORAGE_KEY]);
+    } catch {
+      applyStudioPort(DEFAULT_STUDIO_PORT);
+    }
+  } else {
+    applyStudioPort(DEFAULT_STUDIO_PORT);
+  }
+}
+
+function wireComplianceModeChooser(promptEl, changeModeBtn, storage, refresh, statusEl) {
+  let saving = false;
+  const showChooser = (open) => {
+    if (promptEl) promptEl.hidden = !open;
+    if (changeModeBtn) changeModeBtn.setAttribute("aria-expanded", String(open));
+    if (open && promptEl && typeof promptEl.querySelector === "function") {
+      const firstBtn = promptEl.querySelector("[data-ext-mode]");
+      if (firstBtn && typeof firstBtn.focus === "function") firstBtn.focus();
+    } else if (!open && changeModeBtn && typeof changeModeBtn.focus === "function") {
+      changeModeBtn.focus();
+    }
+  };
+  if (promptEl) promptEl.hidden = true;
+  if (changeModeBtn) changeModeBtn.setAttribute("aria-expanded", "false");
+  if (changeModeBtn && promptEl) {
+    changeModeBtn.addEventListener("click", () => showChooser(promptEl.hidden));
+  }
+  if (promptEl && typeof promptEl.querySelectorAll === "function") {
+    Array.from(promptEl.querySelectorAll("[data-ext-mode]")).forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const picked = String(btn.getAttribute("data-ext-mode") || "").toLowerCase();
+        if (saving || !VALID_EXT_MODES.includes(picked) || !storage || typeof storage.set !== "function") return;
+        saving = true;
+        try {
+          await storage.set({ [COMPLIANCE_STORAGE_KEY]: picked });
+          const current = await refresh();
+          if (!current) return;
+          if (current.mode !== picked) throw new Error("Preference changed");
+          showChooser(false);
+          announceStatus(statusEl, "Browser preference saved. Project rules are unchanged.");
+        } catch {
+          announceStatus(statusEl, "Could not save browser preference. Try again.");
+        } finally {
+          saving = false;
+        }
+      });
+    });
+  }
+}
+
 async function initPopupUi(doc) {
   if (!doc) {
     return;
@@ -177,7 +278,7 @@ async function initPopupUi(doc) {
       const tabs = await extApi.tabs.query({ active: true, currentWindow: true });
       const currentUrl = tabs && tabs[0] && tabs[0].url ? tabs[0].url : "";
       hostEl.textContent = classifyTabDisplayLabel(currentUrl);
-    } catch (_) {
+    } catch {
       hostEl.textContent = PROTECTED_TAB_LABEL;
     }
   }
@@ -186,56 +287,7 @@ async function initPopupUi(doc) {
   const promptEl = doc.getElementById("extCompliancePrompt");
   const portInput = doc.getElementById("extStudioPort");
   const storage = extApi && extApi.storage && extApi.storage.local;
-  const parseValidPort = (raw) => {
-    const rawStr = String(raw ?? "").trim();
-    if (!/^\d{4,5}$/.test(rawStr)) return null;
-    const num = Number.parseInt(rawStr, 10);
-    return Number.isInteger(num) && num >= 1024 && num <= 65535 ? num : null;
-  };
-  const setStudioLinks = (validPort) => {
-    const origin = `http://localhost:${validPort}`;
-    for (const [id, href] of [
-      ["openStagedFixes", `${origin}/?view=organizer`],
-      ["openC2paSandbox", `${origin}/sandbox/c2pa-media`],
-      ["openOsLayerGuardian", `${origin}/os-layer`],
-    ]) {
-      const el = doc.getElementById(id);
-      if (el) el.setAttribute("href", href);
-    }
-  };
-  const applyStudioPort = (raw) => {
-    const validPort = parseValidPort(raw) ?? DEFAULT_STUDIO_PORT;
-    if (portInput) portInput.value = String(validPort);
-    setStudioLinks(validPort);
-    return validPort;
-  };
-  if (portInput) {
-    portInput.addEventListener("input", () => {
-      const validPort = parseValidPort(portInput.value);
-      if (validPort !== null) setStudioLinks(validPort);
-    });
-    portInput.addEventListener("change", async () => {
-      const validPort = applyStudioPort(portInput.value);
-      if (storage && typeof storage.set === "function") {
-        try { await storage.set({ [STUDIO_PORT_STORAGE_KEY]: validPort }); } catch (_) {}
-      }
-      announceStatus(statusEl, `Studio links updated to localhost:${validPort}.`);
-    });
-  }
-  if (storage && typeof storage.get === "function") {
-    try {
-      const pRes = await storage.get({ [STUDIO_PORT_STORAGE_KEY]: DEFAULT_STUDIO_PORT });
-      applyStudioPort(pRes && pRes[STUDIO_PORT_STORAGE_KEY]);
-    } catch (_) {
-      applyStudioPort(DEFAULT_STUDIO_PORT);
-    }
-  }
-  let saving = false;
-  function showChooser(open) {
-    if (promptEl) promptEl.hidden = !open;
-    if (changeModeBtn) changeModeBtn.setAttribute("aria-expanded", String(open));
-  }
-  showChooser(false);
+  await setupStudioPortControls(doc, portInput, storage, statusEl);
 
   const refresh = async () => {
     let receipts, mode;
@@ -253,35 +305,14 @@ async function initPopupUi(doc) {
     return { receipts, mode };
   };
 
-  if (changeModeBtn && promptEl) {
-    changeModeBtn.addEventListener("click", () => {
-      showChooser(promptEl.hidden);
-    });
-  }
-  if (promptEl && typeof promptEl.querySelectorAll === "function") {
-    Array.from(promptEl.querySelectorAll("[data-ext-mode]")).forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const picked = String(btn.getAttribute("data-ext-mode") || "").toLowerCase();
-        if (saving || !VALID_EXT_MODES.includes(picked)) return;
-        saving = true;
-        try {
-          await storage.set({ [COMPLIANCE_STORAGE_KEY]: picked });
-          const current = await refresh();
-          if (!current) return;
-          if (current.mode !== picked) throw new Error("Preference changed");
-          showChooser(false);
-          announceStatus(statusEl, "Browser preference saved. Project rules are unchanged.");
-        } catch {
-          announceStatus(statusEl, "Could not save browser preference. Try again.");
-        } finally {
-          saving = false;
-        }
-      });
-    });
-  }
+  wireComplianceModeChooser(promptEl, changeModeBtn, storage, refresh, statusEl);
 
   if (clearBtn) {
     clearBtn.addEventListener("click", async () => {
+      if (!storage || typeof storage.set !== "function") {
+        announceStatus(statusEl, "Could not clear local receipts.");
+        return;
+      }
       try {
         await storage.set({ nomos42_plane1_receipts: [] });
       } catch {
@@ -313,11 +344,15 @@ async function initPopupUi(doc) {
         const anchor = doc.createElement("a");
         anchor.href = blobUrl;
         anchor.download = "compliahead-provenance-receipts.json";
+        if (doc.body && typeof doc.body.appendChild === "function") doc.body.appendChild(anchor);
         anchor.click();
+        if (typeof anchor.remove === "function") anchor.remove();
         setTimeout(() => {
           URL.revokeObjectURL(blobUrl);
-        }, 1000);
+        }, 10000);
         announceStatus(statusEl, `Exported ${receipts.length} receipts to a local JSON file.`);
+      } else {
+        announceStatus(statusEl, "Export is unavailable in this browser view.");
       }
     });
   }

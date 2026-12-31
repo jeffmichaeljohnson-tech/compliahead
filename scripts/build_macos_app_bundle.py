@@ -123,11 +123,11 @@ def normalize_plist_doctype(plist_bytes: bytes) -> bytes:
 TAURI_ICONS_DIR = ROOT / "apps" / "desktop_shell" / "src-tauri" / "icons"
 
 
-def render_icon_png(size: int, variant: str = "default") -> bytes:
+def render_icon_png(size: int, variant: str = "default", root: Path | None = None) -> bytes:
     """Deterministic 8-bit RGBA PNG rendered from the selected 1024x1024 CompliAhead brand icon variant."""
     if not 16 <= size <= 1024:
         raise ValueError(f"UNSUPPORTED_ICON_SIZE:{size}")
-    return render_rgba_icon_png(size, variant=variant)
+    return render_rgba_icon_png(size, root=root, variant=variant)
 
 
 def render_icns(png128: bytes, png256: bytes) -> bytes:
@@ -148,16 +148,28 @@ def render_ico(entries: list[tuple[int, bytes]]) -> bytes:
     return head + dirs + blobs
 
 
-def build_tauri_icon_set(icons_dir: Path | None = None) -> dict[str, str]:
-    """Materialize `32x32.png`, `128x128@2x.png`, `icon.icns`, `icon.ico` as regular files; returns SHA-256 per file."""
-    raw_dir = Path(icons_dir or TAURI_ICONS_DIR)
+def _ensure_regular_dir(raw_dir: Path, err_code: str) -> Path:
     if os.path.lexists(raw_dir) and stat.S_ISLNK(os.lstat(raw_dir).st_mode):
-        raise ValueError("SYMLINK_ICONS_DIR_REJECTED")
+        raise ValueError(err_code)
     try:
         verify_no_symlink_ancestors(raw_dir)
     except PermissionError as exc:
-        raise ValueError("SYMLINK_ICONS_DIR_REJECTED") from exc
-    raw_dir.mkdir(parents=True, exist_ok=True)
+        raise ValueError(err_code) from exc
+    resolved = raw_dir.resolve()
+    resolved.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def _run_tool(cmd: list[str], timeout: int, err_prefix: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(cmd, env=clean_subproc_env(), capture_output=True, text=True, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"{err_prefix}_TIMEOUT") from exc
+
+
+def build_tauri_icon_set(icons_dir: Path | None = None) -> dict[str, str]:
+    """Materialize `32x32.png`, `128x128@2x.png`, `icon.icns`, `icon.ico` as regular files; returns SHA-256 per file."""
+    raw_dir = _ensure_regular_dir(Path(icons_dir or TAURI_ICONS_DIR), "SYMLINK_ICONS_DIR_REJECTED")
     p32 = render_icon_png(32, variant="mark_full")
     p256_mark = render_icon_png(256, variant="mark_full")
     p128, p256 = render_icon_png(128, variant="default"), render_icon_png(256, variant="default")
@@ -185,19 +197,19 @@ def build_macos_verifier_app_bundle(
     workspace_root: Path | None = None,
 ) -> dict[str, Any]:
     """Assemble and optionally compile `<Codename>Verifier.app` in `.nomos42_data/dist/`."""
-    ws = Path(workspace_root or ROOT).resolve()
+    if require_compiled and not compile_binary:
+        raise ValueError("CONFLICTING_COMPILE_FLAGS")
+    raw_ws = Path(workspace_root or ROOT)
+    try:
+        verify_no_symlink_ancestors(raw_ws)
+    except PermissionError as exc:
+        raise ValueError("SYMLINK_WORKSPACE_REJECTED") from exc
+    ws = raw_ws.resolve()
     tokens = load_brand_tokens(ws)
     codename, _, _ = _validated_bundle_tokens(tokens)
     exec_name = f"{codename}Verifier"
     raw_out = Path(output_dir) if output_dir is not None else (ws / ".nomos42_data" / "dist")
-    if os.path.lexists(raw_out) and stat.S_ISLNK(os.lstat(raw_out).st_mode):
-        raise ValueError("SYMLINK_OUTPUT_DIR_REJECTED")
-    try:
-        verify_no_symlink_ancestors(raw_out)
-    except PermissionError as exc:
-        raise ValueError("SYMLINK_OUTPUT_DIR_REJECTED") from exc
-    dist_dir = raw_out.resolve()
-    dist_dir.mkdir(parents=True, exist_ok=True)
+    dist_dir = _ensure_regular_dir(raw_out, "SYMLINK_OUTPUT_DIR_REJECTED")
 
     bundle_dir = dist_dir / f"{exec_name}.app"
     if os.path.lexists(bundle_dir) and stat.S_ISLNK(os.lstat(bundle_dir).st_mode):
@@ -224,65 +236,47 @@ def build_macos_verifier_app_bundle(
     if not privacy_src.is_file() or privacy_src.is_symlink():
         raise ValueError("MISSING_OR_SYMLINK_PRIVACY_MANIFEST")
     _write_regular_asset(resources_dir / "PrivacyInfo.xcprivacy", privacy_src.read_bytes())
-    _write_regular_asset(resources_dir / "AppIcon.icns", render_icns(render_rgba_icon_png(128, ws), render_rgba_icon_png(256, ws)))
+    _write_regular_asset(resources_dir / "AppIcon.icns", render_icns(render_icon_png(128, root=ws), render_icon_png(256, root=ws)))
 
     exec_path = macos_dir / exec_name
-    compiled = False
-    exec_sha256 = ""
-    selftest_output: dict[str, Any] = {}
+    compiled, exec_sha256, selftest_output = False, "", {}
     swiftc_bin = Path("/usr/bin/swiftc")
 
-    if compile_binary and ((sys.platform == "darwin" and not swiftc_bin.is_file()) or (require_compiled and (sys.platform != "darwin" or not swiftc_bin.is_file()))):
-        raise RuntimeError("SWIFTC_UNAVAILABLE")
+    try:
+        if compile_binary and ((sys.platform == "darwin" and not swiftc_bin.is_file()) or (require_compiled and (sys.platform != "darwin" or not swiftc_bin.is_file()))):
+            raise RuntimeError("SWIFTC_UNAVAILABLE")
 
-    if compile_binary and sys.platform == "darwin" and swiftc_bin.is_file():
-        with tempfile.TemporaryDirectory(prefix="compliahead_swift_cache_") as cache_tmp:
-            proc = subprocess.run(
-                [str(swiftc_bin), "-module-cache-path", cache_tmp, "-O", "-o", str(exec_path), str(swift_src)],
-                env=clean_subproc_env(),
-                capture_output=True,
-                text=True,
-                timeout=90,
-                check=False,
-            )
-        if proc.returncode != 0:
-            raise RuntimeError(f"SWIFTC_COMPILATION_FAILED:{proc.stderr.strip()[:400]}")
-        os.chmod(exec_path, 0o755)
-        if exec_path.read_bytes()[:4] not in MACHO_MAGICS:
-            raise RuntimeError("INVALID_MACHO_EXECUTABLE_HEADER")
-        codesign_bin = Path("/usr/bin/codesign")
-        if not codesign_bin.is_file():
-            raise RuntimeError("CODESIGN_UNAVAILABLE")
-        ent = swift_src.parent / "Entitlements.plist"
-        ent_args = ["--entitlements", str(ent)] if ent.is_file() and not ent.is_symlink() else []
-        cs_proc = subprocess.run(
-            [str(codesign_bin), "--force", "--deep", *ent_args, "-s", "-", str(bundle_dir)],
-            env=clean_subproc_env(),
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        if cs_proc.returncode != 0:
-            raise RuntimeError(f"CODESIGN_ADHOC_FAILED:{cs_proc.stderr.strip()[:240]}")
-        exec_sha256 = hashlib.sha256(exec_path.read_bytes()).hexdigest()
-        compiled = True
+        if compile_binary and sys.platform == "darwin" and swiftc_bin.is_file():
+            with tempfile.TemporaryDirectory(prefix="compliahead_swift_cache_") as cache_tmp:
+                proc = _run_tool([str(swiftc_bin), "-module-cache-path", cache_tmp, "-O", "-o", str(exec_path), str(swift_src)], 90, "SWIFTC_COMPILATION")
+            if proc.returncode != 0:
+                raise RuntimeError(f"SWIFTC_COMPILATION_FAILED:{proc.stderr.strip()[:400]}")
+            os.chmod(exec_path, 0o755)
+            if exec_path.read_bytes()[:4] not in MACHO_MAGICS:
+                raise RuntimeError("INVALID_MACHO_EXECUTABLE_HEADER")
+            codesign_bin = Path("/usr/bin/codesign")
+            if not codesign_bin.is_file():
+                raise RuntimeError("CODESIGN_UNAVAILABLE")
+            ent = swift_src.parent / "Entitlements.plist"
+            if not ent.is_file() or ent.is_symlink():
+                raise ValueError("MISSING_OR_SYMLINK_ENTITLEMENTS_PLIST")
+            cs_proc = _run_tool([str(codesign_bin), "--force", "--deep", "--entitlements", str(ent), "-s", "-", str(bundle_dir)], 30, "CODESIGN_ADHOC")
+            if cs_proc.returncode != 0:
+                raise RuntimeError(f"CODESIGN_ADHOC_FAILED:{cs_proc.stderr.strip()[:240]}")
+            exec_sha256 = hashlib.sha256(exec_path.read_bytes()).hexdigest()
+            compiled = True
 
-        st_proc = subprocess.run(
-            [str(exec_path), "--self-test-json"],
-            env=clean_subproc_env(),
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
-        if st_proc.returncode != 0 or not st_proc.stdout.strip():
-            raise RuntimeError(f"MACOS_APP_SELFTEST_FAILED:{st_proc.stderr.strip()[:200]}")
-        selftest_output = json.loads(st_proc.stdout.strip().splitlines()[-1])
-        if selftest_output.get("cryptokit_p256_ready") is not True:
-            raise RuntimeError("MACOS_APP_CRYPTOKIT_SELFTEST_NOT_READY")
+            st_proc = _run_tool([str(exec_path), "--self-test-json"], 15, "MACOS_APP_SELFTEST")
+            if st_proc.returncode != 0 or not st_proc.stdout.strip():
+                raise RuntimeError(f"MACOS_APP_SELFTEST_FAILED:{st_proc.stderr.strip()[:200]}")
+            selftest_output = json.loads(st_proc.stdout.strip().splitlines()[-1])
+            if selftest_output.get("cryptokit_p256_ready") is not True:
+                raise RuntimeError("MACOS_APP_CRYPTOKIT_SELFTEST_NOT_READY")
 
-    _assert_zero_symlinks(bundle_dir)
+        _assert_zero_symlinks(bundle_dir)
+    except BaseException:
+        shutil.rmtree(bundle_dir, ignore_errors=True)
+        raise
     return {
         "status": "MACOS_APP_BUNDLE_BUILT" if compiled else "MACOS_APP_BUNDLE_SCAFFOLDED",
         "bundle_path": str(bundle_dir),
@@ -314,16 +308,16 @@ def cli_build_macos_app(argv: list[str] | None = None) -> int:
             if not val.strip() or val.startswith("-"):
                 sys.stderr.write(json.dumps({"error": "INVALID_MACOS_APP_ARG", "arg": tok}) + "\n")
                 return 2
-            ws, out_dir, i = (Path(val).resolve(), out_dir, i + (1 if "=" in tok else 2)) if key == "--workspace" else (ws, Path(val), i + (1 if "=" in tok else 2))
+            ws, out_dir, i = (Path(val), out_dir, i + (1 if "=" in tok else 2)) if key == "--workspace" else (ws, Path(val), i + (1 if "=" in tok else 2))
         else:
             sys.stderr.write(json.dumps({"error": "UNKNOWN_MACOS_APP_ARG", "arg": tok}) + "\n")
             return 2
     try:
         if tauri_icons:
-            sys.stdout.write(json.dumps({"tauri_icons_sha256": build_tauri_icon_set()}, indent=2, sort_keys=True) + "\n")
+            sys.stdout.write(json.dumps({"tauri_icons_sha256": build_tauri_icon_set(out_dir)}, indent=2, sort_keys=True) + "\n")
             return 0
         res = build_macos_verifier_app_bundle(output_dir=out_dir, compile_binary=compile_bin, require_compiled=req_compiled, workspace_root=ws)
-    except (ValueError, RuntimeError, PermissionError, OSError) as exc:
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         sys.stderr.write(json.dumps({"error": str(exc)}) + "\n")
         return 2
     sys.stdout.write(json.dumps(res, indent=2, sort_keys=True) + "\n")

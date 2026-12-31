@@ -37,7 +37,7 @@ _LOCK_STATE = threading.local()
 BINDER_LOCK_NAME = ".binder_synthesis.lock"
 
 @contextlib.contextmanager
-def binder_synthesis_lock(workspace_root: Path, base_dir: Path) -> Iterator[None]:
+def binder_synthesis_lock(workspace_root: Path, base_dir: Path, *, timeout_sec: float | None = 30.0) -> Iterator[None]:
     """Only the outermost call per thread opens and locks the file descriptor."""
     with _SYNTHESIS_LOCK, contextlib.ExitStack() as held:
         depths: dict[str, int] = _LOCK_STATE.__dict__.setdefault("depths", {})
@@ -46,7 +46,7 @@ def binder_synthesis_lock(workspace_root: Path, base_dir: Path) -> Iterator[None
         depth = depths.get(key, 0)
         if depth == 0:
             held.enter_context(local_state_directory(workspace_root, lock_file))
-            held.enter_context(exclusive_file_lock(lock_file, timeout_sec=None))
+            held.enter_context(exclusive_file_lock(lock_file, timeout_sec=timeout_sec))
         depths[key] = depth + 1
         try:
             yield

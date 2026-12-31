@@ -132,7 +132,10 @@ def build_firefox_manifest(workspace_root: Path | None = None) -> dict[str, Any]
                 "id": f"extension@{slug}.org",
                 "strict_min_version": "140.0",
                 "data_collection_permissions": {"required": ["none"]},
-            }
+            },
+            "gecko_android": {
+                "strict_min_version": "142.0",
+            },
         },
         "content_scripts": [
             {

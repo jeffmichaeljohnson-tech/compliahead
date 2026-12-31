@@ -36,7 +36,7 @@
         <h2 id="extModeStatusHeading" class="section-title">Browser preference</h2>
         <span class="count-chip" id="extComplianceModeBadge">UNSET</span>
       </div>
-      <p class="ext-edu-note" id="extComplianceNotice" hidden role="status" aria-live="polite"></p>
+      <p class="ext-edu-note" id="extComplianceNotice" hidden></p>
       <button type="button" class="btn secondary" id="btnChangeExtMode" aria-controls="extCompliancePrompt" aria-expanded="false">Change preference</button>
     </section>
 
@@ -44,7 +44,7 @@
       <h2 id="hostHeading" class="section-title">Current tab</h2>
       <div class="kv-row">
         <span>Studio</span>
-        <strong id="detectedStudioHost">Local / Non-Studio Tab</strong>
+        <strong id="detectedStudioHost">Protected / Restricted Tab</strong>
       </div>
       <div class="kv-row">
         <span>Media events</span>
@@ -58,7 +58,7 @@
         <span class="count-chip" id="receiptCount">0</span>
       </div>
       <p class="local-only-badge" id="localOnlyBadge">Up to 500 receipts stay in this browser. Downloads record metadata only. A receipt cannot prove ownership.</p>
-      <ul id="receiptList" class="receipt-list" aria-label="Most recent 25 provenance receipts"></ul>
+      <ul id="receiptList" class="receipt-list" tabindex="0" aria-label="Most recent 25 provenance receipts"></ul>
       <p class="status-line" id="popupStatus" role="status" aria-live="polite"></p>
       <div class="button-row">
         <button type="button" class="btn primary" id="btnExportReceipts">Export JSON</button>

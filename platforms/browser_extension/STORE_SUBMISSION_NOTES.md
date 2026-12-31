@@ -64,6 +64,9 @@ The popup reads the most recent 25, exports all saved receipts to JSON or clears
 These limits are enforced in the shipped JavaScript. Each one below is exercised by
 `tests/test_v1_w5_lane4_mv3_and_ci_workflows.py`, which runs the scripts under Node with stubbed browser APIs. Use offline fixtures to exercise both script worlds, sender details and blob downloads in Chrome. Test Firefox separately.
 
+- **Four MAIN-world events.** `CANVAS_TO_BLOB`, `CANVAS_TO_DATA_URL`, `OFFSCREEN_CANVAS_CONVERT_TO_BLOB`, and
+  `MSE_SOURCEBUFFER_APPEND` are hashed in-page (up to 16 MiB for canvas/offscreen exports and 64 KiB for MSE appends)
+  with non-constructible WebIDL method wrappers and cross-realm brand guards; raw pixels and audio frames never leave page memory.
 - **One message type.** The service worker accepts only `COMPLIAHEAD_PROVENANCE_EVENT`, the type the shipped content
   script sends; earlier type names are ignored.
 

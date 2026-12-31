@@ -118,6 +118,25 @@ def validate_onboarding_draft(raw: Any) -> tuple[dict[str, Any] | None, str]:
     return out, ""
 
 
+def _map_post_error(
+    studio: "CommandCenterStudio",
+    exc: BaseException,
+    prefix: str,
+    *,
+    value_code: int = 400,
+    io_code: int = 503,
+    include_type: bool = False,
+) -> tuple[int, dict[str, str], bytes]:
+    suffix = f":{type(exc).__name__}" if include_type else ""
+    if isinstance(exc, FileLockTimeout):
+        return studio._safe_json({"error": f"{prefix}_LOCK_TIMEOUT{suffix}"}, 503)
+    if isinstance(exc, PermissionError):
+        return studio._safe_json({"error": f"{prefix}_FORBIDDEN{suffix}"}, 403)
+    if isinstance(exc, ValueError):
+        return studio._safe_json({"error": f"{prefix}_UNAVAILABLE{suffix}"}, value_code)
+    return studio._safe_json({"error": f"{prefix}_UNAVAILABLE{suffix}"}, io_code)
+
+
 def dispatch_autopilot_detail_get(
     studio: "CommandCenterStudio", route: str, qs: dict[str, list[str]]
 ) -> tuple[int, dict[str, str], bytes] | None:
@@ -130,6 +149,8 @@ def dispatch_autopilot_detail_get(
         except ScanUnavailable as error:
             mismatch = route.endswith("/deliverable") and item_id == error.changed_report
             return studio._safe_json({"error": str(error), **({"digest_matches_manifest": False} if mismatch else {})}, 409)
+        except (FileLockTimeout, PermissionError, OSError) as exc:
+            return _map_post_error(studio, exc, "BINDER", include_type=True)
         return studio._safe_json(body, code)
     from apps.command_center.onboarding_bootstrap_bridge import dispatch_bridge_get
     if (bridged := dispatch_bridge_get(studio, route, qs)) is not None:
@@ -186,12 +207,8 @@ def dispatch_autopilot_detail_post(
         try:
             with studio_binder(ws) as (organizer, _):
                 result = organizer.apply_current_drafts()
-        except FileLockTimeout:
-            return studio._safe_json({"error": "DRAFTS_LOCK_TIMEOUT"}, 503)
-        except PermissionError:
-            return studio._safe_json({"error": "DRAFTS_FORBIDDEN"}, 403)
-        except (OSError, ValueError):
-            return studio._safe_json({"error": "DRAFTS_UNAVAILABLE"}, 409)
+        except (OSError, ValueError) as exc:
+            return _map_post_error(studio, exc, "DRAFTS", value_code=409, io_code=503)
         return studio._safe_json({"ok": True, **result})
 
     if route == "/api/autopilot/check-folder":
@@ -200,14 +217,8 @@ def dispatch_autopilot_detail_post(
             if not folders:
                 raise ValueError("Empty folder")
             check_scan_folders(ws, folders)
-        except FileLockTimeout:
-            return studio._safe_json({"error": "FOLDER_LOCK_TIMEOUT"}, 503)
-        except PermissionError:
-            return studio._safe_json({"error": "FOLDER_FORBIDDEN"}, 403)
-        except ValueError:
-            return studio._safe_json({"error": "FOLDER_UNAVAILABLE"}, 400)
-        except OSError:
-            return studio._safe_json({"error": "FOLDER_UNAVAILABLE"}, 503)
+        except (OSError, ValueError) as exc:
+            return _map_post_error(studio, exc, "FOLDER", value_code=400, io_code=503)
         return studio._safe_json({"folder": folders[0]})
 
     if route == "/api/autopilot/background":
@@ -220,6 +231,8 @@ def dispatch_autopilot_detail_post(
                                               str(payload.get("expected_sha256", "")))
         except ScanUnavailable as error:
             return studio._safe_json({"error": str(error)}, 409)
+        except (FileLockTimeout, PermissionError, OSError) as exc:
+            return _map_post_error(studio, exc, "APPLY_FIX", include_type=True)
         return studio._safe_json(body, code)
     if route in ("/api/autopilot/oss-notices/preview", "/api/autopilot/oss-notices/apply"):
         from apps.autopilot.oss_notice_applier import dispatch_oss_notices_post
@@ -235,10 +248,8 @@ def dispatch_autopilot_detail_post(
                 persist_autopilot_state(ws, state)
                 worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=False)
                 return studio._safe_json({"ok": True, "service": state, "worker": worker.status_dict()})
-        except PermissionError as exc:
-            return studio._safe_json({"error": f"CPU_MODE_FORBIDDEN:{type(exc).__name__}"}, 403)
         except OSError as exc:
-            return studio._safe_json({"error": f"CPU_MODE_UNAVAILABLE:{type(exc).__name__}"}, 503)
+            return _map_post_error(studio, exc, "CPU_MODE", include_type=True)
     if route == "/api/autopilot/onboarding-state":
         draft, err = validate_onboarding_draft(payload.get("state"))
         if draft is None:
@@ -251,12 +262,8 @@ def dispatch_autopilot_detail_post(
             merged = merge_and_save_onboarding_draft(ws, draft)
         except StaleLevel:
             return studio._safe_json({"error": "LEVEL_CHANGED"}, 409)
-        except FileLockTimeout as exc:
-            return studio._safe_json({"error": f"ONBOARDING_STATE_LOCK_TIMEOUT:{type(exc).__name__}"}, 503)
-        except PermissionError as exc:
-            return studio._safe_json({"error": f"ONBOARDING_STATE_FORBIDDEN:{type(exc).__name__}"}, 403)
         except OSError as exc:
-            return studio._safe_json({"error": f"ONBOARDING_STATE_UNAVAILABLE:{type(exc).__name__}"}, 503)
+            return _map_post_error(studio, exc, "ONBOARDING_STATE", include_type=True)
         return studio._safe_json({"ok": True, "onboarding_state": merged})
     return None
 

@@ -10,6 +10,7 @@
   const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
   const ALLOWED_PLANE1_EVENTS = new Set([
     "CANVAS_TO_BLOB",
+    "CANVAS_TO_DATA_URL",
     "OFFSCREEN_CANVAS_CONVERT_TO_BLOB",
     "MSE_SOURCEBUFFER_APPEND",
   ]);
@@ -60,6 +61,11 @@
     return Boolean(ev && win && ev.source === win && isHttpsWindow(win) && ev.origin === win.location.origin);
   }
 
+  function normalizeByteLen(val) {
+    const len = Number(val || 0);
+    return Number.isFinite(len) && len >= 0 ? Math.floor(len) : 0;
+  }
+
   // Returns the hash-only fields of a MAIN-world message, or null if it is oversized or malformed.
   function sanitizePagePayload(data) {
     if (!data || typeof data !== "object" || data.__compliahead_plane1__ !== true) {
@@ -70,11 +76,10 @@
     }
     const eventType = typeof data.event_type === "string" ? data.event_type : "";
     const sha = typeof data.sha256_hex === "string" ? data.sha256_hex : "";
-    const len = Number(data.byte_length || 0);
     if (!ALLOWED_PLANE1_EVENTS.has(eventType) || !SHA256_HEX_RE.test(sha)) {
       return null;
     }
-    return { event_type: eventType, sha256_hex: sha.toLowerCase(), byte_length: Number.isFinite(len) && len >= 0 ? Math.floor(len) : 0 };
+    return { event_type: eventType, sha256_hex: sha.toLowerCase(), byte_length: normalizeByteLen(data.byte_length) };
   }
 
   // Builds the runtime message; only the page origin is sent, never the full URL with its path or query.
@@ -87,7 +92,7 @@
       event_type: eventType,
       origin: String(origin || "").slice(0, 256),
       sha256_hex: String(sha256Hex).toLowerCase(),
-      byte_length: Number.isFinite(byteLen) && byteLen >= 0 ? Math.floor(byteLen) : 0,
+      byte_length: normalizeByteLen(byteLen),
     };
     return serializedLength(msg) <= MAX_MESSAGE_CHARS ? msg : null;
   }
@@ -130,7 +135,14 @@
     const pageBucket = createTokenBucket(maxEventsPerSec, maxEventsPerSec, nowFn);
 
     win.addEventListener("message", (ev) => {
-      if (!isTrustedPageMessage(ev, win) || !pageBucket.tryTake()) {
+      if (!isTrustedPageMessage(ev, win) || ev.isTrusted === false || win.location.origin === "null") {
+        return;
+      }
+      // Ignore normal page postMessage traffic before spending a token so sites cannot starve provenance receipts.
+      if (!ev.data || typeof ev.data !== "object" || ev.data.__compliahead_plane1__ !== true) {
+        return;
+      }
+      if (!pageBucket.tryTake()) {
         return;
       }
       const payload = sanitizePagePayload(ev.data);

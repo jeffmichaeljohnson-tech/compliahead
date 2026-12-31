@@ -11,6 +11,7 @@ import difflib
 import hashlib
 import json
 import re
+import sqlite3
 import time
 from pathlib import Path
 from typing import Any
@@ -42,8 +43,9 @@ def _load_staged_manifest(ws: Path) -> dict[str, Any] | None:
         if not mp.is_file():
             return None
         doc = json.loads(read_regular_file_bytes(mp, boundary=ws, single_link=True, max_bytes=2 * 1024 * 1024).decode("utf-8"))
-        return doc if isinstance(doc, dict) and isinstance(doc.get("entries"), list) else None
-    except (OSError, PermissionError, ValueError):
+        entries = doc.get("entries") if isinstance(doc, dict) else None
+        return doc if isinstance(entries, list) and all(isinstance(e, dict) for e in entries) else None
+    except (OSError, ValueError):
         return None
 
 
@@ -51,13 +53,31 @@ def _is_safe_target(target_rel: str) -> bool:
     return bool(_SAFE_TARGET_RE.fullmatch(target_rel)) and ".." not in target_rel
 
 
-def preview_oss_notices(workspace_root: Path, *, commercial: bool | None = None) -> tuple[int, dict[str, Any]]:
-    """Stage fresh OSS notices and return dual-CAS preview diffs without modifying project files."""
+def _resolve_workspace(workspace_root: Path) -> Path:
     raw_ws = Path(workspace_root)
     verify_no_symlink_ancestors(raw_ws)
     ws = raw_ws.resolve()
-    comm = resolve_workspace_commercial_flag(ws) if commercial is None else bool(commercial)
+    if not ws.is_dir():
+        raise ValueError("WORKSPACE_NOT_DIRECTORY")
+    return ws
+
+
+def _verify_inventory_match(ws: Path, comm: bool, expected_sha: str, manifest_sha: str | None = None) -> tuple[int, dict[str, Any]] | None:
+    inv = scan_oss_license_inventory(ws, commercial=comm)
+    if inv.get("coverage_cap_exceeded"):
+        return 409, {"error": "OSS_COVERAGE_CAP_EXCEEDED"}
+    if inv.get("case_collisions"):
+        return 409, {"error": "OSS_CASE_COLLISION"}
+    if inv["source_inputs_sha256"] != expected_sha or (manifest_sha is not None and manifest_sha != expected_sha):
+        return 409, {"error": "SOURCE_INPUTS_CHANGED_SINCE_PREVIEW"}
+    return None
+
+
+def preview_oss_notices(workspace_root: Path, *, commercial: bool | None = None) -> tuple[int, dict[str, Any]]:
+    """Stage fresh OSS notices and return dual-CAS preview diffs without modifying project files."""
+    ws = _resolve_workspace(workspace_root)
     with binder_synthesis_lock(ws, _autopilot_dir(ws)):
+        comm = resolve_workspace_commercial_flag(ws) if commercial is None else bool(commercial)
         manifest = stage_oss_notices(ws, commercial=comm)
         diffs: list[dict[str, Any]] = []
         stage_root = ws / STAGED_SUBDIR
@@ -72,7 +92,7 @@ def preview_oss_notices(workspace_root: Path, *, commercial: bool | None = None)
                 verify_no_symlink_ancestors(tp, boundary=ws)
                 if tp.is_file():
                     base_txt = read_regular_file_bytes(tp, boundary=ws, single_link=True, max_bytes=1024 * 1024).decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-            except (OSError, PermissionError, ValueError):
+            except (OSError, ValueError):
                 return 400, {"error": f"UNREADABLE_OR_SYMLINK_TARGET:{tty_visible_text(target_rel)}"}
             diff_lines = list(difflib.unified_diff(
                 base_txt.splitlines(), staged_txt.splitlines(),
@@ -92,9 +112,7 @@ def preview_oss_notices(workspace_root: Path, *, commercial: bool | None = None)
 
 
 def _status_readonly(workspace_root: Path, *, commercial: bool | None = None) -> tuple[int, dict[str, Any]]:
-    raw_ws = Path(workspace_root)
-    verify_no_symlink_ancestors(raw_ws)
-    ws = raw_ws.resolve()
+    ws = _resolve_workspace(workspace_root)
     comm = resolve_workspace_commercial_flag(ws) if commercial is None else bool(commercial)
     inv = scan_oss_license_inventory(ws, commercial=comm)
     arts = render_oss_notice_artifacts(inv)
@@ -109,27 +127,20 @@ def apply_oss_notices(
     expected_bases: dict[str, str], ticket_id: str = "", commercial: bool | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Apply staged OSS notices atomically with dual-CAS, rollback, and single-use step-up verification."""
-    raw_ws = Path(workspace_root)
-    verify_no_symlink_ancestors(raw_ws)
-    ws = raw_ws.resolve()
+    ws = _resolve_workspace(workspace_root)
     if not _HEX64_RE.fullmatch(expected_staged_bundle_sha256 or "") or not _HEX64_RE.fullmatch(expected_source_inputs_sha256 or ""):
         return 400, {"error": "DUAL_CAS_SHA256_REQUIRED"}
     if not isinstance(expected_bases, dict):
         return 400, {"error": "INVALID_EXPECTED_BASES"}
-    comm = resolve_workspace_commercial_flag(ws) if commercial is None else bool(commercial)
     with binder_synthesis_lock(ws, _autopilot_dir(ws)):
+        comm = resolve_workspace_commercial_flag(ws) if commercial is None else bool(commercial)
         manifest = _load_staged_manifest(ws)
         if manifest is None:
             return 409, {"error": "STAGED_OSS_NOTICES_MISSING"}
         if manifest.get("staged_bundle_sha256") != expected_staged_bundle_sha256:
             return 409, {"error": "STAGED_BUNDLE_CHANGED_SINCE_PREVIEW"}
-        fresh_inv = scan_oss_license_inventory(ws, commercial=comm)
-        if fresh_inv.get("coverage_cap_exceeded"):
-            return 409, {"error": "OSS_COVERAGE_CAP_EXCEEDED"}
-        if fresh_inv.get("case_collisions"):
-            return 409, {"error": "OSS_CASE_COLLISION"}
-        if fresh_inv["source_inputs_sha256"] != expected_source_inputs_sha256 or manifest.get("source_inputs_sha256") != expected_source_inputs_sha256:
-            return 409, {"error": "SOURCE_INPUTS_CHANGED_SINCE_PREVIEW"}
+        if (inv_err := _verify_inventory_match(ws, comm, expected_source_inputs_sha256, str(manifest.get("source_inputs_sha256", "")))) is not None:
+            return inv_err
         entries = manifest["entries"]
         recomputed = hashlib.sha256(json.dumps([(e.get("target_rel"), e.get("staged_sha256")) for e in entries], sort_keys=True).encode("utf-8")).hexdigest()
         if recomputed != expected_staged_bundle_sha256:
@@ -139,7 +150,10 @@ def apply_oss_notices(
             trel, sfile = str(entry.get("target_rel", "")), str(entry.get("stage_file", ""))
             if not _is_safe_target(trel) or not _SAFE_STAGE_FILE_RE.fullmatch(sfile):
                 return 400, {"error": f"INVALID_NOTICE_TARGET:{tty_visible_text(trel)}"}
-            if expected_bases.get(trel, "") != canonical_lf_sha256(ws / trel, ws):
+            cur_base = canonical_lf_sha256(ws / trel, ws)
+            if cur_base == "UNREADABLE_OR_SYMLINK":
+                return 409, {"error": "TARGET_UNREADABLE_OR_SYMLINK", "target_rel": trel}
+            if expected_bases.get(trel, "") != cur_base:
                 return 409, {"error": "TARGET_CHANGED_SINCE_PREVIEW", "target_rel": trel}
         ledger = PersistentWormLedgerFIM(ws)
         diff_sha = hashlib.sha256(f"oss:notices:apply|{expected_staged_bundle_sha256}|{expected_source_inputs_sha256}".encode("utf-8")).hexdigest()
@@ -148,14 +162,16 @@ def apply_oss_notices(
         except PermissionError as exc:
             return 403, {"error": str(exc)}
         # Phase 1: re-verify freshness, read & validate all staged payloads and existing bases before any write.
-        recheck_inv = scan_oss_license_inventory(ws, commercial=comm)
-        if recheck_inv.get("coverage_cap_exceeded") or recheck_inv.get("case_collisions") or recheck_inv["source_inputs_sha256"] != expected_source_inputs_sha256:
-            return 409, {"error": "SOURCE_INPUTS_CHANGED_SINCE_PREVIEW"}
+        if (inv_err := _verify_inventory_match(ws, comm, expected_source_inputs_sha256)) is not None:
+            return inv_err
         plan: list[tuple[str, bytes, bytes | None]] = []
         for entry in entries:
             trel = str(entry["target_rel"])
             dest = ws / trel
-            if expected_bases.get(trel, "") != canonical_lf_sha256(dest, ws):
+            cur_base = canonical_lf_sha256(dest, ws)
+            if cur_base == "UNREADABLE_OR_SYMLINK":
+                return 409, {"error": "TARGET_UNREADABLE_OR_SYMLINK", "target_rel": trel}
+            if expected_bases.get(trel, "") != cur_base:
                 return 409, {"error": "TARGET_CHANGED_SINCE_PREVIEW", "target_rel": trel}
             staged_bytes = read_regular_file_bytes(stage_root / entry["stage_file"], boundary=ws, single_link=True, max_bytes=1024 * 1024)
             if hashlib.sha256(staged_bytes).hexdigest() != entry["staged_sha256"]:
@@ -183,7 +199,7 @@ def apply_oss_notices(
                         (ws / trel).unlink(missing_ok=True)
                     else:
                         write_regular_file_atomic(ws / trel, old_bytes, root_boundary=ws)
-                except (OSError, PermissionError):
+                except OSError:
                     pass
             if isinstance(exc, PermissionError):
                 return 403, {"error": str(exc)}
@@ -209,24 +225,20 @@ def cli_run_notices(argv: list[str] | None = None, workspace_root: Path | None =
     try:
         if args.action == "status":
             code, body = _status_readonly(ws)
-            print(json.dumps(body, indent=2, sort_keys=True))
-            return 0 if code == 200 else 2
-        if args.action == "preview":
+        elif args.action == "preview":
             code, body = preview_oss_notices(ws)
-            print(json.dumps(body, indent=2, sort_keys=True))
-            return 0 if code == 200 else 2
-        try:
-            bases = json.loads(args.bases_json) if args.bases_json else {}
-        except ValueError:
-            bases = None
-        if not isinstance(bases, dict):
-            print(json.dumps({"error": "INVALID_BASES_JSON"}, indent=2))
-            return 2
-        code, body = apply_oss_notices(ws, expected_staged_bundle_sha256=args.bundle_sha256,
-                                       expected_source_inputs_sha256=args.source_sha256, expected_bases=bases, ticket_id=args.ticket)
-    except (PermissionError, FileLockTimeout, OSError, ValueError) as exc:
-        print(json.dumps({"error": f"{type(exc).__name__}:{exc}"}, indent=2, sort_keys=True))
-        return 2
+        else:
+            try:
+                bases = json.loads(args.bases_json) if args.bases_json else {}
+            except ValueError:
+                bases = None
+            if not isinstance(bases, dict):
+                code, body = 400, {"error": "INVALID_BASES_JSON"}
+            else:
+                code, body = apply_oss_notices(ws, expected_staged_bundle_sha256=args.bundle_sha256,
+                                               expected_source_inputs_sha256=args.source_sha256, expected_bases=bases, ticket_id=args.ticket)
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        code, body = 500, {"error": f"{type(exc).__name__}:{exc}"}
     print(json.dumps(body, indent=2, sort_keys=True))
     return 0 if code == 200 else 2
 
@@ -238,7 +250,7 @@ def _run_post_action(studio: Any, action: Any) -> Any:
         return studio._safe_json({"error": f"OSS_NOTICES_FORBIDDEN:{type(exc).__name__}"}, 403)
     except FileLockTimeout as exc:
         return studio._safe_json({"error": f"OSS_NOTICES_LOCK_TIMEOUT:{type(exc).__name__}"}, 503)
-    except OSError as exc:
+    except (OSError, sqlite3.Error, RuntimeError) as exc:
         return studio._safe_json({"error": f"OSS_NOTICES_UNAVAILABLE:{type(exc).__name__}"}, 503)
     except ValueError as exc:
         return studio._safe_json({"error": f"OSS_NOTICES_INVALID:{type(exc).__name__}"}, 400)
