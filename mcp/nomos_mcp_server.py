@@ -234,9 +234,9 @@ def handle_jsonrpc_request(req: Any, workspace_root: Path | None = None) -> dict
             args, param_err = validate_strict_args(params, **spec)
             if args is None:
                 return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": param_err}}
-            if t_name in READ_ONLY_TOOLS:
-                payload = _run_read_only_tool(t_name, args, root)
-                refused = t_name == "compliahead_verify_binder" and payload.get("ok") is False  # a refused binder request is a tool error
+            if canon in READ_ONLY_TOOLS:
+                payload = _run_read_only_tool(canon, args, root)
+                refused = canon == "compliahead_verify_binder" and payload.get("ok") is False  # a refused binder request is a tool error
                 return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result(payload, is_error=refused)}
             if canon == "compliahead_list_pending_tickets" and not os.path.lexists(Path(os.path.realpath(root)) / ".nomos42_data"):
                 return {"jsonrpc": "2.0", "id": req_id, "result": _tool_result({"pending_tickets": []}, is_error=False)}

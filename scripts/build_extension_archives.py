@@ -7,7 +7,7 @@ Deterministic, regular-file-only extension packager dynamically bound to `govern
 
 from __future__ import annotations
 
-import base64, hashlib, html, json, re, sys, urllib.parse, zipfile
+import base64, hashlib, html, json, os, re, stat, sys, urllib.parse, zipfile
 from pathlib import Path
 from typing import Any
 
@@ -63,17 +63,27 @@ def mv3_manifest_icon_rels(manifest: dict[str, Any]) -> list[str]:
     return sorted({str(rel) for icon_map in maps if isinstance(icon_map, dict) for rel in icon_map.values()})
 
 
+def _clean_rel_map(workspace_root: Path, rel_dir: str) -> dict[str, Path]:
+    base = workspace_root / rel_dir
+    return {fp.relative_to(base).as_posix(): fp for fp in collect_clean_runtime_files(workspace_root, (rel_dir,))}
+
+
 def _write_root_legal_notices(zf: zipfile.ZipFile, workspace_root: Path, prefix: str = "", skip: set[str] | None = None) -> None:
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
-        if (workspace_root / name).is_file() and (skip is None or name not in skip):
-            write_repro_zip_entry(zf, f"{prefix}{name}", (workspace_root / name).read_bytes())
+        if skip is not None and name in skip:
+            continue
+        p = workspace_root / name
+        if os.path.lexists(p):
+            if p.is_symlink():
+                raise PermissionError(f"Refusing to bundle symlink: {p}")
+            if stat.S_ISREG(p.lstat().st_mode):
+                write_repro_zip_entry(zf, f"{prefix}{name}", p.read_bytes())
 
 
 def build_browser_mv3_archives(workspace_root: Path, dist_dir: Path) -> dict[str, Any]:
     """Build deterministic Chrome Web Store and Firefox AMO MV3 `.zip` bundles."""
     slug, version, _ = _brand_slug_ver_display(workspace_root)
-    clean_files = collect_clean_runtime_files(workspace_root, ("platforms/browser_extension",))
-    by_rel = {fp.relative_to(workspace_root / "platforms" / "browser_extension").as_posix(): fp for fp in clean_files}
+    by_rel = _clean_rel_map(workspace_root, "platforms/browser_extension")
     out: dict[str, Any] = {}
     for target, manifest_file in (("chrome", "manifest.chrome.json"), ("firefox", "manifest.firefox.json")):
         if manifest_file not in by_rel:
@@ -162,13 +172,14 @@ def build_vsix(workspace_root: Path, dist_dir: Path, *, marketplace: bool = Fals
 def build_ide_and_raycast_archives(workspace_root: Path, dist_dir: Path) -> dict[str, Any]:
     slug, version, _ = _brand_slug_ver_display(workspace_root)
     vsix_path = build_vsix(workspace_root, dist_dir)
-    rc_root = workspace_root / "platforms" / "raycast_extension"
-    rc_files = collect_clean_runtime_files(workspace_root, ("platforms/raycast_extension",))
+    rc_map = _clean_rel_map(workspace_root, "platforms/raycast_extension")
+    if "LICENSE" not in rc_map:
+        raise FileNotFoundError("Missing Raycast MIT LICENSE: platforms/raycast_extension/LICENSE")
     rc_zip_path = dist_dir / f"{slug}-raycast-{version}.zip"
     with atomic_archive_path(rc_zip_path) as tmp_rc, zipfile.ZipFile(tmp_rc, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for fp in rc_files:
-            write_repro_zip_entry(zf, fp.relative_to(rc_root).as_posix(), fp.read_bytes())
-        _write_root_legal_notices(zf, workspace_root, skip={fp.relative_to(rc_root).as_posix() for fp in rc_files})
+        for rel, fp in sorted(rc_map.items()):
+            write_repro_zip_entry(zf, rel, fp.read_bytes())
+        _write_root_legal_notices(zf, workspace_root, skip=set(rc_map))
     return {
         "vscode_vsix_path": str(vsix_path), "vscode_vsix_sha256": hashlib.sha256(vsix_path.read_bytes()).hexdigest(),
         "raycast_zip_path": str(rc_zip_path), "raycast_zip_sha256": hashlib.sha256(rc_zip_path.read_bytes()).hexdigest(),
@@ -235,9 +246,8 @@ def _raycast_tsx_shim(rel_js: str) -> bytes:
 def build_raycast_store_submission_bundle(workspace_root: Path, dist_dir: Path) -> dict[str, Any]:
     """Build a deterministic Raycast Store submission `.zip`: TypeScript `.tsx` entry points over the unchanged `src/**/*.js`."""
     slug, version, _ = _brand_slug_ver_display(workspace_root)
-    rc_root = workspace_root / "platforms" / "raycast_extension"
-    by_rel = {fp.relative_to(rc_root).as_posix(): fp for fp in collect_clean_runtime_files(workspace_root, ("platforms/raycast_extension",))}
-    for req in ("package.json", "tsconfig.json", "raycast-env.d.ts", "README.md", "CHANGELOG.md", "assets/icon.png"):
+    by_rel = _clean_rel_map(workspace_root, "platforms/raycast_extension")
+    for req in ("package.json", "tsconfig.json", "raycast-env.d.ts", "README.md", "CHANGELOG.md", "LICENSE", "assets/icon.png"):
         if req not in by_rel:
             raise FileNotFoundError(f"Missing Raycast Store file: {req}")
     pkg = json.loads(by_rel["package.json"].read_text(encoding="utf-8"))
@@ -271,8 +281,7 @@ def build_raycast_store_submission_bundle(workspace_root: Path, dist_dir: Path) 
 
 def _build_plugin_dir_archive(workspace_root: Path, dist_dir: Path, rel_dir: str, label: str, required: tuple[str, ...], *, keep_init: bool = False) -> dict[str, Any]:
     slug, version, _ = _brand_slug_ver_display(workspace_root)
-    plugin_root = workspace_root / rel_dir
-    by_rel = {fp.relative_to(plugin_root).as_posix(): fp for fp in collect_clean_runtime_files(workspace_root, (rel_dir,))}
+    by_rel = _clean_rel_map(workspace_root, rel_dir)
     if not keep_init:
         by_rel.pop("__init__.py", None)
     for req in required:

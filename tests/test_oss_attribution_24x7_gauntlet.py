@@ -9,6 +9,7 @@ step-up apply, case collisions, Windows reserved names, macOS TCC EPERM, and SPD
 from __future__ import annotations
 
 import errno
+import hashlib
 import io
 import json
 import os
@@ -17,8 +18,10 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -27,19 +30,22 @@ if str(REPO_ROOT) not in sys.path:
 
 from apps.autopilot.background_status import run_daemon
 from apps.autopilot.binder_organizer import AutopilotBackgroundWorker
-from apps.autopilot.oss_notice_applier import apply_oss_notices, preview_oss_notices
+from apps.autopilot.oss_notice_applier import apply_oss_notices, cli_run_notices, preview_oss_notices
 from apps.autopilot.oss_notice_synthesizer import MANIFEST_NAME, STAGED_SUBDIR, evaluate_oss_attribution_blocker, stage_oss_notices
 from apps.autopilot.oss_staging_watcher import QuiescenceTracker, validate_staging_intake_root
+from bootstrap.compliance_modes import is_shield_floor_reason
 from bootstrap.project_installer import bootstrap_project
 from bootstrap.publish_gate import evaluate_project_publish_readiness
 from bootstrap.schema_valid_exporters import (
     export_oscal_1_1_2, export_spdx_3_0_1, validate_oscal_1_1_2_structure, validate_spdx_3_0_1_structure,
 )
+from engine import ScanContext
+from engine.domains.supply_chain_and_code_engine import check_spdx_license, evaluate as eval_s2, scan_secrets, scan_unsafe_deserialization
 from engine.integrity_ledger import PersistentWormLedgerFIM
-from shields.oss_license_inventory import scan_oss_license_inventory
+from shields.oss_license_inventory import _canonical_slug, scan_oss_license_inventory
 from shields.spdx_expression_ast import (
     AMBIGUOUS_NEEDS_COUNSEL, PERMISSIVE_ATTRIBUTION, RESTRICTED_BLOCKED,
-    UNLICENSED_OR_CUSTOM_HOLD, WEAK_COPYLEFT_REVIEW, evaluate_spdx_expression,
+    UNLICENSED_OR_CUSTOM_HOLD, WEAK_COPYLEFT_REVIEW, evaluate_spdx_expression, identify_license_text,
 )
 
 MIT_TEXT = (
@@ -77,13 +83,30 @@ def _bootstrap(ws: Path) -> None:
 
 
 def _approve_apply_ticket(ws: Path, bundle_sha: str, source_sha: str) -> str:
-    import hashlib
     ledger = PersistentWormLedgerFIM(ws)
     diff_sha = hashlib.sha256(f"oss:notices:apply|{bundle_sha}|{source_sha}".encode("utf-8")).hexdigest()
     tkt = ledger.spool_stepup_ticket("Apply OSS notices", diff_sha, "apply-oss-notices")
     time.sleep(1.55)
     ledger.approve_stepup_ticket(tkt, "apply-oss-notices", dwell_ms=1550.0)
     return tkt
+
+
+def _preview_with_bases(ws: Path) -> tuple[dict, dict[str, str]]:
+    code, prev = preview_oss_notices(ws)
+    assert code == 200, prev
+    return prev, {f["target_rel"]: f["base_workspace_sha256"] for f in prev["files"]}
+
+
+def _approve_and_apply(ws: Path, prev: dict, bases: dict[str, str] | None = None, *, ticket_id: str | None = None) -> tuple[int, dict]:
+    b = bases if bases is not None else {f["target_rel"]: f["base_workspace_sha256"] for f in prev["files"]}
+    tkt = ticket_id if ticket_id is not None else _approve_apply_ticket(ws, prev["staged_bundle_sha256"], prev["source_inputs_sha256"])
+    return apply_oss_notices(
+        ws,
+        expected_staged_bundle_sha256=prev["staged_bundle_sha256"],
+        expected_source_inputs_sha256=prev["source_inputs_sha256"],
+        expected_bases=b,
+        ticket_id=tkt,
+    )
 
 
 def _write_pkg(ws: Path, rel: str, *, pkg_json: dict | None = None, license_text: str | None = None,
@@ -130,17 +153,8 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
         self.assertFalse(blocked["allowed"], blocked)
         self.assertTrue(any("GATE_5_MISSING_OSS_ATTRIBUTION" in r for r in blocked["blocking_reasons"]), blocked)
 
-        code, prev = preview_oss_notices(self.ws)
-        self.assertEqual(code, 200, prev)
-        bases = {f["target_rel"]: f["base_workspace_sha256"] for f in prev["files"]}
-        tkt = _approve_apply_ticket(self.ws, prev["staged_bundle_sha256"], prev["source_inputs_sha256"])
-        code_a, applied = apply_oss_notices(
-            self.ws,
-            expected_staged_bundle_sha256=prev["staged_bundle_sha256"],
-            expected_source_inputs_sha256=prev["source_inputs_sha256"],
-            expected_bases=bases,
-            ticket_id=tkt,
-        )
+        prev, bases = _preview_with_bases(self.ws)
+        code_a, applied = _approve_and_apply(self.ws, prev, bases)
         self.assertEqual(code_a, 200, applied)
         self.assertTrue(applied["fim_reseal_required"])
         notices = (self.ws / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
@@ -268,8 +282,6 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
         self.assertTrue(pkg["skipped_unreadable"], pkg)
         self.assertTrue(any("GATE_5_UNREADABLE_LICENSE_FILE" in r for r in evaluate_oss_attribution_blocker(self.ws, inv)["reasons"]))
         # Supply-chain engine must emit UNVERIFIED_LICENSE_HOMOGLYPH and RESTRICTED_COPYLEFT_LICENSE for BUSL-1.1.
-        from engine.domains.supply_chain_and_code_engine import evaluate as eval_s2
-        from engine import ScanContext
         ctx_h = ScanContext(action_type="CLI_AUDIT", tool_name="scan", target_path="a.py", content_text="SPDX-License-Identifier: G\u0420L-3.0\n", governance_profile="shield")
         self.assertTrue(any(f.code == "UNVERIFIED_LICENSE_HOMOGLYPH" for f in eval_s2(ctx_h, {})))
         ctx_b = ScanContext(action_type="CLI_AUDIT", tool_name="scan", target_path="package.json", content_text='{"license": "BUSL-1.1"}', governance_profile="shield")
@@ -297,33 +309,18 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
         _bootstrap(self.ws)
         _write_pkg(self.ws, "vendor/mit-cas", pkg_json={"name": "mit-cas", "version": "1.0.0", "license": "MIT"}, license_text=MIT_TEXT)
         (self.ws / "THIRD_PARTY_NOTICES.md").write_text("# Human Notice\n", encoding="utf-8")
-        _, prev = preview_oss_notices(self.ws)
-        bases = {f["target_rel"]: f["base_workspace_sha256"] for f in prev["files"]}
+        prev, bases = _preview_with_bases(self.ws)
 
         # Human edits target after preview -> 409 TARGET_CHANGED_SINCE_PREVIEW
         (self.ws / "THIRD_PARTY_NOTICES.md").write_text("# Human Notice\nEdited!\n", encoding="utf-8")
-        tkt_stale = _approve_apply_ticket(self.ws, prev["staged_bundle_sha256"], prev["source_inputs_sha256"])
-        c_stale, b_stale = apply_oss_notices(
-            self.ws,
-            expected_staged_bundle_sha256=prev["staged_bundle_sha256"],
-            expected_source_inputs_sha256=prev["source_inputs_sha256"],
-            expected_bases=bases,
-            ticket_id=tkt_stale,
-        )
+        c_stale, b_stale = _approve_and_apply(self.ws, prev, bases)
         self.assertEqual(c_stale, 409, b_stale)
         self.assertEqual(b_stale["error"], "TARGET_CHANGED_SINCE_PREVIEW")
 
         # Fresh preview + apply succeeds & writes backup, then replay is blocked.
-        _, prev2 = preview_oss_notices(self.ws)
-        bases2 = {f["target_rel"]: f["base_workspace_sha256"] for f in prev2["files"]}
+        prev2, bases2 = _preview_with_bases(self.ws)
         tkt = _approve_apply_ticket(self.ws, prev2["staged_bundle_sha256"], prev2["source_inputs_sha256"])
-        c_ok, b_ok = apply_oss_notices(
-            self.ws,
-            expected_staged_bundle_sha256=prev2["staged_bundle_sha256"],
-            expected_source_inputs_sha256=prev2["source_inputs_sha256"],
-            expected_bases=bases2,
-            ticket_id=tkt,
-        )
+        c_ok, b_ok = _approve_and_apply(self.ws, prev2, bases2, ticket_id=tkt)
         self.assertEqual(c_ok, 200, b_ok)
         backup = self.ws / b_ok["backup_dir"] / "THIRD_PARTY_NOTICES.md"
         self.assertTrue(backup.is_file())
@@ -331,13 +328,7 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
 
         # Replay same single-use ticket -> 403
         bases3 = {f["target_rel"]: f["staged_sha256"] for f in prev2["files"]}
-        c_rep, b_rep = apply_oss_notices(
-            self.ws,
-            expected_staged_bundle_sha256=prev2["staged_bundle_sha256"],
-            expected_source_inputs_sha256=prev2["source_inputs_sha256"],
-            expected_bases=bases3,
-            ticket_id=tkt,
-        )
+        c_rep, b_rep = _approve_and_apply(self.ws, prev2, bases3, ticket_id=tkt)
         self.assertEqual(c_rep, 403, b_rep)
         self.assertIn("REPLAY", b_rep["error"].upper())
 
@@ -346,17 +337,9 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
         _write_pkg(self.ws, "vendor/CON", pkg_json={"name": "CON", "version": "1.0.0", "license": "MIT"}, license_text=MIT_TEXT.replace("\n", "\r\n"))
         inv = scan_oss_license_inventory(self.ws)
         self.assertEqual(inv["packages"][0]["slug"], "pkg-con")
-        _, prev = preview_oss_notices(self.ws)
-        bases = {f["target_rel"]: f["base_workspace_sha256"] for f in prev["files"]}
+        prev, bases = _preview_with_bases(self.ws)
         _bootstrap(self.ws)
-        tkt = _approve_apply_ticket(self.ws, prev["staged_bundle_sha256"], prev["source_inputs_sha256"])
-        c_ok, b_ok = apply_oss_notices(
-            self.ws,
-            expected_staged_bundle_sha256=prev["staged_bundle_sha256"],
-            expected_source_inputs_sha256=prev["source_inputs_sha256"],
-            expected_bases=bases,
-            ticket_id=tkt,
-        )
+        c_ok, b_ok = _approve_and_apply(self.ws, prev, bases)
         self.assertEqual(c_ok, 200, b_ok)
         # Convert written notice to CRLF -> canonical LF equivalence keeps blocker empty.
         tp = self.ws / "THIRD_PARTY_NOTICES.md"
@@ -369,14 +352,11 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
         self.assertTrue(any("GATE_5_OSS_CASE_COLLISION" in r for r in col_blocker["reasons"]), col_blocker)
 
         # Internal '..' in package name must collapse cleanly (never 400 INVALID_NOTICE_TARGET).
-        from shields.oss_license_inventory import _canonical_slug
         self.assertNotIn("..", _canonical_slug("foo..bar"))
-        # Skip mode must NOT bypass unlicensed/conflict/missing-OSS blockers.
-        from bootstrap.compliance_modes import is_shield_floor_reason
-        self.assertTrue(is_shield_floor_reason("GATE_5_MISSING_OSS_ATTRIBUTION: x"))
-        self.assertTrue(is_shield_floor_reason("GATE_5_UNLICENSED_OR_CUSTOM_HOLD: x"))
-        self.assertTrue(is_shield_floor_reason("GATE_5_LICENSE_CONFLICT_OR_AMBIGUOUS: x"))
-        self.assertTrue(is_shield_floor_reason("GATE_5_UNREADABLE_LICENSE_FILE: x"))
+        self.assertFalse(_canonical_slug("a" * 63 + ".txt").endswith("."))
+        # Skip mode must NOT bypass unlicensed/conflict/missing-OSS/Apache §4(b) blockers.
+        for prefix in ("GATE_5_MISSING_OSS_ATTRIBUTION", "GATE_5_UNLICENSED_OR_CUSTOM_HOLD", "GATE_5_LICENSE_CONFLICT_OR_AMBIGUOUS", "GATE_5_UNREADABLE_LICENSE_FILE", "GATE_5_APACHE_MODIFIED_FILES"):
+            self.assertTrue(is_shield_floor_reason(f"{prefix}: x"), prefix)
 
     def test_09_macos_tcc_eperm_graceful_degradation(self) -> None:
         target = self.ws / "downloads_mock"
@@ -387,7 +367,6 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
         self.assertEqual(res["status"], "TCC_ACCESS_DENIED")
         self.assertTrue(res["tcc_denied"])
 
-        from types import SimpleNamespace
         buf = io.StringIO()
         args = SimpleNamespace(id="", cpu_mode="balanced", watch_scope="all_files")
         with mock.patch("apps.autopilot.binder_organizer.get_or_create_background_worker", side_effect=PermissionError(errno.EPERM, "Operation not permitted")):
@@ -404,14 +383,22 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
 
         spdx = export_spdx_3_0_1(self.ws)
         self.assertEqual(validate_spdx_3_0_1_structure(spdx), [], spdx)
+        nodes_by_id = {n["spdxId"]: n for n in spdx["@graph"] if "spdxId" in n}
         pkgs = {n["name"]: n for n in spdx["@graph"] if n.get("type") == "software_Package"}
-        self.assertEqual(pkgs["mit-exp"]["hasDeclaredLicense"], "MIT")
-        self.assertEqual(pkgs["mit-exp"]["hasConcludedLicense"], "MIT")
+        rels = [n for n in spdx["@graph"] if n.get("type") == "Relationship"]
+        def _lic_for(pkg_name: str, rtype: str) -> str:
+            pid = pkgs[pkg_name]["spdxId"]
+            r = next(x for x in rels if x["from"] == pid and x["relationshipType"] == rtype)
+            target = nodes_by_id[r["to"][0]]
+            return "NOASSERTION" if target["type"] == "expandedlicensing_NoAssertionLicense" else target["simplelicensing_licenseExpression"]
+        self.assertEqual(_lic_for("mit-exp", "hasDeclaredLicense"), "MIT")
+        self.assertEqual(_lic_for("mit-exp", "hasConcludedLicense"), "MIT")
         self.assertIn("Copyright (c) 2025 Demo Author", pkgs["mit-exp"]["software_copyrightText"])
-        self.assertEqual(pkgs["conf-exp"]["hasConcludedLicense"], "NOASSERTION")
+        self.assertEqual(_lic_for("conf-exp", "hasConcludedLicense"), "NOASSERTION")
 
         oscal = export_oscal_1_1_2(self.ws)
         self.assertEqual(validate_oscal_1_1_2_structure(oscal), [], oscal)
+        self.assertTrue(oscal["assessment-results"]["back-matter"]["resources"])
         findings = oscal["assessment-results"]["results"][0]["findings"]
         self.assertTrue(all(f["target"]["status"]["state"] == "not-satisfied" for f in findings), findings)
         joined = json.dumps(findings)
@@ -458,6 +445,137 @@ class TestOssAttribution24x7Gauntlet(unittest.TestCase):
         man = json.loads((REPO_ROOT / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual([t["name"] for t in man["tools"]], [t["name"] for t in MCP_TOOLS_SPEC])
         self.assertEqual(len(man["tools"]), 9)
+
+    def test_12_redteam_spdx_mpl2_dos_grammar_and_pem_secrets(self) -> None:
+        mpl_text = (
+            'Mozilla Public License Version 2.0\n1.12. "Secondary Licenses" means either the '
+            "GNU General Public License, Version 2.0, the GNU Lesser General Public License, Version 2.1, "
+            "or the GNU Affero General Public License, Version 3.0.\n"
+        )
+        self.assertEqual(identify_license_text(mpl_text), "MPL-2.0")
+        self.assertEqual(identify_license_text(GPL3_TEXT + " or (at your option) any later version"), "GPL-3.0-or-later")
+        self.assertEqual(identify_license_text("Creative Commons Attribution-NonCommercial-ShareAlike 4.0"), "CC-BY-NC-SA-4.0")
+
+        deep = evaluate_spdx_expression("(" * 300 + "MIT" + ")" * 300)
+        self.assertEqual(deep["reason"], "SPDX_MAX_DEPTH_EXCEEDED")
+        self.assertEqual(evaluate_spdx_expression("DocumentRef-spdx-tool-1.2:LicenseRef-MIT-Style-2")["state"], AMBIGUOUS_NEEDS_COUNSEL)
+        self.assertEqual(evaluate_spdx_expression("DocumentRef-spdx-tool-1.2:LicenseRef-MIT-Style-2")["reason"], "UNKNOWN_SPDX_ID")
+        self.assertEqual(evaluate_spdx_expression("(MIT OR GPL-3.0-only) WITH Classpath-exception-2.0")["reason"], "SPDX_SYNTAX_ERROR")
+        self.assertEqual(evaluate_spdx_expression("MIT+++")["reason"], "SPDX_SYNTAX_ERROR")
+
+        rules = json.loads((REPO_ROOT / "standards" / "domain_rules.json").read_text(encoding="utf-8"))
+        pem = "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIE...\n"
+        self.assertTrue(any(f.code == "HARDCODED_SECRET_DETECTED" for f in scan_secrets(pem, rules)))
+        self.assertTrue(check_spdx_license("MIT AND GPL-3.0-only", rules))
+        self.assertTrue(check_spdx_license("MIT/GPL-3.0", rules))
+        ctx_or = ScanContext(action_type="CLI_AUDIT", tool_name="scan", target_path="package.json", content_text='{"license": "MIT OR GPL-3.0-only"}', governance_profile="shield")
+        self.assertFalse(any(f.code == "RESTRICTED_COPYLEFT_LICENSE" for f in eval_s2(ctx_or, rules)))
+        self.assertTrue(scan_unsafe_deserialization("pickle.load(fh)", rules))
+        self.assertTrue(scan_unsafe_deserialization("from pickle import loads\nloads(x)", rules))
+        self.assertTrue(scan_unsafe_deserialization("const a = torch.load(evil);\nconst b = torch.load(ok, weights_only=True);", rules))
+        self.assertFalse(scan_unsafe_deserialization("yaml.load(data, yaml.SafeLoader)", rules))
+
+    def test_13_redteam_inventory_dual_apache_lockfiles_and_watcher(self) -> None:
+        _write_pkg(self.ws, "vendor/dual-rust", pkg_json={"name": "dual-rust", "version": "1.0.0", "license": "Apache-2.0 OR MIT"},
+                   extra_files={"LICENSE-APACHE": APACHE_TEXT, "LICENSE-MIT": MIT_TEXT})
+        _write_pkg(self.ws, "vendor/ap-sub", pkg_json={"name": "ap-sub", "version": "1.0.0", "license": "Apache-2.0"}, license_text=APACHE_TEXT)
+        sub = self.ws / "vendor/ap-sub/src"
+        sub.mkdir()
+        (sub / "mod.py").write_text("# Modified by Tester\n", encoding="utf-8")
+        (self.ws / "package-lock.json").write_text(json.dumps({"lockfileVersion": 1, "dependencies": {"evil-busl": {"version": "1.0.0", "license": "BUSL-1.1"}}}), encoding="utf-8")
+        (self.ws / "requirements.txt").write_text("uvicorn[standard]==0.30.0\nrequests>=2.31.0\n", encoding="utf-8")
+        inv = scan_oss_license_inventory(self.ws)
+        by_name = {p["name"]: p for p in inv["packages"]}
+        self.assertEqual(by_name["dual-rust"]["conflicts"], [])
+        self.assertTrue(by_name["ap-sub"]["apache_modified_files"])
+        self.assertEqual(by_name["evil-busl"]["state"], RESTRICTED_BLOCKED)
+        self.assertIn("uvicorn", by_name)
+        self.assertIn("requests", by_name)
+        blocker = evaluate_oss_attribution_blocker(self.ws, inv)
+        self.assertTrue(any("GATE_3_FORBIDDEN_LICENSE" in r and "evil-busl" in r for r in blocker["reasons"]), blocker)
+
+        _write_pkg(self.ws, "vendor/bin-lic", pkg_json={"name": "bin-lic", "version": "1.0.0", "license": "MIT"})
+        (self.ws / "vendor/bin-lic/LICENSE").write_bytes(b"MIT\x00\x01\x02")
+        self.assertTrue(any("BINARY_FILE_SKIPPED" in s for p in scan_oss_license_inventory(self.ws)["packages"] if p["name"] == "bin-lic" for s in p["skipped_unreadable"]))
+
+        missing = self.ws / "does_not_exist"
+        tr = QuiescenceTracker(required_stable_polls=2)
+        self.assertFalse(tr.observe(missing)["settled"])
+        self.assertFalse(tr.observe(missing)["settled"])
+        yarn_dir = self.ws / "yarn_ws"
+        yarn_dir.mkdir()
+        (yarn_dir / ".yarn-integrity").write_text("{}", encoding="utf-8")
+        tr2 = QuiescenceTracker(required_stable_polls=2)
+        self.assertFalse(tr2.observe(yarn_dir)["settled"])
+        self.assertTrue(tr2.observe(yarn_dir)["settled"])
+        self.assertEqual(validate_staging_intake_root("")["status"], "EMPTY_PATH")
+
+    def test_14_redteam_applier_rollback_sanitization_routes_and_surfaces(self) -> None:
+        from apps.command_center.autopilot_detail_routes import dispatch_autopilot_detail_post
+        from scripts.build_extension_archives import build_browser_mv3_archives
+        from scripts.build_macos_app_bundle import cli_build_macos_app
+        from scripts.category_b_domain_and_store_preflight import _check_raycast
+
+        _bootstrap(self.ws)
+        _write_pkg(self.ws, "vendor/ansi-lic", pkg_json={"name": "ansi-lic", "version": "1.0.0", "license": "MIT"}, license_text=MIT_TEXT + "\x1b[2J\u202e")
+        # Read-only status must not create staged manifest when absent.
+        status_buf = io.StringIO()
+        with redirect_stdout(status_buf):
+            rc_st = cli_run_notices(["status", "--workspace", str(self.ws)])
+        self.assertEqual(rc_st, 0)
+        self.assertFalse((self.ws / STAGED_SUBDIR / MANIFEST_NAME).exists())
+
+        prev, bases = _preview_with_bases(self.ws)
+        lic_entry = next(e for e in json.loads((self.ws / STAGED_SUBDIR / MANIFEST_NAME).read_text(encoding="utf-8"))["entries"] if e["target_rel"].endswith("/LICENSE.txt"))
+        staged_lic = (self.ws / STAGED_SUBDIR / lic_entry["stage_file"]).read_text(encoding="utf-8")
+        self.assertNotIn("\x1b[", staged_lic)
+        self.assertNotIn("\u202e", staged_lic)
+
+        # Studio route validation: null ticket_id -> 403; non-dict expected_bases -> 400.
+        studio_stub = SimpleNamespace(workspace_root=self.ws, _safe_json=lambda obj, code=200: (code, {}, json.dumps(obj).encode("utf-8")))
+        self.assertEqual(dispatch_autopilot_detail_post(studio_stub, "/api/autopilot/oss-notices/apply", {"ticket_id": None})[0], 403)
+        self.assertEqual(dispatch_autopilot_detail_post(studio_stub, "/api/autopilot/oss-notices/apply", {"ticket_id": "TKT-1", "expected_bases": []})[0], 400)
+
+        # Partial apply rollback when 2nd write fails.
+        orig_write = __import__("apps.autopilot.oss_notice_applier", fromlist=["write_regular_file_atomic"]).write_regular_file_atomic
+        calls = {"n": 0}
+        def _fail_second(*a, **kw):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise OSError("disk full")
+            return orig_write(*a, **kw)
+        with mock.patch("apps.autopilot.oss_notice_applier.write_regular_file_atomic", side_effect=_fail_second):
+            with self.assertRaises(OSError):
+                _approve_and_apply(self.ws, prev, bases)
+        self.assertFalse((self.ws / "THIRD_PARTY_NOTICES.md").exists())
+
+        # macOS CLI rejects symlink --output-dir, empty, and flag-like values.
+        real_out = self.ws / "real_out"
+        real_out.mkdir()
+        sym_out = self.ws / "sym_out"
+        sym_out.symlink_to(real_out)
+        self.assertEqual(cli_build_macos_app(["--manifest-only", "--workspace", str(REPO_ROOT), "--output-dir", str(sym_out)]), 2)
+        self.assertEqual(cli_build_macos_app(["--manifest-only", "--output-dir", ""]), 2)
+        self.assertEqual(cli_build_macos_app(["--manifest-only", "--output-dir", "-h"]), 2)
+
+        # MV3 archive builder rejects symlinked root LICENSE.
+        fake_ws = self.ws / "fake_mv3"
+        (fake_ws / "platforms/browser_extension").mkdir(parents=True)
+        (fake_ws / "governance").mkdir(parents=True)
+        (fake_ws / "governance/brand_tokens.json").write_text((REPO_ROOT / "governance/brand_tokens.json").read_text(encoding="utf-8"), encoding="utf-8")
+        for fn in ("manifest.chrome.json", "manifest.firefox.json"):
+            (fake_ws / "platforms/browser_extension" / fn).write_text(json.dumps({"manifest_version": 3}), encoding="utf-8")
+        (fake_ws / "LICENSE").symlink_to(real_out)
+        with self.assertRaises(PermissionError):
+            build_browser_mv3_archives(fake_ws, real_out)
+
+        # _check_raycast accepts line-wrapped MIT text.
+        wrapped_zip = self.ws / "wrapped_rc.zip"
+        with zipfile.ZipFile(wrapped_zip, "w") as zf:
+            zf.writestr("package.json", json.dumps({"license": "MIT"}))
+            zf.writestr("LICENSE", "MIT License\nPermission is hereby granted, free of\ncharge, to any person.\n")
+        with zipfile.ZipFile(wrapped_zip) as zf:
+            self.assertEqual(_check_raycast(zf, False), [])
 
 
 if __name__ == "__main__":

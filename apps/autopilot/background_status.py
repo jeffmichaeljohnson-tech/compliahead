@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+import errno
 from hashlib import sha256
 import json
 import os
@@ -208,7 +209,7 @@ def options(root, saved, state, runtime):
 def change(root, payload):
     from apps.autopilot.binder_organizer import binder_synthesis_lock, deregister_background_worker
     from bootstrap.runtime_status import installation
-    with _CHANGES, binder_synthesis_lock(root, root / ".nomos42_data" / "autopilot"):
+    with _CHANGES, binder_synthesis_lock(root, service._autopilot_dir(root)):
         state = service.get_autopilot_service_state(root)
         saved = load_saved_autopilot_settings(root)
         choice = options(root, saved, state, installation()[0])
@@ -266,7 +267,7 @@ def run_daemon(ws, raw_ws, args):
                 publish(background_worker_status(ws))
                 time.sleep(2.0)
     except PermissionError as exc:
-        if getattr(exc, "errno", None) in (1, 13):  # errno.EPERM / errno.EACCES (macOS TCC)
+        if getattr(exc, "errno", None) in (errno.EPERM, errno.EACCES):  # macOS TCC
             sys.stdout.write(json.dumps({"ok": False, "status": "TCC_ACCESS_DENIED"}) + "\n")
             return 0
         raise

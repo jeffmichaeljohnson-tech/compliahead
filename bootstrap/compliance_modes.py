@@ -46,22 +46,25 @@ def get_mode_spec(mode: str) -> dict[str, Any]:
 def is_shield_floor_reason(reason: str) -> bool:
     """Return True if a gate reason belongs to the non-skippable Shield security/FIM/secrets floor."""
     rule_id = str(reason or "").split(":", 1)[0].strip().upper()
-    if rule_id.startswith((
+    return rule_id.startswith((
         "SCAN_", "CHECK_", "LIMITED_SCOPE", "NO_FOLDERS", "GATE_1_", "GATE_2_", "GATE_3_",
-        "GATE_5_UNLICENSED_", "GATE_5_LICENSE_CONFLICT_", "GATE_5_MISSING_OSS_", "GATE_5_OSS_", "GATE_5_UNREADABLE_",
+        "GATE_5_UNLICENSED_", "GATE_5_LICENSE_CONFLICT_", "GATE_5_MISSING_OSS_", "GATE_5_OSS_",
+        "GATE_5_UNREADABLE_", "GATE_5_APACHE_", "GATE_7_",
         "SECRET_", "FIM_", "DYNAMIC_CODE_", "RESTRICTED_LICENSE", "PII_", "UNREDACTED_PII", "WEB3_WALLET",
-    )):
-        return True
-    return rule_id.startswith("GATE_7_")
+    ))
 
 
-def _active_data_dir(workspace_root: Path) -> Path:
+def active_data_dir(workspace_root: Path) -> Path:
     resolved = resolve_workspace_data_dir(workspace_root, prefer_legacy_if_present=True)
     return resolved if resolved.is_dir() else (workspace_root / ".nomos42_data")
 
 
-def _draft_file(workspace_root: Path) -> Path:
+def onboarding_draft_path(workspace_root: Path) -> Path:
     return workspace_root / ".nomos42_data" / "autopilot" / "onboarding_state.json"
+
+
+_active_data_dir = active_data_dir
+_draft_file = onboarding_draft_path
 
 
 def _read_json_regular(path: Path, *, root_boundary: Path) -> dict[str, Any]:
@@ -342,6 +345,7 @@ __all__ = [
     "COMPLIANCE_MODE_ALIASES",
     "COMPLIANCE_MODE_RANKS",
     "COMPLIANCE_MODE_SPECS",
+    "active_data_dir",
     "build_educational_guidance",
     "check_mode_downgrade_allowed",
     "evaluate_mode_aware_gate",
@@ -349,6 +353,7 @@ __all__ = [
     "is_shield_floor_reason",
     "load_workspace_compliance_mode",
     "normalize_compliance_mode",
+    "onboarding_draft_path",
     "resolve_locked_governance_tier",
     "save_workspace_compliance_mode",
 ]

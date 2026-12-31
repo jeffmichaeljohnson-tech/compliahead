@@ -5,7 +5,7 @@ Extracted from `bootstrap/cli_main.py` so both modules maintain generous LOC hea
 
 from __future__ import annotations
 
-import argparse, hashlib, importlib, json, sys, time  # noqa: E401
+import argparse, hashlib, importlib, json, os, sys, time  # noqa: E401
 from pathlib import Path
 
 from bootstrap.authority_signer import check_authority_pin, lazy_cli_signer
@@ -93,7 +93,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     if args.seal:
         try:
             prof = gate.get_active_profile()
-        except (PermissionError, ValueError) as exc:
+        except (FileNotFoundError, PermissionError, ValueError) as exc:
             sys.stderr.write(f"{exc}\n")
             return 2
         if pin_alerts := check_authority_pin(ws, ledger.authority_pub):
@@ -106,7 +106,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     alerts += [a for a in check_authority_pin(ws, ledger.authority_pub) if a not in alerts]
     try:
         prof = gate.get_active_profile()
-    except (PermissionError, ValueError) as exc:
+    except (FileNotFoundError, PermissionError, ValueError) as exc:
         err_alert = f"CHARTER_VERIFICATION_FAILED:{exc}"
         alerts.append(err_alert) if err_alert not in alerts else None
         remaining, prof = list(alerts), "shield"
@@ -135,8 +135,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 return 2
             text = tp.read_text(encoding="utf-8", errors="replace")
     try:
-        dec = PolicyGate(ws, _ledger(ws)).evaluate_context(ScanContext(action_type="CLI_AUDIT", tool_name="compliahead_scan", target_path=target, content_text=text, governance_profile="" if (ws / "governance" / "AIMS_AND_GDPR_CHARTER.json").exists() or (ws / "governance" / "AIMS_AND_GDPR_CHARTER.json").is_symlink() else "shield"))
-    except (PermissionError, ValueError) as exc:
+        dec = PolicyGate(ws, _ledger(ws)).evaluate_context(ScanContext(action_type="CLI_AUDIT", tool_name="compliahead_scan", target_path=target, content_text=text, governance_profile="" if os.path.lexists(ws / "governance" / "AIMS_AND_GDPR_CHARTER.json") else "shield"))
+    except (FileNotFoundError, PermissionError, ValueError) as exc:
         _dump({"allowed": False, "error": f"CHARTER_VERIFICATION_FAILED:{exc}", "findings": []})
         return 2
     _dump({"allowed": dec.allowed, "requires_stepup": dec.requires_stepup, "profile": dec.profile, "conformity": dec.conformity_banner, "findings": [f.__dict__ for f in dec.findings]})

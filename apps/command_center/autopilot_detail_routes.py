@@ -18,12 +18,12 @@ from apps.autopilot.os_service import (
     ALLOWED_CLOUD_SCOPES, ALLOWED_CPU_MODES, ALLOWED_WATCH_SCOPES,
     get_autopilot_service_state, persist_autopilot_state,
 )
+from apps.autopilot.service_manifests import _autopilot_dir
 from apps.autopilot.workspace_scope import (
     ALLOWED_REGIONS, MAX_FOLDER_PATH_CHARS, MAX_SELECTED_FOLDERS,
     ScanUnavailable, check_scan_folders, normalize_selected_folders,
 )
-from bootstrap.brand_loader import resolve_workspace_data_dir
-from bootstrap.compliance_modes import level_revision
+from bootstrap.compliance_modes import active_data_dir, level_revision, onboarding_draft_path
 from bootstrap.covenant_core_values import verify_human_ai_covenant
 from bootstrap.fs_atomic_writer import write_regular_file_atomic
 from bootstrap.local_metadata import local_state_directory
@@ -46,12 +46,11 @@ ONBOARDING_ENUMS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _draft_path(workspace_root: Path) -> Path:
-    return workspace_root / ".nomos42_data" / "autopilot" / "onboarding_state.json"
+_draft_path = onboarding_draft_path
 
 
 def resolve_existing_fim_key_path(workspace_root: Path) -> Path:
-    """Resolve active FIM HMAC key path (`NOMOS42_KEY_FILE` first, then `.nomos42_data/anchors/fim_session.key`) without creating files."""
+    """Resolve active FIM HMAC key path (`NOMOS42_KEY_FILE` first, then active data dir) without creating files."""
     ext = os.environ.get("NOMOS42_KEY_FILE", "").strip()
     if ext:
         return Path(ext).expanduser()
@@ -59,7 +58,7 @@ def resolve_existing_fim_key_path(workspace_root: Path) -> Path:
     nomos_key = ws / ".nomos42_data" / "anchors" / "fim_session.key"
     if os.path.lexists(nomos_key):
         return nomos_key
-    return resolve_workspace_data_dir(ws, prefer_legacy_if_present=True) / "anchors" / "fim_session.key"
+    return active_data_dir(ws) / "anchors" / "fim_session.key"
 
 
 def _unsigned_covenant(reason: str) -> dict[str, Any]:
@@ -110,7 +109,9 @@ def load_covenant_status(workspace_root: Path) -> dict[str, Any]:
     cv_path = gov / "CORE_VALUES.md"
     if cv_path.is_symlink():
         return _unsigned_covenant("CORE_VALUES_DRIFT")
-    if cv_path.is_file() and data.get("core_values_sha256"):
+    if data.get("core_values_sha256"):
+        if not cv_path.is_file():
+            return _unsigned_covenant("CORE_VALUES_DRIFT")
         try:
             actual_cv_sha = hashlib.sha256(cv_path.read_bytes()).hexdigest()
         except OSError:
@@ -175,7 +176,9 @@ def validate_onboarding_draft(raw: Any) -> tuple[dict[str, Any] | None, str]:
         out.update(draft_beliefs(raw))
     except ValueError:
         return None, "INVALID_CUSTOM_CORE_VALUES"
-    if "state_markets" in raw and isinstance(raw["state_markets"], list):
+    if "state_markets" in raw:
+        if not isinstance(raw["state_markets"], list):
+            return None, "INVALID_STATE_MARKETS"
         out["state_markets"] = sorted({s.upper() for s in raw["state_markets"] if isinstance(s, str) and len(s) == 2})
     if "state_markets_revision" in raw:
         rev = raw["state_markets_revision"]
@@ -302,34 +305,47 @@ def dispatch_autopilot_detail_post(
         return studio._safe_json(body, code)
     if route == "/api/autopilot/oss-notices/preview":
         from apps.autopilot.oss_notice_applier import preview_oss_notices
-        code, body = preview_oss_notices(ws)
+        try:
+            code, body = preview_oss_notices(ws)
+        except PermissionError as exc:
+            return studio._safe_json({"error": f"OSS_NOTICES_FORBIDDEN:{type(exc).__name__}"}, 403)
+        except (OSError, ValueError) as exc:
+            return studio._safe_json({"error": f"OSS_NOTICES_UNAVAILABLE:{type(exc).__name__}"}, 400)
         return studio._safe_json(body, code)
     if route == "/api/autopilot/oss-notices/apply":
-        ticket_id = str(payload.get("ticket_id", "")).strip()
-        if not ticket_id:
+        raw_tid = payload.get("ticket_id", "")
+        if not isinstance(raw_tid, str) or not raw_tid.strip():
             return studio._safe_json({"error": "STEPUP_TICKET_REQUIRED"}, 403)
+        raw_bases = payload.get("expected_bases", {})
+        if not isinstance(raw_bases, dict):
+            return studio._safe_json({"error": "INVALID_EXPECTED_BASES"}, 400)
         from apps.autopilot.oss_notice_applier import apply_oss_notices
-        code, body = apply_oss_notices(
-            ws,
-            expected_staged_bundle_sha256=str(payload.get("expected_staged_bundle_sha256", "")),
-            expected_source_inputs_sha256=str(payload.get("expected_source_inputs_sha256", "")),
-            expected_bases=payload.get("expected_bases") if isinstance(payload.get("expected_bases"), dict) else {},
-            ticket_id=ticket_id,
-        )
+        try:
+            code, body = apply_oss_notices(
+                ws,
+                expected_staged_bundle_sha256=str(payload.get("expected_staged_bundle_sha256", "")),
+                expected_source_inputs_sha256=str(payload.get("expected_source_inputs_sha256", "")),
+                expected_bases=raw_bases,
+                ticket_id=raw_tid.strip(),
+            )
+        except PermissionError as exc:
+            return studio._safe_json({"error": f"OSS_NOTICES_FORBIDDEN:{type(exc).__name__}"}, 403)
+        except (OSError, ValueError) as exc:
+            return studio._safe_json({"error": f"OSS_NOTICES_UNAVAILABLE:{type(exc).__name__}"}, 400)
         return studio._safe_json(body, code)
     if route == "/api/autopilot/cpu-mode":
         cpu_mode = str(payload.get("cpu_mode", ""))
         if cpu_mode not in ALLOWED_CPU_MODES:
             return studio._safe_json({"error": f"INVALID_CPU_MODE:{cpu_mode[:32]}"}, 400)
         try:
-            with binder_synthesis_lock(ws, ws / ".nomos42_data" / "autopilot"):
+            with binder_synthesis_lock(ws, _autopilot_dir(ws)):
                 state = get_autopilot_service_state(ws)
                 state["cpu_mode"] = cpu_mode
                 persist_autopilot_state(ws, state)
                 worker = get_or_create_background_worker(ws, cpu_mode=cpu_mode, auto_start=False)
                 return studio._safe_json({"ok": True, "service": state, "worker": worker.status_dict()})
         except PermissionError as exc:
-            return studio._safe_json({"error": f"CPU_MODE_FORBIDDEN:{exc}"}, 403)
+            return studio._safe_json({"error": f"CPU_MODE_FORBIDDEN:{type(exc).__name__}"}, 403)
         except OSError as exc:
             return studio._safe_json({"error": f"CPU_MODE_UNAVAILABLE:{type(exc).__name__}"}, 503)
     if route == "/api/autopilot/onboarding-state":
@@ -345,9 +361,9 @@ def dispatch_autopilot_detail_post(
         except StaleLevel:
             return studio._safe_json({"error": "LEVEL_CHANGED"}, 409)
         except FileLockTimeout as exc:
-            return studio._safe_json({"error": f"ONBOARDING_STATE_LOCK_TIMEOUT:{exc}"}, 503)
+            return studio._safe_json({"error": f"ONBOARDING_STATE_LOCK_TIMEOUT:{type(exc).__name__}"}, 503)
         except PermissionError as exc:
-            return studio._safe_json({"error": f"ONBOARDING_STATE_FORBIDDEN:{exc}"}, 403)
+            return studio._safe_json({"error": f"ONBOARDING_STATE_FORBIDDEN:{type(exc).__name__}"}, 403)
         except OSError as exc:
             return studio._safe_json({"error": f"ONBOARDING_STATE_UNAVAILABLE:{type(exc).__name__}"}, 503)
         return studio._safe_json({"ok": True, "onboarding_state": merged})

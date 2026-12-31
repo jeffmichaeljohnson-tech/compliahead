@@ -16,8 +16,9 @@ import re
 from typing import Any
 
 from apps.autopilot.binder_organizer import _SYNTHESIS_LOCK, AutopilotOrganizer, binder_synthesis_lock
+from apps.autopilot.service_manifests import _autopilot_dir
 from apps.autopilot.workspace_scope import ScanUnavailable, load_saved_autopilot_settings, require_exportable
-from bootstrap.fs_atomic_writer import write_regular_file_atomic
+from bootstrap.fs_atomic_writer import read_regular_file_bytes, write_regular_file_atomic
 from engine.exporters import EvidenceExporter
 from engine.integrity_ledger import compute_rfc6962_merkle_root
 
@@ -66,7 +67,7 @@ def _find_worm_binding(doc: Any) -> dict[str, Any] | None:
 @contextmanager
 def studio_binder(root):
     """Use only the current saved selection, under the same lock as setup and scans."""
-    with binder_synthesis_lock(root, root / ".nomos42_data" / "autopilot"):
+    with binder_synthesis_lock(root, _autopilot_dir(root)):
         if not load_saved_autopilot_settings(root)["configured"]:
             raise ScanUnavailable("SCAN_REQUIRED")
         organizer = AutopilotOrganizer.from_saved_state(root)
@@ -83,11 +84,16 @@ def inspect_deliverable(organizer: AutopilotOrganizer, doc_id: str) -> tuple[int
         match = next((i for i in items if i.get("filename") == doc_id), None)
         if match is None:
             return 404, {"error": "UNKNOWN_DELIVERABLE_ID"}
-        path = organizer.binder_dir / str(match["filename"])
-        if path.is_symlink() or not path.is_file():
-            return 409, {"error": "DELIVERABLE_FILE_MISSING", "filename": match["filename"]}
-        raw = path.read_bytes()
-        leaves = [bytes.fromhex(str(i.get("sha256", ""))) for i in items]
+        filename = _safe_fix_filename(match.get("filename"))
+        if filename is None:
+            return 400, {"error": "INVALID_DELIVERABLE_FILENAME"}
+        raw = _read_regular(organizer.binder_dir / filename, boundary=organizer.binder_dir)
+        if raw is None:
+            return 409, {"error": "DELIVERABLE_FILE_MISSING", "filename": filename}
+        try:
+            leaves = [bytes.fromhex(str(i.get("sha256", ""))) for i in items]
+        except ValueError:
+            return 409, {"error": "INVALID_MANIFEST_DIGEST"}
 
     computed = hashlib.sha256(raw).hexdigest()
     index = items.index(match)
@@ -137,7 +143,6 @@ def _safe_fix_filename(raw: Any) -> str | None:
 
 
 def _read_regular(path: Any, boundary: Any = None) -> bytes | None:
-    from bootstrap.fs_atomic_writer import read_regular_file_bytes
     try:
         if boundary is not None:
             return read_regular_file_bytes(path, boundary=boundary, single_link=True, max_bytes=2 * 1024 * 1024)
@@ -148,46 +153,53 @@ def _read_regular(path: Any, boundary: Any = None) -> bytes | None:
         return None
 
 
+def _applied_rel(organizer: AutopilotOrganizer, filename: str) -> str:
+    try:
+        return (organizer.applied_dir / filename).relative_to(organizer.workspace_root).as_posix()
+    except ValueError:
+        return f".nomos42_data/autopilot/applied_fixes/{filename}"
+
+
+def _load_verified_staged_fix(organizer: AutopilotOrganizer, fix_id: str) -> tuple[bool, int, dict[str, Any]]:
+    fix = _find_fix(organizer, fix_id)
+    if fix is None:
+        return False, 404, {"error": "UNKNOWN_FIX_ID"}
+    filename = _safe_fix_filename(fix.get("filename"))
+    if filename is None:
+        return False, 400, {"error": "INVALID_FIX_FILENAME"}
+    staged = _read_regular(organizer.fixes_dir / filename, boundary=organizer.fixes_dir)
+    if staged is None:
+        return False, 409, {"error": "STAGED_FIX_FILE_MISSING", "filename": filename}
+    actual = hashlib.sha256(staged).hexdigest()
+    if actual[:16] != fix.get("sha256"):
+        return False, 409, {"error": "STAGED_FIX_CHANGED_SINCE_SCAN"}
+    return True, 200, {"fix": fix, "filename": filename, "staged": staged, "actual": actual}
+
+
 def build_fix_preview(organizer: AutopilotOrganizer, fix_id: str) -> tuple[int, dict[str, Any]]:
     """Return a unified diff of one staged fix against its currently applied copy."""
     with _SYNTHESIS_LOCK:
-        fix = _find_fix(organizer, fix_id)
-        if fix is None:
-            return 404, {"error": "UNKNOWN_FIX_ID"}
-        filename = _safe_fix_filename(fix.get("filename"))
-        if filename is None:
-            return 400, {"error": "INVALID_FIX_FILENAME"}
-        staged = _read_regular(organizer.fixes_dir / filename, boundary=organizer.fixes_dir)
-        if staged is None:
-            return 409, {"error": "STAGED_FIX_FILE_MISSING", "filename": filename}
-        actual = hashlib.sha256(staged).hexdigest()
-        if actual[:16] != fix.get("sha256"):
-            return 409, {"error": "STAGED_FIX_CHANGED_SINCE_SCAN"}
+        ok, code, info = _load_verified_staged_fix(organizer, fix_id)
+        if not ok:
+            return code, info
+        fix, filename, staged, actual = info["fix"], info["filename"], info["staged"], info["actual"]
         applied = _read_regular(organizer.applied_dir / filename, boundary=organizer.applied_dir)
     staged_txt = staged.decode("utf-8", errors="replace")
     applied_txt = "" if applied is None else applied.decode("utf-8", errors="replace")
     diff = list(
         difflib.unified_diff(
-            applied_txt.splitlines(),
-            staged_txt.splitlines(),
+            applied_txt.splitlines(), staged_txt.splitlines(),
             fromfile=f"applied_fixes/{filename}" if applied is not None else "/dev/null",
-            tofile=f"staged_fixes/{filename}",
-            lineterm="",
+            tofile=f"staged_fixes/{filename}", lineterm="",
         )
     )
     return 200, {
-        "ok": True,
-        "fix_id": fix_id,
-        "title": fix.get("title", ""),
-        "standard": fix.get("standard", ""),
-        "filename": filename,
-        "staged_sha256": actual,
+        "ok": True, "fix_id": fix_id, "title": fix.get("title", ""), "standard": fix.get("standard", ""),
+        "filename": filename, "staged_sha256": actual,
         "applied_sha256": hashlib.sha256(applied).hexdigest() if applied is not None else "",
-        "already_applied": applied == staged,
-        "unified_diff": "\n".join(diff[:MAX_DIFF_LINES]),
+        "already_applied": applied == staged, "unified_diff": "\n".join(diff[:MAX_DIFF_LINES]),
         "diff_truncated": len(diff) > MAX_DIFF_LINES,
-        "writes_to": f".nomos42_data/autopilot/applied_fixes/{filename}",
-        "modifies_project_source": False,
+        "writes_to": _applied_rel(organizer, filename), "modifies_project_source": False,
     }
 
 
@@ -196,30 +208,17 @@ def apply_single_fix(organizer: AutopilotOrganizer, fix_id: str, expected_sha256
     if not isinstance(expected_sha256, str) or not _HEX64_RE.fullmatch(expected_sha256):
         return 400, {"error": "EXPECTED_SHA256_REQUIRED"}
     with _SYNTHESIS_LOCK:
-        fix = _find_fix(organizer, fix_id)
-        if fix is None:
-            return 404, {"error": "UNKNOWN_FIX_ID"}
-        filename = _safe_fix_filename(fix.get("filename"))
-        if filename is None:
-            return 400, {"error": "INVALID_FIX_FILENAME"}
-        staged = _read_regular(organizer.fixes_dir / filename, boundary=organizer.fixes_dir)
-        if staged is None:
-            return 409, {"error": "STAGED_FIX_FILE_MISSING", "filename": filename}
-        actual = hashlib.sha256(staged).hexdigest()
+        ok, code, info = _load_verified_staged_fix(organizer, fix_id)
+        if not ok:
+            return code, info
+        filename, staged, actual = info["filename"], info["staged"], info["actual"]
         if actual != expected_sha256:
             return 409, {"error": "STAGED_FIX_CHANGED_SINCE_PREVIEW", "staged_sha256": actual}
-        if actual[:16] != fix.get("sha256"):
-            return 409, {"error": "STAGED_FIX_CHANGED_SINCE_SCAN"}
         write_regular_file_atomic(organizer.applied_dir / filename, staged, root_boundary=organizer.applied_dir)
         summary = organizer.build_full_audit_binder()
     return 200, {
-        "ok": True,
-        "fix_id": fix_id,
-        "filename": filename,
-        "applied_sha256": actual,
-        "writes_to": f".nomos42_data/autopilot/applied_fixes/{filename}",
-        "modifies_project_source": False,
-        "organizer": summary,
+        "ok": True, "fix_id": fix_id, "filename": filename, "applied_sha256": actual,
+        "writes_to": _applied_rel(organizer, filename), "modifies_project_source": False, "organizer": summary,
     }
 
 

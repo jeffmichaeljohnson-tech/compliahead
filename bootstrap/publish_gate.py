@@ -26,8 +26,8 @@ NOMOS_ROOT = Path(__file__).resolve().parents[1]
 if str(NOMOS_ROOT) not in sys.path:
     sys.path.insert(0, str(NOMOS_ROOT))
 
-from bootstrap.brand_loader import resolve_workspace_data_dir  # noqa: E402
 from bootstrap.compliance_modes import (  # noqa: E402
+    active_data_dir,
     build_educational_guidance,
     is_shield_floor_reason,
     COMPLIANCE_MODE_RANKS, normalize_compliance_mode, workspace_selection,
@@ -35,8 +35,6 @@ from bootstrap.compliance_modes import (  # noqa: E402
 from bootstrap.release_decision import scope_reason  # noqa: E402
 from bootstrap.policy_review import review_reason  # noqa: E402
 from bootstrap.publish_command_detector import (  # noqa: E402
-    FORBIDDEN_COMMERCIAL_LICENSES,
-    PUBLISHING_COMMAND_PATTERNS,
     PublishReadinessContract,
     compute_project_tree_sha256,
     detect_publishing_command,
@@ -51,11 +49,8 @@ from engine.integrity_ledger import PersistentWormLedgerFIM, derive_fim_hmac_key
 
 inferred_anger_or_yelling: bool = False
 
-def _resolve_active_data_dir(root: Path) -> Path:
-    resolved = resolve_workspace_data_dir(root, prefer_legacy_if_present=True)
-    if resolved.is_dir():
-        return resolved
-    return root / ".nomos42_data"
+def _notify_ids(res: dict[str, Any]) -> str:
+    return ", ".join(str(n.get("rule_id", "")) for n in res["notifications"][:5])
 
 
 def evaluate_project_publish_readiness_typed(
@@ -94,7 +89,7 @@ def evaluate_project_publish_readiness_typed(
     if recon.get("unreadable_count", 0):
         blocking_reasons.append("SCAN_INCOMPLETE: Some project files could not be read.")
         remediations.append("Restore access and repeat the check before releasing.")
-    data_dir = _resolve_active_data_dir(root)
+    data_dir = active_data_dir(root)
     charter_path = root / "governance" / "AIMS_AND_GDPR_CHARTER.json"
     covenant_path = root / "governance" / "HUMAN_AI_COMPLIANCE_COVENANT.json"
     key_path = data_dir / "anchors" / "fim_session.key"
@@ -105,8 +100,7 @@ def evaluate_project_publish_readiness_typed(
     charter_ok, charter_data, charter_msg = _verify_charter_structure(charter_path)
     covenant_ok = False
     covenant_data: dict[str, Any] = {}
-    if _is_regular_non_symlink(covenant_path) and _is_regular_non_symlink(key_path) and len(key_path.read_bytes()) == 64:
-        raw_k = key_path.read_bytes()
+    if _is_regular_non_symlink(covenant_path) and _is_regular_non_symlink(key_path) and len(raw_k := key_path.read_bytes()) == 64:
         hmac_key = derive_fim_hmac_key(raw_k[:32], raw_k[32:])
         covenant_ok, cov_msg = verify_human_ai_covenant(covenant_path, hmac_key)
         if covenant_ok:
@@ -168,21 +162,21 @@ def evaluate_project_publish_readiness_typed(
               and charter_ok and covenant_ok and charter_data.get("actor_role") == "creator"
               and covenant_data.get("actor_role") == "creator"
               and covenant_data.get("core_values_mode") in ("statutory_floor_only", "founder_default"))
-    reason = ""
+    media_reason = ""
     if scoped:
         from bootstrap.media_provenance import check_selection
         try:
-            reason = check_selection(root, destination, media_selection)
+            media_reason = check_selection(root, destination, media_selection)
         except Exception:
-            reason = "GATE_4_MEDIA_RECHECK"
+            media_reason = "GATE_4_MEDIA_RECHECK"
     elif enforce_media:
         unsigned = [p for p in recon["unsigned_synthetic_media"]
                     if p.startswith(("public/", "assets/", "media/", "static/"))
                     or Path(p).suffix.lower() in (".mp4", ".mov", ".wav", ".mp3")]
         if unsigned:
-            reason = "GATE_4_UNSIGNED_SYNTHETIC_MEDIA: No recognized C2PA/ISCC marker detected for " + ", ".join(unsigned)
-    if reason:
-        blocking_reasons.append(reason)
+            media_reason = "GATE_4_UNSIGNED_SYNTHETIC_MEDIA: No recognized C2PA/ISCC marker detected for " + ", ".join(unsigned)
+    if media_reason:
+        blocking_reasons.append(media_reason)
         remediations.append("Review the source records and project requirements in Project media.")
     else:
         gates_passed += 1
@@ -360,15 +354,13 @@ def main() -> int:
             sys.stderr.write("NOMOS_PRE_COMMIT_BLOCKED:\n  " + "\n  ".join(crit) + "\n")
             return 2
         if res.get("notifications"):
-            rids = ", ".join(str(n.get("rule_id", "")) for n in res["notifications"][:5])
-            sys.stderr.write(f"NOMOS_NOTIFY_ONLY_ADVISORY: {len(res['notifications'])} item(s) ({rids}) — Fix: run ./compliahead publish-check\n")
+            sys.stderr.write(f"NOMOS_NOTIFY_ONLY_ADVISORY: {len(res['notifications'])} item(s) ({_notify_ids(res)}) — Fix: run ./compliahead publish-check\n")
         return 0
     if not res["allowed"]:
         sys.stderr.write(json.dumps(res, indent=2, sort_keys=True) + "\n")
         return 2
     if args.git_hook == "pre-push" and res.get("notifications"):
-        rids = ", ".join(str(n.get("rule_id", "")) for n in res["notifications"][:5])
-        sys.stderr.write(f"NOMOS_NOTIFY_ONLY_ADVISORY: {len(res['notifications'])} compliance item(s) ({rids}) — Fix: open Studio (/studio?view=organizer) or run ./compliahead publish-check\n")
+        sys.stderr.write(f"NOMOS_NOTIFY_ONLY_ADVISORY: {len(res['notifications'])} compliance item(s) ({_notify_ids(res)}) — Fix: open Studio (/studio?view=organizer) or run ./compliahead publish-check\n")
     sys.stdout.write(json.dumps(res, indent=2, sort_keys=True) + "\n")
     return 0
 

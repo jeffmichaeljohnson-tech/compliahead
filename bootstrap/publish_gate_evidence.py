@@ -98,17 +98,3 @@ def _check_oss_gate(root: Path, commercial: bool, blocking_reasons: list[str], r
         blocking_reasons.append(reason)
         remediations.append("Run `compliahead notices preview`, review copyrights/conflicts, and apply with explicit step-up approval.")
     return False
-
-
-def _check_policy_disclosures(root: Path, rel_paths: list[str], require_ai: bool, require_privacy: bool) -> bool:
-    for rel in rel_paths:
-        fp = root / rel
-        if not _is_regular_non_symlink(fp):
-            continue
-        raw_txt = fp.read_text(encoding="utf-8", errors="ignore")
-        low_txt = raw_txt.lower()
-        ai_ok = (not require_ai) or bool(_AI_DISCLOSURE_RE.search(raw_txt))
-        priv_ok = (not require_privacy) or any(term in low_txt for term in DATA_DISCLOSURE_TERMS)
-        if ai_ok and priv_ok and len(raw_txt.strip()) >= 20:
-            return True
-    return False

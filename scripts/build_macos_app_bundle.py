@@ -20,15 +20,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from bootstrap.brand_loader import load_brand_tokens  # noqa: E402
+from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors  # noqa: E402
 from engine import clean_subproc_env  # noqa: E402
-from scripts.build_companion_store_assets import PNG_MAGIC, _write_regular_file as _write_regular_asset, render_rgba_icon_png  # noqa: E402
-
+from scripts.build_companion_store_assets import _write_regular_file as _write_regular_asset, render_rgba_icon_png  # noqa: E402
 inferred_anger_or_yelling: bool = False
-MACHO_MAGICS: frozenset[bytes] = frozenset({
-    b"\xcf\xfa\xed\xfe",
-    b"\xfe\xed\xfa\xcf",
-    b"\xca\xfe\xba\xbe",
-})
+MACHO_MAGICS: frozenset[bytes] = frozenset({b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe"})
 _CODENAME_RE: re.Pattern[str] = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,39}$")
 _SLUG_RE: re.Pattern[str] = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
 _VER_RE: re.Pattern[str] = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.]+)?$")
@@ -191,6 +187,10 @@ def build_macos_verifier_app_bundle(
     raw_out = Path(output_dir) if output_dir is not None else (ws / ".nomos42_data" / "dist")
     if os.path.lexists(raw_out) and stat.S_ISLNK(os.lstat(raw_out).st_mode):
         raise ValueError("SYMLINK_OUTPUT_DIR_REJECTED")
+    try:
+        verify_no_symlink_ancestors(raw_out)
+    except PermissionError as exc:
+        raise ValueError("SYMLINK_OUTPUT_DIR_REJECTED") from exc
     dist_dir = raw_out.resolve()
     dist_dir.mkdir(parents=True, exist_ok=True)
 
@@ -288,30 +288,30 @@ def build_macos_verifier_app_bundle(
 
 def cli_build_macos_app(argv: list[str] | None = None) -> int:
     os.umask(0o077)
-    args = list(sys.argv[1:] if argv is None else argv)
-    ws = ROOT
-    out_dir: Path | None = None
-    compile_bin = True
-    i = 0
+    args, ws, out_dir, compile_bin, tauri_icons, i = list(sys.argv[1:] if argv is None else argv), ROOT, None, True, False, 0
     while i < len(args):
-        if args[i] in ("-h", "--help"):
-            sys.stdout.write(
-                "usage: build_macos_app_bundle.py [--manifest-only] [--tauri-icons] [--workspace DIR] [--output-dir DIR]\n"
-            )
+        tok = args[i]
+        if tok in ("-h", "--help"):
+            sys.stdout.write("usage: build_macos_app_bundle.py [--manifest-only] [--tauri-icons] [--workspace DIR] [--output-dir DIR]\n")
             return 0
-        elif args[i] == "--manifest-only":
-            compile_bin, i = False, i + 1
-        elif args[i] == "--tauri-icons":
-            sys.stdout.write(json.dumps({"tauri_icons_sha256": build_tauri_icon_set()}, indent=2, sort_keys=True) + "\n")
-            return 0
-        elif args[i] == "--workspace" and i + 1 < len(args):
-            ws, i = Path(args[i + 1]).resolve(), i + 2
-        elif args[i] == "--output-dir" and i + 1 < len(args):
-            out_dir, i = Path(args[i + 1]).resolve(), i + 2
+        if tok in ("--manifest-only", "--tauri-icons"):
+            compile_bin, tauri_icons, i = (False, tauri_icons, i + 1) if tok == "--manifest-only" else (compile_bin, True, i + 1)
+        elif tok.startswith(("--workspace=", "--output-dir=")) or (tok in ("--workspace", "--output-dir") and i + 1 < len(args)):
+            key, val = tok.split("=", 1) if "=" in tok else (tok, args[i + 1])
+            if not val.strip() or val.startswith("-"):
+                sys.stderr.write(json.dumps({"error": "INVALID_MACOS_APP_ARG", "arg": tok}) + "\n")
+                return 2
+            ws, out_dir, i = (Path(val).resolve(), out_dir, i + (1 if "=" in tok else 2)) if key == "--workspace" else (ws, Path(val), i + (1 if "=" in tok else 2))
         else:
-            sys.stderr.write(json.dumps({"error": "UNKNOWN_MACOS_APP_ARG", "arg": args[i]}) + "\n")
+            sys.stderr.write(json.dumps({"error": "UNKNOWN_MACOS_APP_ARG", "arg": tok}) + "\n")
             return 2
-    res = build_macos_verifier_app_bundle(output_dir=out_dir, compile_binary=compile_bin, workspace_root=ws)
+    if tauri_icons:
+        sys.stdout.write(json.dumps({"tauri_icons_sha256": build_tauri_icon_set()}, indent=2, sort_keys=True) + "\n")
+        return 0
+    try:
+        res = build_macos_verifier_app_bundle(output_dir=out_dir, compile_binary=compile_bin, workspace_root=ws)
+    except ValueError as exc:
+        return sys.stderr.write(json.dumps({"error": str(exc)}) + "\n") and 2
     sys.stdout.write(json.dumps(res, indent=2, sort_keys=True) + "\n")
     return 0
 

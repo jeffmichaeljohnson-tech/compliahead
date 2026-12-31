@@ -12,21 +12,21 @@ import stat
 from pathlib import Path
 from typing import Any
 
+from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
+from shields.oss_license_inventory import PARTIAL_SUFFIXES as PARTIAL_DOWNLOAD_SUFFIXES
+
 inferred_anger_or_yelling: bool = False
 
-PARTIAL_DOWNLOAD_SUFFIXES = (".crdownload", ".part", ".partial", ".download", ".tmp")
-LOCKFILE_NAMES = frozenset({"index.lock", "package-lock.json.tmp", ".yarn-integrity", "composer.lock.tmp"})
+LOCKFILE_NAMES = frozenset({"index.lock", "package-lock.json.tmp", "composer.lock.tmp"})
+_IGNORED_WALK_DIRS = frozenset({".git", ".nomos42_data", ".compliahead_data", "__pycache__", "node_modules"})
 
 
 def has_active_mutation_markers(root: Path) -> list[str]:
     """Return relative paths of partial-download or lock files indicating an in-progress write/clone."""
     ws = Path(root)
+    if not ws.is_dir() or ws.is_symlink():
+        return []
     markers: list[str] = []
-    if not ws.is_dir():
-        return markers
-    git_lock = ws / ".git" / "index.lock"
-    if git_lock.exists():
-        markers.append(".git/index.lock")
     errors: list[OSError] = []
     for cur_root, dirs, files in os.walk(ws, onerror=errors.append):
         cur = Path(cur_root)
@@ -35,40 +35,50 @@ def has_active_mutation_markers(root: Path) -> list[str]:
                 markers.append((cur / ".git" / "index.lock").relative_to(ws).as_posix())
             except ValueError:
                 markers.append(".git/index.lock")
-        dirs[:] = [d for d in dirs if d not in (".git", ".nomos42_data", ".compliahead_data", "__pycache__", "node_modules")]
+        dirs[:] = [d for d in dirs if d not in _IGNORED_WALK_DIRS]
         for fname in files:
-            low = fname.lower()
-            if fname.startswith("~$") or low.endswith(PARTIAL_DOWNLOAD_SUFFIXES) or fname in LOCKFILE_NAMES:
+            low = fname.casefold()
+            if fname.startswith("~$") or low.endswith(PARTIAL_DOWNLOAD_SUFFIXES) or low in LOCKFILE_NAMES:
                 try:
                     markers.append((cur / fname).relative_to(ws).as_posix())
                 except ValueError:
                     markers.append(fname)
                 if len(markers) >= 32:
-                    return sorted(markers)
+                    return sorted(dict.fromkeys(markers))
     if any(e.errno in (errno.EPERM, errno.EACCES) for e in errors):
         markers.append("TCC_ACCESS_DENIED")
-    return sorted(markers)
+    return sorted(dict.fromkeys(markers))
 
 
 def fingerprint_directory_shallow(root: Path) -> tuple[tuple[str, int, int, int, int], ...]:
-    """Compute bounded stat fingerprint (rel, dev, ino, size, mtime_ns) without reading file contents."""
+    """Compute bounded stat fingerprint (rel, dev, ino, size, mtime_ns) with error/truncation sentinels."""
     ws = Path(root)
-    rows: list[tuple[str, int, int, int, int]] = []
-    if not ws.is_dir():
+    if not ws.is_dir() or ws.is_symlink():
         return ()
-    for cur_root, dirs, files in os.walk(ws):
+    rows: list[tuple[str, int, int, int, int]] = []
+    errors: list[OSError] = []
+    for cur_root, dirs, files in os.walk(ws, onerror=errors.append):
         cur = Path(cur_root)
-        dirs[:] = sorted(d for d in dirs if d not in (".git", ".nomos42_data", ".compliahead_data", "__pycache__", "node_modules"))
+        try:
+            dst = os.lstat(cur)
+            rows.append((cur.relative_to(ws).as_posix(), dst.st_dev, dst.st_ino, -1, dst.st_mtime_ns))
+        except OSError as exc:
+            errors.append(exc)
+        dirs[:] = sorted(d for d in dirs if d not in _IGNORED_WALK_DIRS)
         for fname in sorted(files):
             fp = cur / fname
             try:
                 st = os.lstat(fp)
-            except OSError:
+            except OSError as exc:
+                errors.append(exc)
                 continue
             if stat.S_ISREG(st.st_mode):
                 rows.append((fp.relative_to(ws).as_posix(), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns))
             if len(rows) >= 5_000:
+                rows.append(("__TRUNCATED__", 0, 0, len(rows), 0))
                 return tuple(rows)
+    if errors:
+        rows.append(("__ERRORS__", 0, 0, len(errors), 0))
     return tuple(rows)
 
 
@@ -81,12 +91,21 @@ class QuiescenceTracker:
         self._stable_count: int = 0
 
     def observe(self, root: Path) -> dict[str, Any]:
-        markers = has_active_mutation_markers(root)
+        ws = Path(root)
+        if not ws.is_dir() or ws.is_symlink():
+            self._last_fp = None
+            self._stable_count = 0
+            return {"settled": False, "reason": "UNAVAILABLE", "markers": [], "stable_polls": 0}
+        markers = has_active_mutation_markers(ws)
         if markers:
             self._last_fp = None
             self._stable_count = 0
             return {"settled": False, "reason": "ACTIVE_MUTATION_MARKERS", "markers": markers, "stable_polls": 0}
-        fp = fingerprint_directory_shallow(root)
+        fp = fingerprint_directory_shallow(ws)
+        if any(row[0] in ("__TRUNCATED__", "__ERRORS__") for row in fp):
+            self._last_fp = None
+            self._stable_count = 0
+            return {"settled": False, "reason": "INCOMPLETE_FINGERPRINT", "markers": [], "stable_polls": 0}
         if self._last_fp == fp:
             self._stable_count += 1
         else:
@@ -102,27 +121,29 @@ def validate_staging_intake_root(path: Path | str) -> dict[str, Any]:
     if not raw:
         return {"ok": False, "status": "EMPTY_PATH", "tcc_denied": False}
     cand = Path(raw)
-    if cand.is_symlink():
+    is_junc = getattr(os.path, "isjunction", lambda _p: False)
+    if cand.is_symlink() or (os.name == "nt" and is_junc(cand)):
         return {"ok": False, "status": "SYMLINK_FORBIDDEN", "tcc_denied": False}
-    if os.name == "nt":
-        try:
+    try:
+        verify_no_symlink_ancestors(cand)
+    except PermissionError:
+        return {"ok": False, "status": "SYMLINK_FORBIDDEN", "tcc_denied": False}
+    try:
+        if os.name == "nt":
             with os.scandir(cand) as it:
                 next(it, None)
-        except OSError as exc:
-            tcc = exc.errno in (errno.EPERM, errno.EACCES)
-            return {"ok": False, "status": "TCC_ACCESS_DENIED" if tcc else "UNAVAILABLE", "tcc_denied": tcc, "error": type(exc).__name__}
-        return {"ok": True, "status": "READY", "tcc_denied": False, "path": str(cand.resolve())}
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(cand, flags)
-        try:
-            st = os.fstat(fd)
-            if not stat.S_ISDIR(st.st_mode):
-                return {"ok": False, "status": "NOT_A_DIRECTORY", "tcc_denied": False}
-            with os.scandir(fd) as it:
-                next(it, None)
-        finally:
-            os.close(fd)
+        else:
+            flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_DIRECTORY", 0)
+            fd = os.open(cand, flags)
+            try:
+                if not stat.S_ISDIR(os.fstat(fd).st_mode):
+                    return {"ok": False, "status": "NOT_A_DIRECTORY", "tcc_denied": False}
+                with os.scandir(fd) as it:
+                    next(it, None)
+            finally:
+                os.close(fd)
+    except NotADirectoryError:
+        return {"ok": False, "status": "NOT_A_DIRECTORY", "tcc_denied": False}
     except OSError as exc:
         tcc = exc.errno in (errno.EPERM, errno.EACCES)
         return {"ok": False, "status": "TCC_ACCESS_DENIED" if tcc else "UNAVAILABLE", "tcc_denied": tcc, "error": type(exc).__name__}

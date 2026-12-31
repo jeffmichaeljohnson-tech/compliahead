@@ -57,7 +57,8 @@
     "secret_patterns": {
       "AWS_KEY": "AKIA[0-9A-Z]{16}",
       "API_KEY_SK": "sk-[A-Za-z0-9]{20,}",
-      "GITHUB_TOKEN": "ghp_[A-Za-z0-9]{30,}"
+      "GITHUB_TOKEN": "ghp_[A-Za-z0-9]{30,}",
+      "PEM_PRIVATE_KEY": "-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"
     },
     "secret_regex_patterns": [
       "AKIA[0-9A-Z]{16}",

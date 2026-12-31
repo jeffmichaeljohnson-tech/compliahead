@@ -71,7 +71,7 @@ def autopilot_scan_command(ws: Path, args: argparse.Namespace) -> tuple[int, dic
         if args.action == "install":
             service.check_cli_registration(state, args.dry_os)
             installed = service.install_persistent_os_services(
-                Path(args.workspace), cpu_mode=args.cpu_mode or saved["cpu_mode"], watch_scope=scope,
+                ws, cpu_mode=args.cpu_mode or saved["cpu_mode"], watch_scope=scope,
                 cloud_scopes=state.get("cloud_scopes", []), dry_os_register=args.dry_os,
             )
         organizer = AutopilotOrganizer.from_saved_state(ws, cpu_mode=args.cpu_mode)
@@ -212,9 +212,10 @@ def register_extended_subcommands(sub: Any, resolve_ws_fn: Callable[[], Path]) -
 
     s_mac = sub.add_parser("macos-app")
     s_mac.add_argument("--manifest-only", action="store_true")
+    s_mac.add_argument("--output-dir", default="")
     s_mac.set_defaults(
         func=lambda a: importlib.import_module("scripts.build_macos_app_bundle").cli_build_macos_app(
-            ["--workspace", str(resolve_ws_fn()), *(["--manifest-only"] if a.manifest_only else [])]
+            ["--workspace", str(resolve_ws_fn()), *(["--manifest-only"] if a.manifest_only else []), *(["--output-dir", a.output_dir] if a.output_dir else [])]
         )
     )
 

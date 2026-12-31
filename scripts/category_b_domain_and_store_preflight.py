@@ -149,7 +149,7 @@ def _check_vsix_opc(zf: zipfile.ZipFile, content_types: str) -> list[str]:
 
 def _check_raycast(zf: zipfile.ZipFile, store: bool) -> list[str]:
     pkg, names = json.loads(zf.read("package.json").decode("utf-8")), set(zf.namelist())
-    lic = zf.read("LICENSE").decode("utf-8", errors="replace").casefold() if "LICENSE" in names else ""
+    lic = " ".join(zf.read("LICENSE").decode("utf-8", errors="replace").casefold().split()) if "LICENSE" in names else ""
     pngs = [n for n in names if n.casefold().endswith(".png")]
     out = ([] if pkg.get("license") == "MIT" else ["RAYCAST_LICENSE_NOT_MIT"]) + (["RAYCAST_LICENSE_FILE_CONFLICT"] if lic and ("permission is hereby granted, free of charge" not in lic or "apache license" in lic) else []) + (["RAYCAST_STORE_MISSING_COMMAND_ICON"] if store and "assets/command-icon.png" not in pngs else [])
     for cmd in (c for c in pkg.get("commands") or [] if isinstance(c, dict)):

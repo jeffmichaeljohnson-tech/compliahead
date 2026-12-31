@@ -15,27 +15,21 @@ from typing import Any, Callable, Union
 from arena.jcs_and_tsa import verify_rfc3161_timestamp_response_der
 from engine.p256_verify import normalize_authority_pub, sign_with_authority
 
+from apps.autopilot.draft_updates import (
+    EU_REGION_CODES, US_REGION_CODES, _FALLBACK_HTML, _HTML_SAMPLE_CANDIDATES,
+    draft_autofixes, find_workspace_html_sample, regions_cover_eu, regions_cover_us, reported_scan_counts,
+)
 from apps.autopilot.project_evidence import HTML_DRAFT, public_manifest, validate_report_files
 from apps.autopilot.workspace_scope import ScanUnavailable
-from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors, write_regular_file_atomic
-from platforms.marketplaces_and_oems.partner_oem_connectors import PartnerOEMConnectors
-from shields.wcag_autofixer import audit_and_autofix_wcag_html
+from bootstrap.fs_atomic_writer import verify_no_symlink_ancestors
 
 inferred_anger_or_yelling: bool = False
 
-EU_REGION_CODES: frozenset[str] = frozenset({"eu", "global"})
-US_REGION_CODES: frozenset[str] = frozenset({"us", "global"})
 DELIVERABLE_REGION_GATES: dict[str, frozenset[str]] = {
     "01_AI_SYSTEM_INVENTORY_AND_GDPR_ROPA.json": EU_REGION_CODES,
     "04_EU_AI_ACT_ANNEX_IV_DOSSIER.json": EU_REGION_CODES,
     "05_NIST_OSCAL_CONTINUOUS_ASSESSMENT.json": US_REGION_CODES,
 }
-_HTML_SAMPLE_CANDIDATES: tuple[str, ...] = (
-    "index.html",
-    "public/index.html",
-    "static/index.html",
-    "apps/command_center/static/index.html",
-)
 WORM_SNAPSHOT_NAME = "WORM_CHAIN_SNAPSHOT.json"
 WORM_SNAPSHOT_FORMAT = "COMPLIAHEAD-WORM-CHAIN-SNAPSHOT-V1"
 MAX_WORM_SNAPSHOT_BYTES = 24 * 1024 * 1024
@@ -44,35 +38,12 @@ MANIFEST_SIGNATURE_DOMAIN = "COMPLIAHEAD-BINDER-MANIFEST-V1"
 RFC3161_TOKEN_NAME = "RFC3161_TIMESTAMP.tsr"
 AuthoritySigner = tuple[dict[str, str], Callable[[bytes], str]]
 TsaToken = Union[bytes, Callable[[bytes], bytes]]
-_FALLBACK_HTML = '<html lang="en"><body><img src="logo.png"><button></button></body></html>'
-
-
-def regions_cover_eu(regions: list[str]) -> bool:
-    return bool(set(regions) & EU_REGION_CODES)
-
-
-def regions_cover_us(regions: list[str]) -> bool:
-    return bool(set(regions) & US_REGION_CODES)
 
 
 def deliverable_enabled(filename: str, regions: list[str]) -> bool:
     """Return True when a binder deliverable applies to at least one selected region."""
     gate = DELIVERABLE_REGION_GATES.get(filename)
     return gate is None or bool(set(regions) & gate)
-
-
-def find_workspace_html_sample(workspace_root: Path) -> str:
-    """Locate a regular (non-symlink) HTML entry page for WCAG auto-fix drafting."""
-    for rel in _HTML_SAMPLE_CANDIDATES:
-        cand = workspace_root / rel
-        if cand.is_file() and not cand.is_symlink():
-            try:
-                raw = cand.read_text(encoding="utf-8", errors="replace")[:65536]
-            except OSError:
-                continue
-            if "<html" in raw.lower() or "<body" in raw.lower():
-                return raw
-    return _FALLBACK_HTML
 
 
 def build_deliverable_specs(
@@ -102,77 +73,6 @@ def required_export_kinds(regions: list[str]) -> list[str]:
         kinds.append("oscal")
     return kinds
 
-
-def _autofix_items(workspace_root: Path, recon: dict[str, Any], regions: list[str]) -> list[dict[str, str]]:
-    sdks = ", ".join(recon.get("detected_ai_sdks", [])) or "none detected"
-    vdbs = ", ".join(recon.get("detected_vector_dbs", [])) or "none detected"
-    items: list[dict[str, str]] = []
-    if regions_cover_eu(regions) or regions_cover_us(regions):
-        eu_covered = regions_cover_eu(regions)
-        items.append({
-            "fix_id": "FIX_PRIVACY_SYNC",
-            "title": "Privacy disclosure template",
-            "filename": "PRIVACY_AI_DISCLOSURE_SYNC.md",
-            "standard": "GDPR Art. 13 & ISO 27701" if eu_covered else "US State Privacy (CCPA/CPRA) & ISO 27701",
-            "content": (
-                "## Draft for review before use\n"
-                f"- SDK import or dependency matches (Python, JavaScript and TypeScript): `{sdks}`\n"
-                f"- Vector / Embedding Stores: `{vdbs}`\n"
-                "- Confirm the data used, recipients, retention, encryption and deletion practices before writing a disclosure.\n"
-            ),
-        })
-        items.append({
-            "fix_id": "FIX_TERMS_ART50",
-            "title": "AI transparency template",
-            "filename": "TERMS_TRANSPARENCY_CLAUSE.md",
-            "standard": "EU AI Act Art. 50" if eu_covered else "US AI Transparency & Disclosure",
-            "content": (
-                "## Draft transparency checklist\n"
-                f"- Review these SDK matches: `{sdks}`. Confirm whether and how the product uses AI.\n"
-                "- Check each output before describing its audit records or provenance.\n"
-            ),
-        })
-    items.append({
-        "fix_id": "FIX_SUPABASE_WORM_RLS",
-        "title": "PostgreSQL migration example",
-        "filename": "001_enable_rls_and_worm.sql",
-        "standard": "ISO 42001 B.8 & SOC 2 CC6",
-        "content": PartnerOEMConnectors.generate_supabase_worm_migration_sql("compliahead_audit_events"),
-    })
-    sample = find_workspace_html_sample(workspace_root)
-    wcag_res = audit_and_autofix_wcag_html(sample)
-    items.append({
-        "fix_id": "FIX_WCAG_22_AA",
-        "title": "Accessibility example" if sample == _FALLBACK_HTML else "Accessibility draft for an HTML sample",
-        "filename": HTML_DRAFT,
-        "standard": "WCAG 2.2 AA & EAA",
-        "content": str(wcag_res.get("fixed_html", "")) + "\n",
-    })
-    from apps.autopilot.oss_notice_synthesizer import append_oss_notice_autofix
-    append_oss_notice_autofix(workspace_root, items)
-    return items
-
-
-def draft_autofixes(
-    workspace_root: Path,
-    fixes_dir: Path,
-    applied_dir: Path,
-    recon: dict[str, Any],
-    *,
-    regions: list[str],
-    auto_stage_fixes: bool,
-) -> list[dict[str, Any]]:
-    """Write staged auto-fix drafts (only when `auto_stage_fixes` is True) and return their summaries."""
-    if not auto_stage_fixes:
-        return []
-    summary_out: list[dict[str, Any]] = []
-    for item in _autofix_items(workspace_root, recon, regions):
-        write_regular_file_atomic(fixes_dir / item["filename"], item["content"], root_boundary=workspace_root)
-        copy = applied_dir / item["filename"]
-        summary_out.append({"fix_id": item["fix_id"], "title": item["title"], "filename": item["filename"],
-                            "standard": item["standard"], "sha256": hashlib.sha256(item["content"].encode("utf-8")).hexdigest()[:16],
-                            "applied": copy.is_file() and not copy.is_symlink() and copy.read_bytes() == item["content"].encode()})
-    return summary_out
 
 def _guard_path(path: Path) -> None:
     if path.exists() or path.is_symlink():
