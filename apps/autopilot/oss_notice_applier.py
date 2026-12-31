@@ -22,6 +22,7 @@ from apps.autopilot.oss_notice_synthesizer import (
 from apps.autopilot.binder_organizer import binder_synthesis_lock
 from apps.autopilot.service_manifests import _autopilot_dir
 from bootstrap.fs_atomic_writer import read_regular_file_bytes, verify_no_symlink_ancestors, write_regular_file_atomic
+from bootstrap.fs_file_lock import FileLockTimeout
 from engine.integrity_ledger import PersistentWormLedgerFIM
 from engine.stepup_review import authorize_cli_governance_action, consume_stepup_ticket, tty_visible_text
 from shields.oss_license_inventory import scan_oss_license_inventory
@@ -178,10 +179,11 @@ def apply_oss_notices(
             for trel, old_bytes in reversed(applied):
                 try:
                     if old_bytes is None:
+                        verify_no_symlink_ancestors(ws / trel, boundary=ws)
                         (ws / trel).unlink(missing_ok=True)
                     else:
                         write_regular_file_atomic(ws / trel, old_bytes, root_boundary=ws)
-                except OSError:
+                except (OSError, PermissionError):
                     pass
             if isinstance(exc, PermissionError):
                 return 403, {"error": str(exc)}
@@ -203,38 +205,50 @@ def cli_run_notices(argv: list[str] | None = None, workspace_root: Path | None =
     p.add_argument("--bases-json", default="")
     p.add_argument("--ticket", default="")
     args = p.parse_args(argv)
-    ws = Path(args.workspace).resolve()
-    if args.action == "status":
-        code, body = _status_readonly(ws)
-        print(json.dumps(body, indent=2, sort_keys=True))
-        return 0 if code == 200 else 2
-    if args.action == "preview":
-        code, body = preview_oss_notices(ws)
-        print(json.dumps(body, indent=2, sort_keys=True))
-        return 0 if code == 200 else 2
+    ws = Path(args.workspace)
     try:
-        bases = json.loads(args.bases_json) if args.bases_json else {}
-    except ValueError:
-        bases = None
-    if not isinstance(bases, dict):
-        print(json.dumps({"error": "INVALID_BASES_JSON"}, indent=2))
+        if args.action == "status":
+            code, body = _status_readonly(ws)
+            print(json.dumps(body, indent=2, sort_keys=True))
+            return 0 if code == 200 else 2
+        if args.action == "preview":
+            code, body = preview_oss_notices(ws)
+            print(json.dumps(body, indent=2, sort_keys=True))
+            return 0 if code == 200 else 2
+        try:
+            bases = json.loads(args.bases_json) if args.bases_json else {}
+        except ValueError:
+            bases = None
+        if not isinstance(bases, dict):
+            print(json.dumps({"error": "INVALID_BASES_JSON"}, indent=2))
+            return 2
+        code, body = apply_oss_notices(ws, expected_staged_bundle_sha256=args.bundle_sha256,
+                                       expected_source_inputs_sha256=args.source_sha256, expected_bases=bases, ticket_id=args.ticket)
+    except (PermissionError, FileLockTimeout, OSError, ValueError) as exc:
+        print(json.dumps({"error": f"{type(exc).__name__}:{exc}"}, indent=2, sort_keys=True))
         return 2
-    code, body = apply_oss_notices(ws, expected_staged_bundle_sha256=args.bundle_sha256,
-                                   expected_source_inputs_sha256=args.source_sha256, expected_bases=bases, ticket_id=args.ticket)
     print(json.dumps(body, indent=2, sort_keys=True))
     return 0 if code == 200 else 2
+
+
+def _run_post_action(studio: Any, action: Any) -> Any:
+    try:
+        code, body = action()
+    except PermissionError as exc:
+        return studio._safe_json({"error": f"OSS_NOTICES_FORBIDDEN:{type(exc).__name__}"}, 403)
+    except FileLockTimeout as exc:
+        return studio._safe_json({"error": f"OSS_NOTICES_LOCK_TIMEOUT:{type(exc).__name__}"}, 503)
+    except OSError as exc:
+        return studio._safe_json({"error": f"OSS_NOTICES_UNAVAILABLE:{type(exc).__name__}"}, 503)
+    except ValueError as exc:
+        return studio._safe_json({"error": f"OSS_NOTICES_INVALID:{type(exc).__name__}"}, 400)
+    return studio._safe_json(body, code)
 
 
 def dispatch_oss_notices_post(studio: Any, ws: Path, route: str, payload: dict[str, Any]) -> Any:
     """Studio HTTP POST handler for /api/autopilot/oss-notices/{preview,apply}."""
     if route == "/api/autopilot/oss-notices/preview":
-        try:
-            code, body = preview_oss_notices(ws)
-        except PermissionError as exc:
-            return studio._safe_json({"error": f"OSS_NOTICES_FORBIDDEN:{type(exc).__name__}"}, 403)
-        except (OSError, ValueError) as exc:
-            return studio._safe_json({"error": f"OSS_NOTICES_UNAVAILABLE:{type(exc).__name__}"}, 400)
-        return studio._safe_json(body, code)
+        return _run_post_action(studio, lambda: preview_oss_notices(ws))
     if route == "/api/autopilot/oss-notices/apply":
         raw_tid = payload.get("ticket_id", "")
         if not isinstance(raw_tid, str) or not raw_tid.strip():
@@ -242,17 +256,14 @@ def dispatch_oss_notices_post(studio: Any, ws: Path, route: str, payload: dict[s
         raw_bases = payload.get("expected_bases", {})
         if not isinstance(raw_bases, dict):
             return studio._safe_json({"error": "INVALID_EXPECTED_BASES"}, 400)
-        try:
-            code, body = apply_oss_notices(
+        return _run_post_action(
+            studio,
+            lambda: apply_oss_notices(
                 ws, expected_staged_bundle_sha256=str(payload.get("expected_staged_bundle_sha256", "")),
                 expected_source_inputs_sha256=str(payload.get("expected_source_inputs_sha256", "")),
                 expected_bases=raw_bases, ticket_id=raw_tid.strip(),
-            )
-        except PermissionError as exc:
-            return studio._safe_json({"error": f"OSS_NOTICES_FORBIDDEN:{type(exc).__name__}"}, 403)
-        except (OSError, ValueError) as exc:
-            return studio._safe_json({"error": f"OSS_NOTICES_UNAVAILABLE:{type(exc).__name__}"}, 400)
-        return studio._safe_json(body, code)
+            ),
+        )
     return None
 
 

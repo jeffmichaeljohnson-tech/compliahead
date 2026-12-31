@@ -10,14 +10,20 @@ atomically (regular files, zero symlink traversal) inside the studio's target wo
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import os
 import re
+import stat
 import time
 import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from bootstrap.compliance_modes import active_data_dir
+from bootstrap.covenant_core_values import verify_human_ai_covenant
 from bootstrap.fs_atomic_writer import write_regular_file_atomic
+from engine.integrity_ledger import derive_fim_hmac_key
 
 if TYPE_CHECKING:
     from apps.command_center.server import CommandCenterStudio
@@ -28,6 +34,89 @@ _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,253}\.[^@\s.]{2,63}$")
 MAX_NAME_CHARS = 128
 MAX_EMAIL_CHARS = 254
 TIER_RANKS: dict[str, int] = {"skip": 0, "shield": 1, "builder": 2, "enterprise": 3, "emergency": 4}
+
+
+def resolve_existing_fim_key_path(workspace_root: Path) -> Path:
+    """Resolve active FIM HMAC key path (`NOMOS42_KEY_FILE` first, then active data dir) without creating files."""
+    ext = os.environ.get("NOMOS42_KEY_FILE", "").strip()
+    if ext:
+        return Path(ext).expanduser()
+    ws = Path(workspace_root)
+    nomos_key = ws / ".nomos42_data" / "anchors" / "fim_session.key"
+    if os.path.lexists(nomos_key):
+        return nomos_key
+    return active_data_dir(ws) / "anchors" / "fim_session.key"
+
+
+def _unsigned_covenant(reason: str) -> dict[str, Any]:
+    return {"signed": False, "status": reason, "verification_reason": reason,
+            "covenant_model": "95_5_HUMAN_AI_COMPLIANCE_COVENANT", "covenant_payload_sha256": "",
+            "core_values_mode": "", "accountable_human_name": ""}
+
+
+def load_covenant_status(workspace_root: Path) -> dict[str, Any]:
+    """Return cryptographically verified 95/5 Covenant status for `workspace_root` (`CLAUDE-P24-01`, `[F-06]`)."""
+    ws = Path(workspace_root)
+    gov = ws / "governance"
+    cov_path = gov / "HUMAN_AI_COMPLIANCE_COVENANT.json"
+    if gov.is_symlink() or cov_path.is_symlink() or not cov_path.is_file():
+        return _unsigned_covenant("UNSIGNED")
+    try:
+        data = json.loads(cov_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return _unsigned_covenant("COVENANT_UNREADABLE")
+    if not isinstance(data, dict):
+        return _unsigned_covenant("COVENANT_NON_OBJECT_PAYLOAD")
+    key_path = resolve_existing_fim_key_path(ws)
+    if not os.path.lexists(key_path):
+        return _unsigned_covenant("FIM_KEY_MISSING")
+    try:
+        if stat.S_ISLNK(os.lstat(key_path).st_mode) or not key_path.is_file():
+            return _unsigned_covenant("FIM_KEY_SYMLINK_REJECTED")
+        raw_key = key_path.read_bytes()
+    except OSError:
+        return _unsigned_covenant("FIM_KEY_UNREADABLE")
+    if len(raw_key) != 64:
+        return _unsigned_covenant("FIM_KEY_INVALID_LENGTH")
+    ok, reason = verify_human_ai_covenant(dict(data), derive_fim_hmac_key(raw_key[:32], raw_key[32:]))
+    if not ok:
+        return _unsigned_covenant(reason)
+    if "workspace_root" in data:
+        cov_ws = str(data.get("workspace_root") or "").strip()
+        try:
+            ws_matches = bool(cov_ws) and Path(cov_ws).resolve() == ws.resolve()
+        except OSError:
+            ws_matches = False
+        if not ws_matches:
+            return _unsigned_covenant("WORKSPACE_MISMATCH")
+    cv_path = gov / "CORE_VALUES.md"
+    if cv_path.is_symlink():
+        return _unsigned_covenant("CORE_VALUES_DRIFT")
+    if data.get("core_values_sha256"):
+        if not cv_path.is_file():
+            return _unsigned_covenant("CORE_VALUES_DRIFT")
+        try:
+            actual_cv_sha = hashlib.sha256(cv_path.read_bytes()).hexdigest()
+        except OSError:
+            return _unsigned_covenant("CORE_VALUES_DRIFT")
+        if not hmac.compare_digest(actual_cv_sha, str(data.get("core_values_sha256", ""))):
+            return _unsigned_covenant("CORE_VALUES_DRIFT")
+    payload_sha = str(data.get("covenant_payload_sha256", ""))[:64]
+    ident_path = gov / "COVENANT_ACCOUNTABLE_HUMAN.json"
+    signer = ""
+    if not ident_path.is_symlink() and ident_path.is_file():
+        try:
+            ident = json.loads(ident_path.read_text(encoding="utf-8"))
+            if isinstance(ident, dict) and hmac.compare_digest(str(ident.get("covenant_payload_sha256", "")), payload_sha):
+                signer = str(ident.get("accountable_human_name", ""))[:128]
+        except (OSError, ValueError):
+            signer = ""
+    return {
+        "signed": True, "status": "VERIFIED", "verification_reason": "VERIFIED",
+        "covenant_model": str(data.get("covenant_model", "95_5_HUMAN_AI_COMPLIANCE_COVENANT"))[:64],
+        "covenant_payload_sha256": payload_sha, "core_values_mode": str(data.get("core_values_mode", ""))[:40],
+        "accountable_human_name": signer,
+    }
 
 
 def validate_accountable_identity(raw_name: Any, raw_email: Any) -> tuple[dict[str, str] | None, str]:
@@ -224,6 +313,8 @@ __all__ = [
     "TIER_RANKS",
     "check_tier_downgrade_guard",
     "evaluate_questionnaire_post",
+    "load_covenant_status",
     "persist_signed_covenant",
+    "resolve_existing_fim_key_path",
     "validate_accountable_identity",
 ]

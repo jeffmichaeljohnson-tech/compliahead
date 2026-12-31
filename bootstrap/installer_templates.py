@@ -34,7 +34,7 @@ def _render_ci_workflow() -> str:
     display = str(tokens.get("display_name", "CompliAhead"))
     slug = str(tokens.get("slug", "compliahead"))
     return (
-        f"name: {display} Unfailing Compliance & Publish Gate\n"
+        f"name: {display} Local Compliance & Publish Gate\n"
         "on:\n"
         "  push:\n"
         "    branches: [main, production, release]\n"

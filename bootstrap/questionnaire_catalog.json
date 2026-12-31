@@ -236,7 +236,7 @@
       "phase_number": 5,
       "phase_id": "phase_5_publishing_surfaces",
       "title": "Publishing & Deployment Surfaces to Gate",
-      "what_this_means_in_plain_english": "Selects every release channel where the unfailing publishing blocker will verify readiness before code, packages, or media go live.",
+      "what_this_means_in_plain_english": "Selects every release channel where the local publishing gate will verify readiness before code, packages, or media go live.",
       "why_it_matters": "Catching leaked API keys, missing privacy disclosures, or unsigned AI videos locally prevents public security exposures and platform takedowns.",
       "statutory_and_business_impact": "Enforces pre-release conformity across Git hooks, CI workflows, cloud deploy CLIs, package registries, database migrations, and media uploaders.",
       "questions": [

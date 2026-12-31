@@ -1,4 +1,4 @@
-"""CompliAhead Phase 4 Pillar 1: Global Interactive Questionnaire, Bootstrapper & Unfailing Publish Gate."""
+"""CompliAhead Phase 4 Pillar 1: Global Interactive Questionnaire, Bootstrapper & Multi-Vector Publish Gate."""
 
 from bootstrap.brand_loader import (
     load_brand_tokens,

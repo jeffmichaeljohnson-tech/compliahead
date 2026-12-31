@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-CompliAhead Phase 4 Unfailing Multi-Vector Publishing Blocker & 7-Gate Readiness Verifier.
+CompliAhead Phase 4 Multi-Vector Publishing Blocker & 7-Gate Readiness Verifier.
 
 Intercepts Git pushes, GitHub releases, Vercel/Netlify/Wrangler deploys, npm/PyPI/Cargo
 publishes, Supabase pushes, Docker pushes, and social media CLI uploads until all 7
@@ -337,7 +337,7 @@ def cli_check_publish(workspace: str | Path = ".", command: str = "") -> int:
 
 def main() -> int:
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description="CompliAhead Unfailing Publishing Gate")
+    parser = argparse.ArgumentParser(description="CompliAhead Local Publishing Gate")
     parser.add_argument("--project-root", "--workspace", dest="project_root", default=".", help="Target repository directory")
     parser.add_argument("--command", default="", help="Shell command line to evaluate")
     parser.add_argument("--git-hook", choices=("pre-commit", "pre-push"), default="")

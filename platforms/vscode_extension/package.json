@@ -103,7 +103,7 @@
       },
       {
         "command": "nomos42.checkPublishReadiness",
-        "title": "CompliAhead: Run Unfailing Publish Gate (Legacy Alias)"
+        "title": "CompliAhead: Check Publish Readiness (Legacy Alias)"
       },
       {
         "command": "nomos42.launchQuestionnaire",

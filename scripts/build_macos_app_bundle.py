@@ -153,6 +153,10 @@ def build_tauri_icon_set(icons_dir: Path | None = None) -> dict[str, str]:
     raw_dir = Path(icons_dir or TAURI_ICONS_DIR)
     if os.path.lexists(raw_dir) and stat.S_ISLNK(os.lstat(raw_dir).st_mode):
         raise ValueError("SYMLINK_ICONS_DIR_REJECTED")
+    try:
+        verify_no_symlink_ancestors(raw_dir)
+    except PermissionError as exc:
+        raise ValueError("SYMLINK_ICONS_DIR_REJECTED") from exc
     raw_dir.mkdir(parents=True, exist_ok=True)
     p32 = render_icon_png(32, variant="mark_full")
     p256_mark = render_icon_png(256, variant="mark_full")
@@ -177,6 +181,7 @@ def build_macos_verifier_app_bundle(
     output_dir: Path | None = None,
     *,
     compile_binary: bool = True,
+    require_compiled: bool = False,
     workspace_root: Path | None = None,
 ) -> dict[str, Any]:
     """Assemble and optionally compile `<Codename>Verifier.app` in `.nomos42_data/dist/`."""
@@ -209,8 +214,8 @@ def build_macos_verifier_app_bundle(
     resources_dir.mkdir(parents=True, exist_ok=True)
 
     plist_bytes = build_macos_info_plist(tokens, ws / "apps" / "verification" / "macos_desktop" / "Info.plist")
-    (contents_dir / "Info.plist").write_bytes(plist_bytes)
-    (contents_dir / "PkgInfo").write_bytes(b"APPL????")
+    _write_regular_asset(contents_dir / "Info.plist", plist_bytes)
+    _write_regular_asset(contents_dir / "PkgInfo", b"APPL????")
 
     swift_src = ws / "apps" / "verification" / "macos_desktop" / "NomosVerifierApp.swift"
     if not swift_src.is_file() or swift_src.is_symlink():
@@ -226,6 +231,9 @@ def build_macos_verifier_app_bundle(
     exec_sha256 = ""
     selftest_output: dict[str, Any] = {}
     swiftc_bin = Path("/usr/bin/swiftc")
+
+    if compile_binary and ((sys.platform == "darwin" and not swiftc_bin.is_file()) or (require_compiled and (sys.platform != "darwin" or not swiftc_bin.is_file()))):
+        raise RuntimeError("SWIFTC_UNAVAILABLE")
 
     if compile_binary and sys.platform == "darwin" and swiftc_bin.is_file():
         with tempfile.TemporaryDirectory(prefix="compliahead_swift_cache_") as cache_tmp:
@@ -243,19 +251,20 @@ def build_macos_verifier_app_bundle(
         if exec_path.read_bytes()[:4] not in MACHO_MAGICS:
             raise RuntimeError("INVALID_MACHO_EXECUTABLE_HEADER")
         codesign_bin = Path("/usr/bin/codesign")
-        if codesign_bin.is_file():
-            ent = swift_src.parent / "Entitlements.plist"
-            ent_args = ["--entitlements", str(ent)] if ent.is_file() and not ent.is_symlink() else []
-            cs_proc = subprocess.run(
-                [str(codesign_bin), "--force", "--deep", *ent_args, "-s", "-", str(bundle_dir)],
-                env=clean_subproc_env(),
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
-            if cs_proc.returncode != 0:
-                raise RuntimeError(f"CODESIGN_ADHOC_FAILED:{cs_proc.stderr.strip()[:240]}")
+        if not codesign_bin.is_file():
+            raise RuntimeError("CODESIGN_UNAVAILABLE")
+        ent = swift_src.parent / "Entitlements.plist"
+        ent_args = ["--entitlements", str(ent)] if ent.is_file() and not ent.is_symlink() else []
+        cs_proc = subprocess.run(
+            [str(codesign_bin), "--force", "--deep", *ent_args, "-s", "-", str(bundle_dir)],
+            env=clean_subproc_env(),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if cs_proc.returncode != 0:
+            raise RuntimeError(f"CODESIGN_ADHOC_FAILED:{cs_proc.stderr.strip()[:240]}")
         exec_sha256 = hashlib.sha256(exec_path.read_bytes()).hexdigest()
         compiled = True
 
@@ -288,14 +297,18 @@ def build_macos_verifier_app_bundle(
 
 def cli_build_macos_app(argv: list[str] | None = None) -> int:
     os.umask(0o077)
-    args, ws, out_dir, compile_bin, tauri_icons, i = list(sys.argv[1:] if argv is None else argv), ROOT, None, True, False, 0
+    args, ws, out_dir, compile_bin, req_compiled, tauri_icons, i = list(sys.argv[1:] if argv is None else argv), ROOT, None, True, False, False, 0
     while i < len(args):
         tok = args[i]
         if tok in ("-h", "--help"):
-            sys.stdout.write("usage: build_macos_app_bundle.py [--manifest-only] [--tauri-icons] [--workspace DIR] [--output-dir DIR]\n")
+            sys.stdout.write("usage: build_macos_app_bundle.py [--manifest-only] [--require-compiled] [--tauri-icons] [--workspace DIR] [--output-dir DIR]\n")
             return 0
-        if tok in ("--manifest-only", "--tauri-icons"):
-            compile_bin, tauri_icons, i = (False, tauri_icons, i + 1) if tok == "--manifest-only" else (compile_bin, True, i + 1)
+        if tok == "--manifest-only":
+            compile_bin, i = False, i + 1
+        elif tok == "--require-compiled":
+            req_compiled, i = True, i + 1
+        elif tok == "--tauri-icons":
+            tauri_icons, i = True, i + 1
         elif tok.startswith(("--workspace=", "--output-dir=")) or (tok in ("--workspace", "--output-dir") and i + 1 < len(args)):
             key, val = tok.split("=", 1) if "=" in tok else (tok, args[i + 1])
             if not val.strip() or val.startswith("-"):
@@ -305,13 +318,14 @@ def cli_build_macos_app(argv: list[str] | None = None) -> int:
         else:
             sys.stderr.write(json.dumps({"error": "UNKNOWN_MACOS_APP_ARG", "arg": tok}) + "\n")
             return 2
-    if tauri_icons:
-        sys.stdout.write(json.dumps({"tauri_icons_sha256": build_tauri_icon_set()}, indent=2, sort_keys=True) + "\n")
-        return 0
     try:
-        res = build_macos_verifier_app_bundle(output_dir=out_dir, compile_binary=compile_bin, workspace_root=ws)
-    except ValueError as exc:
-        return sys.stderr.write(json.dumps({"error": str(exc)}) + "\n") and 2
+        if tauri_icons:
+            sys.stdout.write(json.dumps({"tauri_icons_sha256": build_tauri_icon_set()}, indent=2, sort_keys=True) + "\n")
+            return 0
+        res = build_macos_verifier_app_bundle(output_dir=out_dir, compile_binary=compile_bin, require_compiled=req_compiled, workspace_root=ws)
+    except (ValueError, RuntimeError, PermissionError, OSError) as exc:
+        sys.stderr.write(json.dumps({"error": str(exc)}) + "\n")
+        return 2
     sys.stdout.write(json.dumps(res, indent=2, sort_keys=True) + "\n")
     return 0
 

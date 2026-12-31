@@ -4,7 +4,7 @@ Behavioral Verification Suite for Phase 4 — Pillar 1 (`bootstrap/`):
 1. Greenfield & Brownfield repository reconnaissance (`scan_target_project`, `has_media_provenance`)
 2. 6-Phase Novice Discovery Questionnaire + ALL CAPS Accessibility Neutrality + HMAC Covenant (`questionnaire_wizard`)
 3. Universal Project Bootstrapper + Global Skill Bundle (`project_installer`)
-4. Unfailing Multi-Vector 7-Gate Publishing Blocker (`publish_gate` + `.git/hooks/pre-push` + `--hook-stdin`)
+4. Multi-Vector 7-Gate Publishing Blocker (`publish_gate` + `.git/hooks/pre-push` + `--hook-stdin`)
 """
 
 from __future__ import annotations
