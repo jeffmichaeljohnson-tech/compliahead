@@ -1,6 +1,6 @@
 # CompliAhead
 
-**Version:** `23.17.0`
+**Version:** `23.17.1`
 
 CompliAhead helps solo creators and small teams review media credits, permissions and project changes before publishing. It can hold actions that pass through a configured integration. A check cannot verify ownership or control publishing outside that integration.
 
@@ -181,7 +181,7 @@ The wheel installs the `compliahead` command through `bootstrap.cli_main:main`. 
 ### Visual Studio Code / Cursor / Windsurf (`platforms/vscode_extension/`)
 - Real-time diagnostics across all 20 compliance surfaces and WORM FIM status bar drift alerting.
 - Sidebar `WebviewViewProvider` (`compliahead.studioView` backed by nonce-bound zero-inline `webview/studio.{html,css,js}`) and `@compliance` Chat Participant (`compliahead.compliance-gate`).
-- Packaged deterministically as an Open Packaging Conventions archive (`compliahead-vscode-23.17.0.vsix`).
+- Packaged deterministically as an Open Packaging Conventions archive (`compliahead-vscode-23.17.1.vsix`).
 
 ### Cross-Browser Provenance Shadows (`platforms/browser_extension/`)
 - **Google Chrome Web Store MV3:** `platforms/browser_extension/manifest.chrome.json` (`title <= 45` chars, short description `<= 132` chars).
@@ -190,7 +190,7 @@ The wheel installs the `compliahead` command through `bootstrap.cli_main:main`. 
 
 ### Raycast Store Extension (`platforms/raycast_extension/`)
 - AI Tools: `src/tools/check-compliance-gaps.js` and `src/tools/vet-brand-name.js`.
-- Commands: `src/check-compliance.js` (live scan view) and `src/open-compliance-studio.js`, packaged deterministically as `compliahead-raycast-23.17.0.zip`.
+- Commands: `src/check-compliance.js` (live scan view) and `src/open-compliance-studio.js`, packaged deterministically as `compliahead-raycast-23.17.1.zip`.
 
 ### Native macOS Ghost HUD & Hardware Companions (`apps/verification/`)
 - Native macOS `.app` bundle compiler (`scripts/build_macos_app_bundle.py`) compiling `apps/verification/macos_desktop/NomosVerifierApp.swift` into `.nomos42_data/dist/CompliAheadVerifier.app` (`arm64` Mach-O + `CryptoKit` P-256 self-test) alongside iOS, watchOS, and WearOS StrongBox companions.

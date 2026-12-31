@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import json
+import os  # noqa: F401 -- patched by Windows workspace tests
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 

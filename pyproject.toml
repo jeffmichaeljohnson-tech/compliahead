@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "compliahead"
-version = "23.17.0"
+version = "23.17.1"
 description = "Local project readiness, media attribution and release checks for creators and small teams."
 readme = "README.md"
 requires-python = ">=3.11"

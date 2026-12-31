@@ -33,7 +33,7 @@ class CreatorReleaseTests(unittest.TestCase):
 
     def test_versions_payloads_and_offline_manifest(self):
         manifest = json.loads(self.payload["manifest.json"])
-        self.assertEqual(manifest["version"], "23.17.0")
+        self.assertEqual(manifest["version"], "23.17.1")
         self.assertEqual(manifest["sha256"], {n: sha256(v).hexdigest() for n, v in self.payload.items()
                                                if n != "manifest.json"})
         self.assertIn("Start CompliAhead.pyw", self.payload)

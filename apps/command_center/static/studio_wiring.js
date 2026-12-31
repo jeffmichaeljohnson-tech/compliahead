@@ -137,7 +137,7 @@
         result: {
           protocolVersion: "2025-03-26",
           hostCapabilities: { tools: true },
-          hostInfo: { name: "CompliAhead Studio", version: "23.17.0" }
+          hostInfo: { name: "CompliAhead Studio", version: "23.17.1" }
         }
       };
       if (log) log.textContent += "<- " + JSON.stringify(reply);

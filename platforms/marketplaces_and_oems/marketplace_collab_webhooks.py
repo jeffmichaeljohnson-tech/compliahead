@@ -121,7 +121,7 @@ class MarketplaceCollabWebhooksMixin:
             "version": "2.1.0",
             "runs": [
                 {
-                    "tool": {"driver": {"name": "Nomos-42", "version": "23.17.0"}},
+                    "tool": {"driver": {"name": "Nomos-42", "version": "23.17.1"}},
                     "results": results,
                 }
             ],

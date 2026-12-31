@@ -6,7 +6,7 @@ Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks
 
 | Path | Purpose |
 | --- | --- |
-| `.cursor-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.17.0`, `mcpServers: ./.mcp.json`) |
+| `.cursor-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.17.1`, `mcpServers: ./.mcp.json`) |
 | `.mcp.json` | Local stdio server in the creator ZIP |
 | `scripts/run_mcp_bridge.py` | Portable stdio MCP bridge: starts the server from a checkout or the installed `compliahead` wheel (see below) |
 | `rules/compliahead-governance.mdc` | Always-on rule: ZERO REMARKS, `F57` epistemic separation, protected paths |
@@ -17,7 +17,7 @@ Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks
 
 The creator ZIP configures only the local bridge. Source checkouts can also include a separate hosted connection at `https://compliahead.org/mcp`. Using that service sends the selected inputs to it. Your editor may also send tool inputs and results to a provider. Review the [privacy notice](https://compliahead.org/privacy) and [terms](https://compliahead.org/terms) before connecting.
 
-Run `python3 -I scripts/run_mcp_bridge.py` from the plugin directory. If your editor starts elsewhere, give it the absolute path to the bridge. Use Python 3.11 or later with the matching CompliAhead 23.17.0 runtime.
+Run `python3 -I scripts/run_mcp_bridge.py` from the plugin directory. If your editor starts elsewhere, give it the absolute path to the bridge. Use Python 3.11 or later with the matching CompliAhead 23.17.1 runtime.
 
 1. The bridge first looks for the checkout containing this plugin or a checkout selected with `COMPLIAHEAD_WORKSPACE_ROOT`. It starts `python3 -I mcp/compliahead_mcp_server.py` there.
 2. Otherwise it looks for the installed wheel and starts `python3 -I -m compliahead_mcp.compliahead_mcp_server`. If you used pipx or a virtual environment, set the editor’s server command to that environment’s Python executable.
@@ -47,14 +47,14 @@ Build the bundle and install the `.zip` through Cursor's plugin installer:
 python3 -I ./compliahead dist
 ```
 
-Output: `.nomos42_data/dist/compliahead-cursor-plugin-23.17.0.zip`.
+Output: `.nomos42_data/dist/compliahead-cursor-plugin-23.17.1.zip`.
 
 ## Option 3: Open VSX `.vsix`
 
-Cursor installs VS Code extensions from Open VSX. The same build writes `.nomos42_data/dist/compliahead-vscode-23.17.0.vsix`. Install it from the Extensions view (`Install from VSIX...`) or from the command line:
+Cursor installs VS Code extensions from Open VSX. The same build writes `.nomos42_data/dist/compliahead-vscode-23.17.1.vsix`. Install it from the Extensions view (`Install from VSIX...`) or from the command line:
 
 ```bash
-cursor --install-extension .nomos42_data/dist/compliahead-vscode-23.17.0.vsix
+cursor --install-extension .nomos42_data/dist/compliahead-vscode-23.17.1.vsix
 ```
 
 ## Verification

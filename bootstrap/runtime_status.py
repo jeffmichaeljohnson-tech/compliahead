@@ -8,7 +8,7 @@ from pathlib import Path
 
 inferred_anger_or_yelling: bool = False
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "23.17.0"
+VERSION = "23.17.1"
 CORE = ("bootstrap/release_decision.py", "bootstrap/publish_gate.py", "bootstrap/final_export.py",
         "bootstrap/destination_monitor.py", "apps/autopilot/background_status.py", "bootstrap/connector_sources.py",
         "bootstrap/editor_setup.py", "bootstrap/connection_discovery.py", "bootstrap/monitor_preferences.py",

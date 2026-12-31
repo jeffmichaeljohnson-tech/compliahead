@@ -1,6 +1,6 @@
 # CompliAhead MV3 Extension: Store Reviewer Notes (Chrome Web Store and Mozilla AMO)
 
-Applies to `manifest.chrome.json`, `manifest.firefox.json` and `manifest.json` in this folder (version 23.17.0).
+Applies to `manifest.chrome.json`, `manifest.firefox.json` and `manifest.json` in this folder (version 23.17.1).
 The `tests/test_v1_wave2_lane3_catb_stores_and_windsurf.py` suite checks that every permission named below matches
 the manifests, so this file cannot silently drift from what is shipped.
 

@@ -6,7 +6,7 @@ Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks
 
 | Path | Purpose |
 | --- | --- |
-| `plugin.json`, `.grok-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.17.0`, `mcpServers: ./.mcp.json`) |
+| `plugin.json`, `.grok-plugin/plugin.json` | Plugin manifest (`name: compliahead`, `version: 23.17.1`, `mcpServers: ./.mcp.json`) |
 | `.mcp.json` | Local stdio server in the creator ZIP |
 | `hooks/hooks.json` | Lifecycle hooks; each runs `python3 -I "${GROK_PLUGIN_ROOT:-.}/scripts/hook_runner.py" <phase>` |
 | `scripts/hook_runner.py` | Hook runner. It delegates to `platforms/codex_plugin/scripts/hook_runner.py`, or to `scripts/hooks/pre_tool_gate.py` and `scripts/hooks/stop_gate.py` |
@@ -17,7 +17,7 @@ Local ISO/IEC 42001, EU AI Act, GDPR, NIST AI RMF and C2PA compliance gap checks
 
 The creator ZIP configures only the local bridge. Source checkouts can also include a separate hosted connection at `https://compliahead.org/mcp`. Using that service sends the selected inputs to it. Your editor may also send tool inputs and results to a provider. Review the [privacy notice](https://compliahead.org/privacy) and [terms](https://compliahead.org/terms) before connecting.
 
-Run `python3 -I scripts/run_mcp_bridge.py` from the plugin directory. If your editor starts elsewhere, give it the absolute path to the bridge. Use Python 3.11 or later with the matching CompliAhead 23.17.0 runtime.
+Run `python3 -I scripts/run_mcp_bridge.py` from the plugin directory. If your editor starts elsewhere, give it the absolute path to the bridge. Use Python 3.11 or later with the matching CompliAhead 23.17.1 runtime.
 
 1. The bridge first looks for the checkout containing this plugin or a checkout selected with `COMPLIAHEAD_WORKSPACE_ROOT`. It starts `python3 -I mcp/compliahead_mcp_server.py` there.
 2. Otherwise it looks for the installed wheel and starts `python3 -I -m compliahead_mcp.compliahead_mcp_server`. If you used pipx or a virtual environment, set the editor’s server command to that environment’s Python executable.
@@ -37,7 +37,7 @@ Resolve the SHA from a reviewed checkout and confirm it is exactly 40 lowercase 
 git rev-parse HEAD
 ```
 
-Short SHAs, branch names (`@main`) and tags (such as `@v23.17.0`) are not accepted by this project's install guidance.
+Short SHAs, branch names (`@main`) and tags (such as `@v23.17.1`) are not accepted by this project's install guidance.
 
 ## Hook behaviour
 
@@ -60,7 +60,7 @@ Short SHAs, branch names (`@main`) and tags (such as `@v23.17.0`) are not accept
 python3 -I ./compliahead dist
 ```
 
-The archive is written to `.nomos42_data/dist/compliahead-grok-plugin-23.17.0.zip`.
+The archive is written to `.nomos42_data/dist/compliahead-grok-plugin-23.17.1.zip`.
 
 
 Conformity: NOT CLAIMED.

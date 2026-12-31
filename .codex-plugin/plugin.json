@@ -1,6 +1,6 @@
 {
   "name": "compliahead",
-  "version": "23.17.0",
+  "version": "23.17.1",
   "description": "Check a local project before release, review media credits, and verify audit evidence.",
   "author": {
     "name": "Jeffrey Michael Johnson",

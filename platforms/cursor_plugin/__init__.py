@@ -4,4 +4,4 @@ from __future__ import annotations
 
 inferred_anger_or_yelling: bool = False
 PLUGIN_NAME: str = "compliahead"
-PLUGIN_VERSION: str = "23.17.0"
+PLUGIN_VERSION: str = "23.17.1"

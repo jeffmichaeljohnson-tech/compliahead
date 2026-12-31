@@ -175,7 +175,7 @@ class DistributionTests(unittest.TestCase):
             packages = target / "packages"
             other = root / "repeat"
             report = dist.build_packages(ROOT, other)
-            self.assertEqual(report["version"], "23.17.0")
+            self.assertEqual(report["version"], "23.17.1")
             self.assertEqual(len(list(other.iterdir())), 13)
             for path in packages.iterdir():
                 self.assertEqual(path.read_bytes(), (other / path.name).read_bytes(), path.name)
@@ -209,7 +209,7 @@ class DistributionTests(unittest.TestCase):
                     xml = ElementTree.fromstring(archive.read("extension.vsixmanifest"))
                     item = xml.find(".//{*}Identity")
                     self.assertEqual((item.get("Id"), manifest["name"]), (identity, identity))
-                    self.assertEqual((item.get("Version"), manifest["version"]), ("23.17.0", "23.17.0"))
+                    self.assertEqual((item.get("Version"), manifest["version"]), ("23.17.1", "23.17.1"))
             bundles = dist._validate_packages(ROOT, packages)
             bundles[dist.kit.WHEEL] += b"changed"
             with self.assertRaisesRegex(ValueError, "differs"):
