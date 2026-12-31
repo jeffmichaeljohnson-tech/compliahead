@@ -37,9 +37,9 @@
     <p>From a CompliAhead source checkout, use <code>./compliahead</code> in place of <code>compliahead</code>.</p>
     <details>
       <summary>First install on macOS or Linux</summary>
-      <p>Place the verified CompliAhead 23.16.2 release wheel in an empty folder outside your project. In that folder run these commands one at a time.</p>
+      <p>Place the verified CompliAhead 23.17.0 release wheel in an empty folder outside your project. In that folder run these commands one at a time.</p>
       <pre><code>python3 -I -m venv --copies .compliahead-runtime
-./.compliahead-runtime/bin/python -I -m pip install --no-index --no-deps ./compliahead-23.16.2-py3-none-any.whl
+./.compliahead-runtime/bin/python -I -m pip install --no-index --no-deps ./compliahead-23.17.0-py3-none-any.whl
 ./.compliahead-runtime/bin/python -I -m bootstrap.runtime_setup</code></pre>
       <p>When the runtime reports available, run the next line in the same folder. Replace the example path with the full path to your project.</p>
       <pre><code>COMPLIAHEAD_ROOT="/path/to/project" ./.compliahead-runtime/bin/compliahead ui --port 8432 --open-browser</code></pre>

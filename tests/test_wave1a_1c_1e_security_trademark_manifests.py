@@ -201,7 +201,7 @@ class TestWave1CTrademarkAndWave1EManifests(unittest.TestCase):
         ray = json.loads((ROOT / "platforms/raycast_extension/package.json").read_text(encoding="utf-8"))
         pyproj = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn("optional read-only GitHub PR checks", codex["description"])
-        self.assertEqual(ray["version"], "23.16.2")
+        self.assertEqual(ray["version"], "23.17.0")
         self.assertIn("Development Status :: 4 - Beta", pyproj)
         self.assertIn("Programming Language :: Python :: 3.14", pyproj)
         self.assertIn("Programming Language :: Python :: 3.15", pyproj)

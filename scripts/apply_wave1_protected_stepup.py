@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET_VERSION = "23.16.2"
+TARGET_VERSION = "23.17.0"
 HONEST_SKILL_DESC = (
     "Launch the 6-slide CompliAhead onboarding flow, install local OS background services "
     "(LaunchAgent / systemd / Task Scheduler + Git hooks + optional read-only GitHub PR checks), "

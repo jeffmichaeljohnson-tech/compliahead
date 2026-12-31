@@ -73,7 +73,7 @@ class TestOwnedScopeHygiene(unittest.TestCase):
         man = _json(ROOT / "manifest.json")
         self.assertEqual((man["author"], man["license"], man["manifest_version"], man["name"], man["server"]["entry_point"]), ({"name": "Jeffrey Michael Johnson"}, "Apache-2.0", "0.2", "compliahead", "mcp/compliahead_mcp_server.py"))
         smithery = (ROOT / "platforms/mcp_registry/smithery.yaml").read_text(encoding="utf-8")
-        self.assertTrue(all(s in smithery for s in ('name: compliahead\n', 'version: "23.16.2"\n', 'repository: "https://github.com/jeffmichaeljohnson-tech/compliahead"\n', '- "-m"\n', '- "compliahead_mcp.compliahead_mcp_server"\n')))
+        self.assertTrue(all(s in smithery for s in ('name: compliahead\n', 'version: "23.17.0"\n', 'repository: "https://github.com/jeffmichaeljohnson-tech/compliahead"\n', '- "-m"\n', '- "compliahead_mcp.compliahead_mcp_server"\n')))
         icon = _json(ROOT / "platforms/vscode_extension/package.json")["contributes"]["viewsContainers"]["activitybar"][0]["icon"]
         svg_path = ROOT / "platforms/vscode_extension" / icon
         root = ET.parse(svg_path).getroot()
@@ -94,7 +94,7 @@ class TestWindsurfPluginAndBrandSync(unittest.TestCase):
     def test_manifests_mcp_config_rule_and_workflow_scan_clean(self) -> None:
         self.assertEqual((WS / "plugin.json").read_bytes(), (WS / ".windsurf-plugin/plugin.json").read_bytes())
         d = _json(WS / "plugin.json")
-        self.assertEqual((d["name"], d["version"], d["mcpServers"], d["rules"], d["workflows"]), ("compliahead", "23.16.2", "./.mcp.json", "./rules", "./workflows"))
+        self.assertEqual((d["name"], d["version"], d["mcpServers"], d["rules"], d["workflows"]), ("compliahead", "23.17.0", "./.mcp.json", "./rules", "./workflows"))
         servers = _json(WS / ".mcp.json")["mcpServers"]
         self.assertEqual((servers["compliahead"]["args"], servers["compliahead-remote"]["url"]), (["-I", "scripts/run_mcp_bridge.py"], "https://compliahead.org/mcp"))
         self.assertEqual(acs.scan_mcp_and_hook_config_commands((WS / ".mcp.json").read_text(encoding="utf-8"), "platforms/windsurf_plugin/.mcp.json"), [])

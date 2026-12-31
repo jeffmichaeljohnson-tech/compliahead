@@ -3,7 +3,7 @@
   "name": "org.compliahead/compliahead",
   "title": "CompliAhead — AI Compliance Gate",
   "description": "Free read-only hosted MCP, no key. Apache-2.0 local package. No legal advice. Conformity not claimed",
-  "version": "23.16.2",
+  "version": "23.17.0",
   "websiteUrl": "https://compliahead.org",
   "repository": {
     "url": "https://github.com/jeffmichaeljohnson-tech/compliahead",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "compliahead",
-      "version": "23.16.2",
+      "version": "23.17.0",
       "runtimeHint": "python3",
       "runtimeArguments": [
         {

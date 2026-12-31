@@ -2,7 +2,7 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "compliahead",
   "title": "CompliAhead",
-  "version": "23.16.2",
+  "version": "23.17.0",
   "description": "Autonomous AI compliance & gap checker for ISO 42001, EU AI Act, GDPR, NIST AI RMF & C2PA.",
   "icon": "icon.png",
   "author": "jeffrey_michael_johnson",

@@ -15,7 +15,7 @@ from typing import Any
 
 inferred_anger_or_yelling: bool = False
 MAX_HOOK_STDIN_BYTES = 262_144
-EXPECTED_VERSION = "23.16.2"
+EXPECTED_VERSION = "23.17.0"
 FILE_WRITE_TOOLS = frozenset({
     "write", "edit", "multiedit", "notebookedit", "write_file", "edit_file",
     "write_to_file", "replace_file_content", "multi_replace_file_content", "apply_patch",

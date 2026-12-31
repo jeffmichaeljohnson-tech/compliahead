@@ -20,7 +20,7 @@ from apps.autopilot.service_manifests import _systemd_quote_arg, _validate_works
 from bootstrap.editor_status import HOSTS, MANUAL_MCP_HOSTS  # noqa: E402
 from bootstrap.publish_shims import cli_run_publish_shims, exec_shimmed_command, uninstall_publish_shims  # noqa: E402
 
-EXPECTED_VERSION = "23.16.2"
+EXPECTED_VERSION = "23.17.0"
 
 
 class TestWave3OsServicesAndShims(unittest.TestCase):

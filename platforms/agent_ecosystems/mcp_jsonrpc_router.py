@@ -248,7 +248,7 @@ def dispatch_mcp_jsonrpc(gw: _GatewayLike, req: Any, *, granted_scopes: frozense
     params = req.get("params") if isinstance(req.get("params"), dict) else {}
     ui_uri = str(gw.tokens.get("mcp_ui_resource_uri", "ui://compliahead/compliance-studio"))
     if method == "initialize":
-        info = {"name": str(gw.tokens.get("codename", "CompliAhead")), "version": "23.16.2", "title": str(gw.tokens.get("store_title", "CompliAhead"))}
+        info = {"name": str(gw.tokens.get("codename", "CompliAhead")), "version": "23.17.0", "title": str(gw.tokens.get("store_title", "CompliAhead"))}
         return {"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {"tools": {}, "resources": {}}, "serverInfo": info}}
     if method == "ping":
         return {"jsonrpc": "2.0", "id": req_id, "result": {}}

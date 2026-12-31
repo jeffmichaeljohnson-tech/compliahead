@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CompliAhead: Media Receipts",
-  "version": "23.16.2",
+  "version": "23.17.0",
   "description": "Keep local receipts for media events and downloads on nine AI studios. Review, export or clear them in your browser.",
   "permissions": [
     "storage",

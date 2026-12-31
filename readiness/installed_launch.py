@@ -11,7 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 
-VERSION = "23.16.2"
+VERSION = "23.17.0"
 WHEEL = f"compliahead-{VERSION}-py3-none-any.whl"
 PAYLOADS = {}
 

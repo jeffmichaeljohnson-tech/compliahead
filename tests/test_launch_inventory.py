@@ -34,7 +34,7 @@ class InventoryTests(unittest.TestCase):
                 (stage / source).parent.mkdir(parents=True, exist_ok=True)
                 (stage / source).write_bytes((ROOT / source).read_bytes())
             (stage / "governance").mkdir()
-            (stage / "governance/brand_tokens.json").write_text('{"slug":"fixture","version":"23.16.2"}')
+            (stage / "governance/brand_tokens.json").write_text('{"slug":"fixture","version":"23.17.0"}')
             dist = stage / "dist"
             dist.mkdir()
             original = ZipInfo.__init__

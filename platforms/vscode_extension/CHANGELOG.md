@@ -2,6 +2,12 @@
 
 All notable changes to the CompliAhead VS Code extension are listed here.
 
+## 23.17.0
+
+- OSS License Attribution & Notice Engine v2 with SPDX AST validation, lockfile scanning, staging watcher, and atomic notice synthesis.
+- Red-team security hardening across SPDX parser, secret scanning, symlink/ancestor validation, MCP read-only alias handling, and packaging preflight.
+- Unified release version across desktop, IDE, browser, and MCP registry channels (Conformity: NOT CLAIMED).
+
 ## 23.0.2
 
 - Package locked CompliAhead v1.0 brand assets and tokens (Conformity: NOT CLAIMED).

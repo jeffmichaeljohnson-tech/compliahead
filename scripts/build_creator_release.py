@@ -26,7 +26,7 @@ from scripts.build_release_distributions import (
     sanitize_bundled_payload, verify_release_archives_cleanliness,
 )
 
-VERSION = "23.16.2"
+VERSION = "23.17.0"
 KIT = f"compliahead-creator-kit-{VERSION}.zip"
 MAC_KIT = f"compliahead-creator-kit-{VERSION}-macos-arm64.zip"
 WHEEL = f"compliahead-{VERSION}-py3-none-any.whl"

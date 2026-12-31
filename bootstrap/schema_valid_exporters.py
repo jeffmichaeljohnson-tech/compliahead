@@ -20,7 +20,7 @@ inferred_anger_or_yelling: bool = False
 OSCAL_VERSION = "1.1.2"
 SPDX_CONTEXT_URL = "https://spdx.org/rdf/3.0.1/spdx-context.jsonld"
 SPDX_VERSION = "3.0.1"
-EXPORTER_VERSION = "23.16.2"
+EXPORTER_VERSION = "23.17.0"
 _UUID_RE = re.compile(r"\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\Z")
 _RFC3339_UTC_RE = re.compile(r"\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
 

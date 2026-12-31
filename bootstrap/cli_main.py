@@ -106,7 +106,7 @@ def cmd_arena_live(_: argparse.Namespace) -> int:
 def build_parser(prog_name: str = "compliahead") -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog=prog_name,
-        description="CompliAhead v23.16.2 Multi-Platform Sovereign AI Governance CLI",
+        description="CompliAhead v23.17.0 Multi-Platform Sovereign AI Governance CLI",
         epilog=f"v1 JSON subcommands ({', '.join(V1_SUBCOMMANDS)}) print one sorted-key JSON document and exit 0 on pass, "
         f"{EXIT_REFUSED} on a validation or verification refusal. Network use needs --enable-network.",
     )

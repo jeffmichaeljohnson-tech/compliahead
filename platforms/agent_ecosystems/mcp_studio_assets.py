@@ -140,7 +140,7 @@ _STUDIO_JS: str = (
     "      out.textContent = JSON.stringify(ev.data, null, 2);\n"
     "    }\n"
     "  });\n"
-    "  if (emb) window.parent.postMessage({jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {protocolVersion: '2025-03-26', clientInfo: {name: 'compliahead-studio-widget', version: '23.16.2'}}}, origin);\n"
+    "  if (emb) window.parent.postMessage({jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {protocolVersion: '2025-03-26', clientInfo: {name: 'compliahead-studio-widget', version: '23.17.0'}}}, origin);\n"
     "  document.getElementById('chkBtn').addEventListener('click', function () { callTool('check_compliance_gaps'); });\n"
     "  document.querySelectorAll('[data-mcp-tool]').forEach(function (b) {\n"
     "    b.addEventListener('click', function () { callTool(b.getAttribute('data-mcp-tool')); });\n"
@@ -283,7 +283,7 @@ def build_openapi_v1_spec() -> dict[str, Any]:
     ]
     doc = {
         "openapi": "3.1.0",
-        "info": {"title": "CompliAhead Local Sovereign Gateway", "version": "23.16.2", "description": OPENAPI_DESCRIPTION},
+        "info": {"title": "CompliAhead Local Sovereign Gateway", "version": "23.17.0", "description": OPENAPI_DESCRIPTION},
         "servers": list(OPENAPI_SERVERS),
         "paths": paths,
         "components": {"securitySchemes": {"BearerAuth": {"type": "http", "scheme": "bearer"}}, "schemas": _REQUEST_SCHEMAS},

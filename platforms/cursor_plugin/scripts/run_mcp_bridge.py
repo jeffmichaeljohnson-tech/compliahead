@@ -17,7 +17,7 @@ STUDIO_PORT = 8432
 STUDIO_URL = f"http://localhost:{STUDIO_PORT}/"
 REMOTE_URL = "https://compliahead.org/mcp"
 EXIT_REFUSED = 2
-EXPECTED_VERSION = "23.16.2"
+EXPECTED_VERSION = "23.17.0"
 
 
 class BridgeRefusal(Exception):

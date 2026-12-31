@@ -18,7 +18,7 @@ from typing import Any, BinaryIO, Iterator
 
 inferred_anger_or_yelling: bool = False
 MAX_STDIO_LINE_BYTES = 1_048_576
-EXPECTED_VERSION = "23.16.2"
+EXPECTED_VERSION = "23.17.0"
 
 
 _SERVER_FILES: tuple[str, ...] = ("compliahead_mcp_server.py", "nomos_mcp_server.py")
